@@ -1,0 +1,947 @@
+import {TRACKS,createCampMusic} from './camp-music.js'
+import {campWalkable} from './street.js'
+import {voiceRoom} from "./voice.js"
+import {createPlayer} from './sounds.js'
+import {prefs,paused,lock,unlockForUI,touch} from './controls.js'
+import {colors} from './winter.js'
+import {taxiRequest,taxiQuote,taxiAction,taxiInfo,campActivity,requestCampSeat,confirmCampSeat,syncTime,outsidePosition,presencePosition,setPackedSnow,throwSnowball,playSnowball,canWalkEntry,enterHouse,outsideDoor,showNeighbors,travel,table,seated,update,toggle,setDoorOpen,near,life,delivery} from './room.js'
+import {catalog} from './magic.js'
+import {titles} from './models.js'
+import {CAMPS} from './city.js'
+const $=s=>document.querySelector(s)
+function fitVisibleViewport(){
+  const viewport=window.visualViewport
+  document.documentElement.style.setProperty('--ui-height',Math.round(viewport?.height||innerHeight)+'px')
+}
+fitVisibleViewport()
+window.visualViewport?.addEventListener('resize',fitVisibleViewport)
+window.addEventListener('resize',fitVisibleViewport)
+const names={market:'رو به بازار',door:'در خانه',window:'پنجره',shop:'هدیه‌سرا',post:'ادارهٔ پست',shelf:'طاقچه'}
+const dialog=$('#gameDialog'),form=dialog.querySelector('#gameForm'),dialogContent=form.querySelector('#gameDialogContent'),dialogTitle=form.querySelector('#gameDialogTitle')
+let state, timer, busy=false, loading=false, held=false, activeHome=null, doorSaving=false, doorRevision=0, visitChanging=false
+function note(msg){
+  clearTimeout(timer)
+  $('#note').textContent=msg
+  timer=setTimeout(()=>$('#note').textContent='',4700)
+}
+// Temporarily disable all foley while preserving music and voice.
+const audio=createPlayer(()=>false)
+const music=createCampMusic()
+const play=()=>{}
+for(const event of ['pointerdown','keydown','click'])document.addEventListener(event,audio.unlock,true)
+document.addEventListener('gameSound',e=>play(e.detail))
+document.addEventListener('quiet',()=>{audio.stop();music.stop()})
+document.addEventListener('visibilitychange',()=>{if(document.hidden)music.stop()})
+setInterval(()=>{if(music.current){const p=outsidePosition();if(!p||!campWalkable(p.x,p.z)||!prefs.sound)music.stop()}},500)
+dialog.addEventListener('close',()=>{if(!delivery.placing)lock()})
+$('#bag').onclick=()=>use('inventory')
+const hosted=false
+let token
+async function deviceToken(){
+  if(token)return token
+  const getOrCreate=()=>{
+    let key=localStorage.getItem('alley-key')
+    if(!key||!(/^[a-f0-9-]{36}$/).test(key)){
+      key=crypto.randomUUID()
+      localStorage.setItem('alley-key',key)
+    }
+    return key
+  }
+  // Serialize the initial key creation across tabs of the same browser.
+  token=navigator.locks?await navigator.locks.request('alley-device-key',getOrCreate):getOrCreate()
+  return token
+}
+async function api(action,data={},override){
+  if(hosted){
+    let key
+    try{key=override||await deviceToken()}catch{throw Error('برای ورود، ذخیره‌سازی مرورگر را فعال کن.')}
+    const r=await fetch('/api/game',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({...data,action})})
+    if(!r.ok){
+      const detail=await r.json().catch(()=>({}))
+      const error=new Error(r.status===409?'درخواست پذیرفته نشد. نام، کلید یا اجازهٔ ورود رو بررسی کن.':'ارتباط با کوچه برقرار نشد؛ دوباره تلاش می‌کنیم…')
+      error.status=r.status
+      error.detail=detail
+      throw error
+    }
+    const result=await r.json()
+    if(result.code==='BAD_NAME')throw Error(result.error)
+    return result
+  }
+  const r=await fetch('/'+action,{method:'POST',headers:{Authorization:location.hash.slice(1)},body:JSON.stringify(data)})
+  if(!r.ok){
+    const error=new Error('درخواست پذیرفته نشد. لینک، زمان آزمایشی یا اجازهٔ ورود را بررسی کن.')
+    error.status=r.status
+    throw error
+  }
+  return r.json()
+}
+let dialogRevision=0,dialogSaving=false
+function show(title,html,button,save,panel=''){
+  const revision=++dialogRevision
+  dialogSaving=false
+  dialog.dataset.panel=panel
+  dialogTitle.textContent=title
+  dialogContent.innerHTML=html
+  dialogContent.scrollTop=0
+  $('#close').disabled=false
+  dialog.querySelector('[role=alert]').textContent=''
+  $('#submit').disabled=false
+  $('#submit').hidden=!button
+  $('#submit').textContent=button||''
+  form.onsubmit=async e=>{
+    e.preventDefault()
+    if(busy||!save||dialogSaving)return
+    const data=new FormData(form)
+    busy=true;dialogSaving=true
+    $('#submit').disabled=true;$('#close').disabled=true
+    try{
+      await save(data)
+      if(revision===dialogRevision&&dialog.open)dialog.close()
+      await sync()
+    }catch(err){
+      if(revision===dialogRevision&&dialog.open)dialog.querySelector('[role=alert]').textContent=err.message
+      else note(err.message)
+    }finally{
+      busy=false
+      if(revision===dialogRevision){dialogSaving=false;$('#submit').disabled=false;$('#close').disabled=false}
+    }
+  }
+  unlockForUI()
+  if(!dialog.open)dialog.showModal()
+}
+$('#close').onclick=()=>{if(!dialogSaving)dialog.close()}
+dialog.addEventListener('cancel',e=>{if(dialogSaving)e.preventDefault()})
+let active
+function inventory(){
+  $('#bag').textContent=held?'در دست':state.inbox.some(r=>!r.collected)?'صندوق ●':'کیف'
+}
+function renderVisitControls(){
+  if(!state)return
+  $('#leaveVisit').hidden=state.home===state.actor
+  const links=$('#visitLinks')
+  links.replaceChildren()
+  for(const [id,name] of Object.entries(state.homes)){
+    if(Number(id)===state.actor||!state.doors?.[id])continue
+    const button=document.createElement('button')
+    button.type='button'
+    button.textContent='خانهٔ '+name+' • در باز • پلاک '+Number(id).toLocaleString('fa')
+    button.onclick=()=>visit(id)
+    links.append(button)
+  }
+}
+async function enterVisit(host){
+  if(busy||!state||host===state.home||!canWalkEntry(host))return
+  busy=true;visitChanging=true;doorRevision++
+  try{
+    const next=await api('state',{home:host,enter:true})
+    if(next.error)throw Error(next.error)
+    activeHome=host
+    state=next
+    update(state)
+    if(!enterHouse())throw Error('ورود به خانه انجام نشد.')
+    renderVisitControls()
+    $('#routes').open=false
+  }catch(err){note(err.message)}
+  finally{busy=false;visitChanging=false;doorRevision++}
+}
+async function leaveVisit(walking=false){
+  if(busy||!state||state.home===state.actor)return
+  busy=true;visitChanging=true;doorRevision++
+  const host=state.home
+  try{
+    await api('visitLeave')
+    const next=await api('state',{home:state.actor})
+    activeHome=state.actor
+    state=next
+    update(state)
+    if(!walking)outsideDoor(host)
+    renderVisitControls()
+    $('#routes').open=false
+  }catch(err){note(err.message)}
+  finally{busy=false;visitChanging=false;doorRevision++}
+}
+$('#leaveVisit').onclick=()=>{if(state&&state.home!==state.actor){$('#start').click();note('از در خانه بیرون برو.')}}
+function bag(){
+  show('کیف','<div id="inventory"></div>',null,null,'inventory')
+  const list=$('#inventory')
+  function choice(parent,text,fn){
+    const button=document.createElement('button')
+    button.type='button';button.textContent=text
+    button.onclick=()=>{
+      if(busy)return
+      dialog.close()
+      fn()
+    }
+    parent.append(button)
+  }
+  function card(name,detail){
+    const el=document.createElement('div')
+    el.className='inventory-card'
+    const title=document.createElement('strong')
+    title.textContent=name
+    const caption=document.createElement('small')
+    caption.textContent=detail
+    const actions=document.createElement('div')
+    actions.className='inventory-actions'
+    el.append(title,caption,actions)
+    list.append(el)
+    return actions
+  }
+  if(held){
+    const actions=card('هدیه در دست','هدیه را روی طاقچه بگذار یا برگردان.')
+    choice(actions,'گذاشتن روی طاقچه',()=>use(near()==='left'?'left':'shelf'))
+    choice(actions,'برگرداندن هدیه',()=>{held=false;delivery.carry(null);inventory()})
+  }
+  for(const item of state.inbox){
+    const sender=state.homes[item.sender]||'همسایه'
+    const actions=card(sender,!item.collected?'بسته در صندوق پستی':item.opened?'هدیه باز شده':'هدیه آمادهٔ باز کردن')
+    choice(actions,state.ready?'خواندن نامه':'مشاهدهٔ ستاره',()=>use('letter:'+item.id))
+    if(!item.collected)choice(actions,'محل صندوق',()=>note('صندوق قرمز کنار در خانه است'))
+    else if(!held)choice(actions,item.opened?'برداشتن '+(titles[item.gift]||'هدیه'):'باز کردن کادو',()=>use('gift:'+item.id))
+  }
+  if(!list.children.length){
+    const empty=document.createElement('p')
+    empty.className='inventory-empty'
+    empty.textContent='هنوز نامه یا هدیه‌ای نرسیده.'
+    list.append(empty)
+  }
+}
+function mailbox(){
+  const pending=state.inbox.filter(r=>!r.collected)
+  if(!pending.length)return note('صندوق خالیه')
+  show('صندوق پستی','<div id="inventory"></div>',null,null,'inventory')
+  for(const r of pending){
+    const b=document.createElement('button')
+    b.type='button';b.textContent='دریافت بسته از '+state.homes[r.sender]
+    b.onclick=async()=>{
+      if(busy)return
+      busy=true
+      try{
+        await api('collect',{id:r.id})
+        dialog.close();life.release();play('parcel')
+        await sync();note('بسته کنار در افتاد. روش بزن')
+      }catch{dialog.querySelector('[role=alert]').textContent='بسته دریافت نشد؛ دوباره امتحان کن.'}
+      finally{busy=false}
+    }
+    $('#inventory').append(b)
+  }
+}
+function placing(on){
+  delivery.placeMode(on,near()==='left')
+  document.body.classList.toggle('placing',on)
+  if(on)unlockForUI();else lock()
+}
+const cancel=document.createElement('button')
+cancel.id='cancel';cancel.textContent='برگشت';cancel.onclick=()=>placing(false)
+$('footer').append(cancel)
+function shop(){
+  dialog.style.setProperty('--art','url('+catalog()+')')
+  return '<div class="shop"><div class="gallery">'+titles.map((title,n)=>
+    '<label class="card"><input type="radio" name="gift" value="'+n+'" '+(n===2?'checked':'')+'><div class="art" style="background-position:'+n%5*25+'% '+Math.floor(n/5)*100/3+'%"></div>'+title+'</label>'
+  ).join('')+'</div>'+ `<div class="wrap"><div class="chosen"><div class="art"></div><b></b></div><div>رنگ پاکت<div class="envelopes">
+    <label class="card"><input type="radio" name="design" value="0" checked><div class="mail">◆</div>اناری</label>
+    <label class="card"><input type="radio" name="design" value="1"><div class="mail sea">◆</div>فیروزه‌ای</label>
+  </div></div><label>نامهٔ یلدا<textarea required maxlength="1000" name="body" placeholder="برای بلندترین شب سال…"></textarea></label></div></div>`
+}
+let creating=false
+if(hosted){
+  window.addEventListener('storage',e=>{if(e.key==='alley-key'&&e.newValue!==token)location.reload()})
+  function mode(recover){
+    $('#restore').hidden=!recover
+    $('#createPane').hidden=recover
+    $('#oldHome').setAttribute('aria-pressed',String(recover))
+    $('#newHome').setAttribute('aria-pressed',String(!recover))
+    $('#accountError').textContent=''
+    $('#welcome').textContent=recover?'کلید خصوصی رو از تنظیمات دستگاه قبلی کپی کن.':$('#welcome').dataset.intro
+    if(!recover)$('#privateKey').value=''
+  }
+  $('#oldHome').onclick=()=>mode(true)
+  $('#newHome').onclick=()=>mode(false)
+  $('#register').onclick=async()=>{
+    const name=$('#nickname').value.trim()
+    if(!name)return $('#accountError').textContent='اول یه اسم انتخاب کن.'
+    $('#register').disabled=true
+    try{
+      await api('join',{name})
+      creating=false
+      await sync()
+    }catch(err){$('#accountError').textContent=err.message}
+    finally{$('#register').disabled=false}
+  }
+  $('#recover').onclick=async()=>{
+    const key=$('#privateKey').value.trim()
+    try{
+      if(!/^[a-f0-9-]{36}$/.test(key))throw Error()
+      await api('state',{},key)
+      localStorage.setItem('alley-key',key)
+      location.reload()
+    }catch{$('#accountError').textContent='ورود انجام نشد. کلید خصوصی و اتصال اینترنت رو بررسی کن.'}
+  }
+  $('#backup').onclick=async()=>{
+    try{await navigator.clipboard.writeText(token);$('#backup').textContent='کلید کپی شد، جای امن نگهش دار'}
+    catch{prompt('کلید خصوصی رو در جای امن ذخیره کن',token)}
+  }
+  $('#logout').onclick=()=>{
+    if(confirm('کلید خصوصی رو ذخیره کردی؟ بدون اون برگشت به خانه ممکن نیست.')){
+      localStorage.removeItem('alley-key')
+      location.reload()
+    }
+  }
+}
+async function sync(){
+  if(loading||doorSaving||visitChanging)return
+  loading=true
+  const revision=doorRevision
+  try{
+    const requested=activeHome
+    const next=await api(hosted&&!state?'join':'state',{...(state?{home:activeHome??state.actor}:{}),...(hosted?{visible:!document.hidden}:{})})
+    if(requested!==activeHome||revision!==doorRevision||doorSaving)return
+    if(next.serverTime){syncTime(next.serverTime);delete next.serverTime}
+    if(next.setup){
+      if(state&&next.renameRequired){location.reload();return}
+      creating=true
+      $('#account').hidden=false
+      $('#start').hidden=$('#copyPlate').hidden=true
+      $('#welcome').textContent=next.renameRequired?'نام کاربری قبلی مناسب نیست. نام جدید انتخاب کن؛ پلاک و هدیه‌ها محفوظ هستند.':next.previous?'نامت رو انتخاب کن. پلاک و هدیه‌هات حفظ می‌شن.':'نام و پلاکت برای همسایه‌ها دیده می‌شه.'
+      $('#welcome').dataset.intro=$('#welcome').textContent
+      if(next.previous||next.renameRequired){
+        $('#nickname').value=next.previous||''
+        $('#register').textContent='تأیید نام و ادامه'
+      }
+      return
+    }
+    if(!activeHome)activeHome=next.home??next.actor
+    if(JSON.stringify(next)===JSON.stringify(state)){renderVisitControls();return}
+    if(!state){
+      $('#account').hidden=true
+      $('#start').hidden=$('#copyPlate').hidden=false
+      $('#identity').hidden=!hosted
+      $('#routes').hidden=false
+      $('#playersMenu').hidden=!hosted
+      $('#start').disabled=false
+      const copy=$('#copyPlate')
+      const plate='پلاک '+next.actor.toLocaleString('fa')
+      const address=(hosted?location.origin+' • ':'')+'آدرس من در یلدانه، '+next.homes[next.actor]+'، '+plate+' — توی ادارهٔ پست شمارهٔ پلاک رو جست‌وجو کن.'
+      copy.disabled=false
+      copy.textContent='کپی آدرس خانه • '+plate
+      copy.onclick=async()=>{
+        try{await navigator.clipboard.writeText(address);copy.textContent='آدرس کپی شد • '+plate}
+        catch{window.prompt('آدرس عمومی خانه رو کپی کن',address)}
+      }
+      $('#welcome').textContent='خانهٔ '+next.homes[next.actor]+' • '+plate+'\n'+(touch?'با شست چپ راه برو و با انگشت راست نگاه کن':'حرکت با WASD، نگاه با موس و مکث با Esc')
+    }
+    else if(next.ready&&!state.ready){play('yalda');note('یلدا رسید!')}
+    else if(next.inbox.length>state.inbox.length){play('arrival');note('بسته توی صندوقه و نامه داره ستاره می‌شه!')}
+    state=next
+    $('#name').textContent=state.homes[state.actor]
+    $('#plate').textContent='پلاک '+state.actor.toLocaleString('fa')
+    update(state);inventory();renderVisitControls()
+  }catch(err){
+    if(revision!==doorRevision||doorSaving)return
+    console.error(err.message)
+    if(state&&activeHome!==state.actor&&(err.status===409||err.status===403)){
+      const former=activeHome
+      activeHome=state.actor
+      try{
+        const home=await api('state',{home:activeHome})
+        state=home
+        update(state)
+        travel('home')
+        renderVisitControls()
+        note('اجازهٔ ورود به خانهٔ '+(state.homes[former]||'دوستت')+' پایان یافت.')
+      }catch{}
+    }
+    if(!state)$('#welcome').textContent=hosted?err.message:'با لینک کامل ترمینال وارد شو'
+  }
+  finally{loading=false}
+}
+function openCampMusic(){
+  show('رادیوی شب‌نشینی','<div id="campTrackList" class="camp-track-list"></div><label>بلندی موسیقی<input id="campVolume" type="range" min="0" max="100" step="1"></label><p id="campMusicStatus" role="status"></p><button id="campMusicStop" type="button">توقف موسیقی</button>',null,null,'campMusic')
+  const list=$('#campTrackList'),status=$('#campMusicStatus'),vol=$('#campVolume')
+  function refresh(){
+    status.textContent=music.current?'در حال پخش: '+TRACKS.find(t=>t.id===music.current).title:'موسیقی متوقف است.'
+    for(const b of list.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.track===music.current))
+  }
+  for(const t of TRACKS){
+    const b=document.createElement('button');b.type='button';b.dataset.track=t.id
+    const title=document.createElement('strong'),detail=document.createElement('small')
+    title.textContent=t.title;detail.textContent=t.detail;b.append(title,detail)
+    b.onclick=async()=>{
+      if(!prefs.sound){status.textContent='موسیقی را در تنظیمات فعال کن.';return}
+      if(!campActivity('music')){status.textContent='به رادیو نزدیک‌تر شو.';return}
+      status.textContent='در حال آماده‌سازی قطعه…'
+      try{if(await music.play(t.id))refresh();else status.textContent='پخش شروع نشد.'}
+      catch{status.textContent='پخش موسیقی در این مرورگر ممکن نشد.'}
+    }
+    list.append(b)
+  }
+  vol.value=Math.round(music.volume*100);vol.oninput=()=>music.setVolume(Number(vol.value)/100)
+  $('#campMusicStop').onclick=()=>{music.stop();refresh()}
+  refresh()
+}
+async function use(kind){
+  if(!state||dialog.open)return
+  const [type,id]=kind.split(':')
+  if(type==='entry'||type==='walkEntry'){
+    const target=Number(id)
+    if(target===state.actor&&Number(state.home??state.actor)===state.actor)return use('door')
+    if(type==='walkEntry')return enterVisit(target)
+    return note(state.doors?.[target]?'از در باز عبور کن.':'در خانه بسته است.')
+  }
+  if(type==='walkLeave')return leaveVisit(true)
+  if(type==='campSeat')return note(hosted&&requestCampSeat(id)?'در حال رزرو جای نشستن…':'به صندلی نزدیک‌تر شو یا ابتدا بلند شو.')
+  if(type==='campActivity'){
+    if(id==='music'){if(campActivity(id))openCampMusic();else note('به رادیو نزدیک‌تر شو.');return}
+    if(id==='snowman'&&campActivity(id))note('آدم‌برفی رو مرتب کردی!')
+    else note('به وسیله نزدیک‌تر شو یا صبر کن.')
+    return
+  }
+  kind=type
+  if(id && !held){active=id;inventory()}
+  const {mine,inbox,ready,actor,homes}=state
+  const r=inbox.find(x=>x.id===(id||active))
+  if(delivery.placing){
+    if(kind==='cancel')return placing(false)
+    if(kind!=='slot'||busy)return
+    const slot=delivery.slot
+    if(delivery.occupied(slot))return note('این جا پره')
+    busy=true
+    try{
+      await api('place',{id:r.id,slot})
+      placing(false);held=false;delivery.carry(null);play('place');await sync();inventory()
+    }catch{note('جای دیگه‌ای انتخاب کن')}
+    finally{busy=false}
+    return
+  }
+  if(held && id && id!==active && kind==='gift')return note('اول هدیهٔ توی دستت رو بذار')
+  if(kind==='sit'){play('sit');return note('برای بلند شدن حرکت کن')}
+  if(kind==='sugar'){play('sugar');return note('یه حبه قند برای چای')}
+  if(kind==='seeds'){play('bowl');return note(table.pouring?'دارم پیاله رو پر می‌کنم…':'انار دون‌شده، نوش جان!')}
+  if(kind==='tea'){play('glass');return note('چای داغ، نوش جان!')}
+  if(kind==='bakery'||kind==='roaster')play('pick')
+  if(kind==='bakery')return note('شیرینی پسته‌ای، مهمون شیرینی‌سرا!')
+  if(kind==='roaster')return note('یه مشت آجیل تازه، مهمون مغازه!')
+  if(kind==='hafez'){play('book');return}
+  if(['melon','anar','orange','nuts','cake'].includes(kind)){
+    play('pick')
+    return note('نوش جان!')
+  }
+  if(kind==='stove'){
+    const on=table.fire.toggle()
+    play(on?'heaterOn':'heaterOff')
+    return note(on?'بخاری روشن شد':'بخاری خاموش شد')
+  }
+  if(kind==='cat'){life.wake();play('cat');return}
+  if(kind==='inventory'){play('bag');return bag()}
+  if(kind==='box'){play('mailbox');return mailbox()}
+  if(kind==='theme'){
+    show('خانهٔ رنگ','<div class="addresses">'+colors.map((palette,i)=>
+      '<label class="card"><input type="radio" name="theme" value="'+i+'" '+((state.themes[actor]||0)===i?'checked':'')+'><div class="swatches">'+palette.map(c=>'<em style="background:'+c+'"></em>').join('')+'</div>'+['اناری','فیروزه‌ای','شب نیلی','دارچینی'][i]+'</label>').join('')+'</div>','رنگ خانه‌ام رو عوض کن',async f=>{
+        await api('theme',{theme:+f.get('theme')});play('theme');note('رنگ خانه عوض شد')
+    })
+    return
+  }
+  if(kind==='door'||kind==='window'){
+    if(kind==='door'&&Number(state.home??state.actor)!==state.actor)return note(state.doorOpen?'از در عبور کن.':'از صاحب خانه بخواه در را باز کند.')
+    if(kind==='door'&&busy)return
+    const open=toggle(kind)
+    if(open==null)return note('یک قدم از در فاصله بگیر')
+    play(kind+(open?'Open':'Close'))
+    if(kind==='door'){
+      busy=true
+      doorSaving=true
+      doorRevision++
+      state.doorOpen=open
+      api('doorState',{open}).then(result=>{
+        if(result.error)throw Error(result.error)
+        state.doorOpen=result.doorOpen
+        state.doors={...state.doors,[state.actor]:result.doorOpen}
+        update(state)
+        renderVisitControls()
+      }).catch(()=>{
+        state.doorOpen=!open
+        setDoorOpen(!open)
+        note('وضعیت در ذخیره نشد؛ دوباره تلاش کن.')
+      }).finally(()=>{doorRevision++;doorSaving=false;busy=false})
+    }
+    return note(names[kind]+(open?' باز شد':' بسته شد'))
+  }
+  if(kind==='shop'){
+    if(state.sent.length&&state.sent.length>=Object.keys(homes).length-1)return note('برای همهٔ همسایه‌ها نامه فرستادی')
+    if(ready||(mine&&!mine.posted))return note(ready?'ارسال آزمایشی به پایان رسید':mine.posted?'بسته ارسال شده':'بسته آماده است، به پست برو')
+    const id=crypto.randomUUID()
+    show('هدیه‌سرا',shop(),'ببند و کادو کن',async f=>{
+      await api('prepare',{id,body:f.get('body'),design:+f.get('design'),gift:+f.get('gift')})
+      play('wrap');note('حالا بسته رو به پست ببر')
+    })
+    const preview=()=>{
+      const n=+form.elements.gift.value
+      $('.chosen b').textContent=titles[n]
+      $('.chosen .art').style.backgroundPosition=n%5*25+'% '+Math.floor(n/5)*100/3+'%'
+    }
+    $('.gallery').onchange=preview
+    preview()
+  }
+  if(kind==='post'){
+    if(hosted&&Object.keys(homes).length===1)return note('آدرس خانه رو از منوی مکث برای دوستت بفرست تا وارد کوچه بشه.')
+    if(!mine||mine.posted||ready)return note(!mine?'اول در هدیه‌سرا بسته بساز':mine.posted?'قبلاً ارسال شده':'زمان ارسال تمام شده')
+    const addresses=Object.keys(homes).filter(n=>+n!==actor)
+    show('بسته برای کیه؟','<input id="findHome" placeholder="نام یا شمارهٔ پلاک" aria-label="جست‌وجوی خانه" autocomplete="off"><p id="matches">برای هر دوست یک نامه و یک هدیه می‌تونی بفرستی.</p><div class="addresses">'+addresses.map(n=>
+      '<label class="card"><input required type="radio" name="to" value="'+n+'" '+(state.sent.includes(+n)?'disabled':'')+'><strong></strong><small>پلاک '+Number(n).toLocaleString('fa')+(state.sent.includes(+n)?' • ارسال شده':'')+'</small></label>').join('')+'</div>','تحویل به پست',async f=>{
+      const address=Number(f.get('to').replace(/[۰-۹]/g,n=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(n)))
+      if(!homes[address] || address===actor)throw Error('این آدرس معتبر نیست. بسته پیش توست.')
+      await api('post',{id:mine.id,to:address})
+      play('stamp');note('نامه به آسمان '+homes[address]+' رسید')
+    })
+    const cards=[...dialogContent.querySelectorAll('.addresses .card')]
+    cards.forEach((card,i)=>card.querySelector('strong').textContent=homes[addresses[i]])
+    const normalize=s=>s.trim().replace(/[۰-۹٠-٩]/g,c=>c.charCodeAt(0)&15).replace(/ي/g,'ی').replace(/ك/g,'ک')
+    const refresh=()=>{
+      const q=normalize($('#findHome').value).replace(/^پلاک */,'')
+      const visible=cards.filter((card,i)=>{
+        const id=addresses[i]
+        card.hidden=!!q && id!==q && !normalize(homes[id]).includes(q)
+        if(card.hidden)card.querySelector('input').checked=false
+        return !card.hidden
+      })
+      $('#matches').textContent=visible.length?'برای هر دوست یک نامه و یک هدیه می‌تونی بفرستی.':'خانه‌ای پیدا نشد. پلاک رو از دوستت بپرس.'
+      $('#submit').disabled=!$('.addresses input:checked')
+    }
+    $('#findHome').oninput=refresh
+    $('.addresses').onchange=refresh
+    refresh()
+  }
+  if(kind==='letter'&&r){
+    if(!ready){play('star');return note('ستارهٔ '+homes[r.sender]+' • شب یلدا باز می‌شه')}
+    try{
+      const data=await api('read',{id:r.id})
+      play('letter')
+      show('نامه‌ای از '+homes[r.sender],'<p class="paper"></p>')
+      dialogContent.querySelector('p.paper').textContent=data.body
+    }catch{note('نامه فعلاً در دسترس نیست')}
+  }
+  if((kind==='gift'||kind==='pickup')&&r){
+    if(!r.collected)return note('اول بسته رو از صندوق کنار در بگیر')
+    if(!r.opened && kind==='gift'){
+      try{await api('open',{id:r.id});play('unwrap');await sync();return note(titles[r.gift]+' از طرف '+homes[r.sender])}
+      catch{return note('بسته باز نشد')}
+    }
+    play('pick');active=r.id;held=true;delivery.carry(r.id);inventory();note('به یکی از دو طاقچه نزدیک شو و روش بزن')
+  }
+  if(kind==='shelf'||kind==='left'){
+    if(!r)return note('هنوز هدیه‌ای نرسیده')
+    if(seated())return note('اول از روی مبل بلند شو')
+    if(!['shelf','left'].includes(near()))return note('به طاقچه نزدیک‌تر شو')
+    if(!held)return note('اول هدیه‌ات رو بردار')
+    placing(true)
+    note('روی جای دلخواه بزن یا با فلش‌ها انتخاب کن و Enter بزن')
+  }
+}
+$('canvas').addEventListener('use',e=>use(e.detail))
+$('#act').onclick=()=>use('slot')
+window.addEventListener('hashchange',()=>location.reload())
+await sync()
+setInterval(()=>{if(!document.hidden&&!creating)sync()},hosted?6000:1100)
+if(hosted){
+  // The final best-effort renewal records the actual departure. Abrupt
+  // disconnects still expire on the server after the last successful heartbeat.
+  const finalHeartbeat=()=>{
+    if(!token||!state?.doors?.[state.actor])return
+    fetch('/api/game',{method:'POST',keepalive:true,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({action:'doorHeartbeat',visible:true})}).catch(()=>{})
+  }
+  window.addEventListener('pagehide',finalHeartbeat)
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)finalHeartbeat()
+    else if(!creating)sync()
+  })
+}
+
+const verses=[
+  ['یوسف گمگشته بازآید به کنعان غم مخور','کلبهٔ احزان شود روزی گلستان غم مخور','اگر از کسی دور افتادی، امشب برایش چند خط بنویس.'],
+  ['درخت دوستی بنشان که کام دل به بار آرد','نهال دشمنی برکن که رنج بی‌شمار آرد','با یک احوال‌پرسی ساده برای آشتی پیش‌قدم شو.'],
+  ['بر سر آنم که گر ز دست برآید','دست به کاری زنم که غصه سر آید','کاری را که به فردا می‌اندازی با یک قدم کوچک شروع کن.'],
+  ['سال‌ها دل طلب جام جم از ما می‌کرد','وان چه خود داشت ز بیگانه تمنا می‌کرد','پیش از جست‌وجوی راهی تازه، به تجربه‌های خودت برگرد.'],
+  ['بیا تا گل برافشانیم و می در ساغر اندازیم','فلک را سقف بشکافیم و طرحی نو دراندازیم','وقتشه ایده‌ای رو که توی دلت نگه داشتی با دوستی در میون بذاری.'],
+  ['دوش دیدم که ملائک در میخانه زدند','گل آدم بسرشتند و به پیمانه زدند','به خودت اجازهٔ اشتباه بده و دوباره امتحان کن.']
+]
+let lastVerse=-1
+function fortune(){
+  show('فال حافظ','<div class="fal"><p>چشم‌هات رو ببند و نیت کن…</p><button class="primary" type="button">دیوان رو باز کن</button></div>')
+  $('.fal button').onclick=()=>{
+    const i=lastVerse<0?Math.floor(Math.random()*verses.length):(lastVerse+1+Math.floor(Math.random()*(verses.length-1)))%verses.length
+    lastVerse=i
+    const [a,b,meaning]=verses[i]
+    $('.fal').innerHTML='<div>❖</div><strong>'+a+'<br>'+b+'</strong><p>برداشت از فال</p>'+meaning
+    play('pages')
+  }
+}
+document.addEventListener('fortune',()=>{
+  if(dialog.open)dialog.addEventListener('close',fortune,{once:true})
+  else fortune()
+})
+
+document.addEventListener('bowlReady',()=>{play('bowl');note('پیاله پر شد! برای خوردن روش بزن')})
+document.addEventListener('bite',e=>play(e.detail))
+
+document.addEventListener('teaDrop',()=>play('drop'))
+
+async function visit(destination){
+  if(!state||busy)return
+  if(state.home!==state.actor){
+    await leaveVisit()
+    if(state.home!==state.actor)return
+  }
+  const target=Number(destination)
+  if(destination!=='home'&&destination!=='square'&&(!Number.isSafeInteger(target)||!state.homes[target])){
+    $('#routeNote').textContent='پلاک پیدا نشد.'
+    return
+  }
+  if(!travel(destination==='square'?'square':destination==='home'||target===state.actor?'home':String(target))){
+    $('#routeNote').textContent='مقصد پیدا نشد یا هنوز مشغول کاری هستی.'
+    return
+  }
+  $('#routes').open=false
+  $('#routeNote').textContent=''
+  $('#start').click()
+}
+$('#squareRoute').onclick=()=>visit('square')
+$('#homeRoute').onclick=()=>visit('home')
+$('#goRoute').onclick=()=>visit($('#routePlate').value.trim().replace(/[۰-۹٠-٩]/g,c=>c.charCodeAt(0)&15).replace(/[^0-9]/g,''))
+
+/* SVG icons from https://github.com/lucide-icons/lucide/tree/0.468.0/icons
+ISC License
+
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+*/
+const lucideIcons=Object.freeze({"car-front":"<svg aria-hidden=\"true\" focusable=\"false\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"m21 8-2 2-1.5-3.7A2 2 0 0 0 15.646 5H8.4a2 2 0 0 0-1.903 1.257L5 10 3 8\" />\n  <path d=\"M7 14h.01\" />\n  <path d=\"M17 14h.01\" />\n  <rect width=\"18\" height=\"8\" x=\"3\" y=\"10\" rx=\"2\" />\n  <path d=\"M5 18v2\" />\n  <path d=\"M19 18v2\" />\n</svg>","house":"<svg aria-hidden=\"true\" focusable=\"false\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\" />\n  <path d=\"M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\" />\n</svg>","map-pin":"<svg aria-hidden=\"true\" focusable=\"false\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0\" />\n  <circle cx=\"12\" cy=\"10\" r=\"3\" />\n</svg>","tent-tree":"<svg aria-hidden=\"true\" focusable=\"false\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <circle cx=\"4\" cy=\"4\" r=\"2\" />\n  <path d=\"m14 5 3-3 3 3\" />\n  <path d=\"m14 10 3-3 3 3\" />\n  <path d=\"M17 14V2\" />\n  <path d=\"M17 14H7l-5 8h20Z\" />\n  <path d=\"M8 14v8\" />\n  <path d=\"m9 14 5 8\" />\n</svg>","search":"<svg aria-hidden=\"true\" focusable=\"false\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <circle cx=\"11\" cy=\"11\" r=\"8\" />\n  <path d=\"m21 21-4.3-4.3\" />\n</svg>","x":"<svg aria-hidden=\"true\" focusable=\"false\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M18 6 6 18\" />\n  <path d=\"m6 6 12 12\" />\n</svg>","users-round":"<svg aria-hidden=\"true\" focusable=\"false\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M18 21a8 8 0 0 0-16 0\" />\n  <circle cx=\"10\" cy=\"8\" r=\"5\" />\n  <path d=\"M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3\" />\n</svg>","map-pin-house":"<svg aria-hidden=\"true\" focusable=\"false\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M15 22a1 1 0 0 1-1-1v-4a1 1 0 0 1 .445-.832l3-2a1 1 0 0 1 1.11 0l3 2A1 1 0 0 1 22 17v4a1 1 0 0 1-1 1z\" />\n  <path d=\"M18 10a8 8 0 0 0-16 0c0 4.993 5.539 10.193 7.399 11.799a1 1 0 0 0 .601.2\" />\n  <path d=\"M18 22v-3\" />\n  <circle cx=\"10\" cy=\"10\" r=\"3\" />\n</svg>","refresh-cw":"<svg aria-hidden=\"true\" focusable=\"false\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\" />\n  <path d=\"M21 3v5h-5\" />\n  <path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\" />\n  <path d=\"M8 16H3v5\" />\n</svg>"})
+// An explicit selection/confirmation flow; names always enter the DOM as text.
+const phone=$('#taxiPhone'),phoneSearch=$('#taxiSearch'),phoneList=$('#taxiDestinations')
+let taxiSelection=null
+const normalizeTaxi=s=>String(s).trim().toLowerCase().replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)&15)).replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[\u200c\u200d]/g,' ').replace(/\s+/g,' ')
+const taxiNumber=n=>Math.round(n).toLocaleString('fa')
+function taxiChoices(){
+  if(!state)return []
+  return [{id:'home',name:'خانهٔ من',detail:'پلاک '+state.actor,icon:'house',quick:true},
+    {id:'square',name:'میدان انار',detail:'مرکز کوچه',icon:'map-pin',quick:true},
+    ...CAMPS.map(c=>({id:'camp:'+c.id,name:c.name,detail:'دورهمی یلدایی',icon:'tent-tree',quick:true})),
+    ...Object.entries(state.homes).filter(([id])=>Number(id)!==Number(state.actor)).map(([id,name])=>({id,name,detail:'پلاک '+id,icon:'map-pin-house'}))]
+}
+function drawTaxiPreview(preview){
+  const road=$('#taxiMapRoad'),line=$('#taxiMapLine'),from=$('#taxiMapFrom'),to=$('#taxiMapTo')
+  if(!preview){
+    road.setAttribute('d','M15 57H305');line.setAttribute('d','')
+    from.setAttribute('cx','30');from.setAttribute('cy','57');to.setAttribute('visibility','hidden');return
+  }
+  const span=Math.max(12,Math.abs(preview.to-preview.from)),mid=(preview.from+preview.to)/2
+  const x=p=>160+(p.x-mid)*266/span,y=p=>56+(p.z-8)*14
+  const d=preview.points.map((p,i)=>(i?'L':'M')+x(p).toFixed(2)+' '+y(p).toFixed(2)).join(' ')
+  road.setAttribute('d',preview.distance<.05?'M15 56H305':d)
+  line.setAttribute('d',d)
+  const p=preview.points[0],q=preview.points.at(-1)
+  from.setAttribute('cx',x(p));from.setAttribute('cy',y(p))
+  to.removeAttribute('hidden');to.setAttribute('visibility','visible');to.setAttribute('cx',x(q));to.setAttribute('cy',y(q))
+}
+function refreshTaxiSelection(){
+  const quote=taxiQuote(taxiSelection?.id),preview=quote.preview,info=taxiInfo()
+  $('#taxiSelected').textContent=info?'سفر به '+info.label:taxiSelection?.name??'هنوز مقصدی انتخاب نشده'
+  $('#taxiDistance').textContent=preview?taxiNumber(preview.distance)+' واحد':'—'
+  $('#taxiDuration').textContent=preview?taxiNumber(preview.seconds)+' ثانیه':'—'
+  $('#taxiConfirm').disabled=!info&&(!taxiSelection||!preview||!!quote.reason)
+  $('#taxiConfirm').textContent=info?'برگشت به سفر':taxiSelection?'درخواست تاکسی':'انتخاب مقصد'
+  $('#taxiPhoneNote').textContent=info?'سفر در حال انجام است؛ از کنترل‌های سفر استفاده کن.':quote.reason||(!taxiSelection?'از مقصدهای زیر یکی را انتخاب کن.':'مسیر را بررسی و درخواست را تأیید کن.')
+  drawTaxiPreview(preview)
+  for(const btn of phone.querySelectorAll('[data-destination]'))btn.setAttribute('aria-pressed',String(btn.dataset.destination===taxiSelection?.id))
+}
+function renderTaxiDestinations(){
+  if(!state)return
+  const choices=taxiChoices(),query=normalizeTaxi(phoneSearch.value)
+  const filtered=choices.filter(c=>query.split(' ').every(word=>normalizeTaxi(c.name+' '+c.detail).includes(word)))
+  const quick=$('#taxiQuick')
+  phoneList.replaceChildren();quick.replaceChildren()
+  function card(c){
+    const button=document.createElement('button'),icon=document.createElement('div'),text=document.createElement('div'),name=document.createElement('strong'),meta=document.createElement('small')
+    button.type='button';button.dataset.destination=c.id;button.className='taxi-destination'
+    icon.className='taxi-dest-icon';icon.innerHTML=lucideIcons[c.icon]||lucideIcons.house;icon.setAttribute('aria-hidden','true')
+    text.className='taxi-dest-copy';name.textContent=c.name;meta.textContent=c.detail;text.append(name,meta)
+    button.append(icon,text);button.onclick=()=>{taxiSelection=c;refreshTaxiSelection()}
+    return button
+  }
+  for(const c of choices.filter(c=>c.quick))quick.append(card(c))
+  const houses=filtered.filter(c=>!c.quick)
+  $('#taxiResultCount').textContent=taxiNumber(houses.length)
+  for(const c of houses.slice(0,80))phoneList.append(card(c))
+  if(!houses.length){const p=document.createElement('p');p.className='taxi-empty';p.textContent='خانه‌ای با این نام یا پلاک پیدا نشد.';phoneList.append(p)}
+  if(houses.length>80){const p=document.createElement('p');p.className='taxi-empty';p.textContent='برای خانه‌های بیشتر نام یا پلاک را جست‌وجو کن.';phoneList.append(p)}
+  refreshTaxiSelection()
+}
+$('#taxiPhoneButton').onclick=()=>{
+  if(!state||paused()||dialog.open||phone.open||delivery.placing)return
+  taxiSelection=null;phoneSearch.value=''
+  renderTaxiDestinations()
+  unlockForUI();phone.showModal()
+}
+phoneSearch.oninput=renderTaxiDestinations
+$('#taxiConfirm').onclick=()=>{
+  if(taxiInfo()){phone.close();return}
+  if(!taxiSelection)return
+  if(!taxiRequest(taxiSelection.id,taxiSelection.name)){refreshTaxiSelection();return}
+  phone.close();note('درخواست ثبت شد؛ تاکسی در راهه.')
+}
+$('#taxiPhoneClose').onclick=()=>phone.close()
+phone.addEventListener('close',()=>{taxiSelection=null;lock()})
+// Refresh only while the player directory is visible.
+const playersMenu=$('#playersMenu'),playersList=$('#playersList'),playersSearch=$('#playersSearch')
+let directory=null,directoryLoading=false,directoryOnlineOnly=false,directoryGeneration=0
+function directoryVisible(){return playersMenu.open&&!$('#menu').hidden&&!document.hidden}
+function renderDirectory(){
+  $('#playersAll').setAttribute('aria-pressed',String(!directoryOnlineOnly))
+  $('#playersOnlyOnline').setAttribute('aria-pressed',String(directoryOnlineOnly))
+  playersList.replaceChildren()
+  if(!directory)return
+  $('#playersOnline').textContent=taxiNumber(directory.onlineCount)
+  $('#playersTotal').textContent=taxiNumber(directory.total)
+  const q=normalizeTaxi(playersSearch.value)
+  const filtered=directory.players.filter(p=>(!directoryOnlineOnly||p.online)&&q.split(' ').every(word=>normalizeTaxi(p.name+' '+p.actor).includes(word)))
+  for(const p of filtered){
+    const row=document.createElement('div'),avatar=document.createElement('div'),copy=document.createElement('div'),name=document.createElement('strong'),plate=document.createElement('small'),status=document.createElement('span')
+    row.className='player-row';avatar.className='player-avatar';avatar.textContent=Array.from(p.name)[0]||'؟';avatar.setAttribute('aria-hidden','true')
+    copy.className='player-copy';name.textContent=p.name+(p.actor===state?.actor?' (من)':'');plate.textContent='پلاک '+taxiNumber(p.actor);copy.append(name,plate)
+    status.className='player-status';status.dataset.online=String(p.online);status.textContent=p.online?'آنلاین':'آفلاین'
+    row.append(avatar,copy,status);playersList.append(row)
+  }
+  if(!filtered.length){const p=document.createElement('p');p.className='players-empty';p.textContent='بازیکنی با این فیلتر پیدا نشد.';playersList.append(p)}
+}
+async function refreshDirectory(){
+  if(!hosted||!state||!directoryVisible()||directoryLoading)return
+  const generation=directoryGeneration
+  directoryLoading=true;$('#playersRefresh').disabled=true
+  try{
+    const next=await api('playerDirectory')
+    if(generation!==directoryGeneration||!directoryVisible())return
+    if(!Array.isArray(next.players)||!Number.isInteger(next.total)||!Number.isInteger(next.onlineCount))throw Error('directory')
+    directory=next;renderDirectory()
+    $('#playersStatus').textContent='به‌روز شد.'
+  }catch{
+    if(generation===directoryGeneration&&directoryVisible()){
+      directory=null;playersList.replaceChildren();$('#playersOnline').textContent=$('#playersTotal').textContent='—'
+      $('#playersStatus').textContent='فهرست دریافت نشد؛ دوباره تلاش کن.'
+    }
+  }finally{
+    directoryLoading=false;$('#playersRefresh').disabled=false
+    if(generation!==directoryGeneration&&directoryVisible())refreshDirectory()
+  }
+}
+playersMenu.addEventListener('toggle',()=>{
+  directoryGeneration++
+  if(playersMenu.open){
+    directory=null;playersSearch.value='';directoryOnlineOnly=false
+    $('#playersOnline').textContent=$('#playersTotal').textContent='—'
+    $('#playersStatus').textContent='در حال دریافت فهرست…'
+    renderDirectory();refreshDirectory()
+  }
+})
+playersSearch.oninput=renderDirectory
+$('#playersAll').onclick=()=>{directoryOnlineOnly=false;renderDirectory()}
+$('#playersOnlyOnline').onclick=()=>{directoryOnlineOnly=true;renderDirectory()}
+$('#playersRefresh').onclick=refreshDirectory
+setInterval(refreshDirectory,5000)
+document.addEventListener('taxiNote',e=>note(e.detail))
+$('#taxiBoard').onclick=()=>{if(!taxiAction('board'))note('به در تاکسی نزدیک‌تر شو و دوباره بزن.');lock()}
+$('#taxiExit').onclick=()=>{taxiAction('exit');lock()}
+$('#taxiCancel').onclick=()=>{taxiAction('cancel');lock()}
+const taxiLabels={approaching:'تاکسی در راه است',waiting:'تاکسی منتظر توست',boarding:'در حال سوار شدن',riding:'در مسیر',arrived:'به مقصد رسیدی',exiting:'در حال پیاده شدن'}
+setInterval(()=>{
+  const info=taxiInfo(),hud=$('#taxiStatus')
+  hud.hidden=!info
+  if(!info)return
+  $('#taxiStatusLabel').textContent=(taxiLabels[info.phase]||'سفر')+' · '+info.label
+  $('#taxiRemaining').textContent=['approaching','riding'].includes(info.phase)?Math.ceil(info.remaining).toLocaleString('fa')+' واحد باقی‌مانده':''
+  $('#taxiProgress').value=info.progress
+  $('#taxiBoard').hidden=info.phase!=='waiting'
+  $('#taxiExit').hidden=info.phase!=='arrived'
+  $('#taxiCancel').hidden=!['approaching','waiting'].includes(info.phase)
+},150)
+
+if(hosted){
+  let active=false,busy=false,last=0,chat=null,jump=false,lastChat=-Infinity,scope=null
+  const seen=new Set()
+  let pendingEmote=null,lastEmote=-Infinity
+  let packed=false,pendingSnow=null,lastSnow=-Infinity
+  const seenSnow=new Set()
+  const snowButton=$('#snowball')
+  function packSnow(value){
+    packed=value
+    setPackedSnow(value)
+    snowButton.setAttribute('aria-pressed',String(value))
+    snowButton.title=value?'پرتاب گلوله برفی · F':'برداشتن برف · F'
+    snowButton.setAttribute('aria-label',snowButton.title)
+  }
+  function snowAction(){
+    if(!outsidePosition()||dialog.open||delivery.placing||seated())return
+    if(pendingSnow||performance.now()-lastSnow<1100)return
+    if(!packed){packSnow(true);play('snow');note('گلوله آماده‌ست؛ نشانه بگیر و دوباره بزن.');return}
+    const shot=throwSnowball()
+    if(!shot)return
+    packSnow(false)
+    lastSnow=performance.now()
+    pendingSnow={id:crypto.randomUUID(),pitch:shot.pitch,yaw:shot.yaw}
+    play('snow')
+    presence()
+  }
+  snowButton.onpointerdown=e=>{if(e.button===0){e.preventDefault();snowAction()}}
+  snowButton.onclick=e=>{if(e.detail===0)snowAction()}
+  const emotes={wave:'👋 دست تکون دادن',dance:'♫ رقصیدن',laugh:'😄 خندیدن',bow:'سلام کردن',sit:'نشستن'}
+  const emoteLocation=()=>{const pos=state&&presencePosition(state.home);return pos?(pos.home??'street'):null}
+  $('#emote').onclick=()=>{
+    if(dialog.open||delivery.placing||emoteLocation()==null)return
+    show('حرکات نمایشی','<div class="emote-grid">'+Object.entries(emotes).map(([id,label])=>'<button type="button" data-emote="'+id+'">'+label+'</button>').join('')+'</div>','',null,'emotes')
+    for(const button of dialog.querySelectorAll('[data-emote]'))button.onclick=()=>{
+      dialog.close()
+      const loc=emoteLocation()
+      if(loc==null)return
+      if(performance.now()-lastEmote<1100){note('یه لحظه صبر کن.');return}
+      lastEmote=performance.now()
+      pendingEmote={kind:button.dataset.emote,loc}
+      note(emotes[pendingEmote.kind])
+      presence()
+    }
+  }
+  const voice=voiceRoom($('#voice'),note,presence,emoteLocation,show,()=>api('voiceConfig'),$('#micLevel'))
+  function refreshScope(){
+    const current=emoteLocation()
+    if(current!==scope){
+      if(current==null&&voice.pending)return scope
+      voice.stop()
+      $('#feed').replaceChildren()
+      seen.clear()
+      chat=null
+      jump=false
+      pendingEmote=null
+      pendingSnow=null
+      packSnow(false)
+      scope=current
+    }
+    return current
+  }
+  function line(name,text){
+    const el=document.createElement('div')
+    el.textContent=name+' ◂ '+text
+    const feed=$('#feed')
+    feed.append(el)
+    if(feed.children.length>3)feed.firstChild.remove()
+    setTimeout(()=>el.remove(),8500)
+  }
+  $('#chat').onclick=()=>{
+    const loc=refreshScope()
+    if(loc==null||dialog.open)return
+    show(loc==='street'?'گفت‌وگو در کوچه':'گفت‌وگو در خانه','<label>پیامت رو بازیکن‌های همین محیط می‌بینن<input name="message" maxlength="140" required autocomplete="off"></label>','ارسال',async f=>{
+      const text=f.get('message').trim()
+      if(!text)throw Error('یه پیام بنویس.')
+      if(chat||performance.now()-lastChat<1300)throw Error('یه لحظه صبر کن.')
+      if(emoteLocation()!==loc)throw Error('محیط عوض شده؛ دوباره پیام بنویس.')
+      chat={text,loc}
+      presence()
+    })
+  }
+  document.addEventListener('leap',()=>{if(outsidePosition()){jump=true;presence()}})
+  function clearStreet(){
+    voice.stop()
+    $('#feed').replaceChildren()
+    chat=null
+    jump=false
+    pendingEmote=null
+    pendingSnow=null
+    packSnow(false)
+    showNeighbors([])
+  }
+  async function presence(){
+    if(!state||busy)return
+    const current=refreshScope()
+    const location=presencePosition(state.home)
+    const outdoors=!!outsidePosition()
+    if(!location){
+      if(voice.pending)return
+      clearStreet()
+      if(!active)return
+    }
+    busy=true
+    active=!!location
+    const sent=chat?.loc===current?chat:null
+    if(pendingEmote&&(!location||pendingEmote.loc!==(location.home??'street')))pendingEmote=null
+    const sentEmote=pendingEmote
+    const sentSnow=outdoors?pendingSnow:null
+    if(location)voice.listen()
+    const packet=location?{...location,...voice.data(),chat:sent?.text||'',jump:outdoors&&jump,...(sentEmote?{emote:sentEmote.kind}:{}),...(sentSnow?{snowball:sentSnow}:{})}:{leave:true}
+    jump=false
+    try{
+      const data=await api('presence',packet)
+      last=Date.now()
+      if(sentEmote===pendingEmote)pendingEmote=null
+      if(sentSnow===pendingSnow)pendingSnow=null
+      if(emoteLocation()!==current){refreshScope();showNeighbors([]);return}
+      if(!location){clearStreet();return}
+      if(packet.campSeat){const wasSeated=location.seated;const ok=confirmCampSeat(packet.campSeat,data.campSeat);if(!wasSeated)note(ok?'کنار آتش خوش بگذره! برای بلند شدن حرکت کن.':'این جایگاه آزاد نیست یا از آن دور شدی.')}
+      if(sent&&chat===sent){
+        chat=null
+        lastChat=performance.now()
+        line('من',sent.text)
+      }
+      showNeighbors(data.players,data.taxis||[])
+      voice.update(state.actor,data.players)
+      if(outdoors)for(const player of data.players)for(const shot of player.snowballs||[]){
+        const key=player.actor+'-'+shot.id
+        if(seenSnow.has(key))continue
+        seenSnow.add(key)
+        setTimeout(()=>seenSnow.delete(key),15000)
+        playSnowball(shot)
+        if(shot.target===state.actor){play('snow');note('یه گلوله برفی بهت خورد!')}
+      }
+      for(const player of data.players)for(const m of player.messages||[]){
+        const key=player.actor+'-'+m.at
+        if(seen.has(key))continue
+        seen.add(key)
+        setTimeout(()=>seen.delete(key),30000)
+        line(player.name,m.text)
+      }
+    }catch(err){
+      if(sent&&chat===sent){chat=null;note('ارسال پیام تأیید نشد.')}
+      if(sentSnow&&pendingSnow===sentSnow){pendingSnow=null;note('پرتاب برای بقیه تأیید نشد.')}
+      if(err.status===403&&state.home!==state.actor)note('ارتباط با خانه برقرار نشد.')
+      if(Date.now()-last>12000)clearStreet()
+    }finally{busy=false}
+  }
+  setInterval(()=>{
+    const current=refreshScope()
+    $('#social').hidden=current==null||delivery.placing
+    $('#emote').hidden=emoteLocation()==null||delivery.placing
+    snowButton.hidden=current!=='street'||delivery.placing
+  },150)
+  // Immediately publish phase changes; retain the normal heartbeat for motion.
+  let taxiDirty=false,taxiTimer=null
+  function publishTaxi(){
+    taxiDirty=true
+    if(taxiTimer!==null)return
+    taxiTimer=setTimeout(async()=>{
+      taxiTimer=null
+      if(!taxiDirty)return
+      if(busy){publishTaxi();return}
+      taxiDirty=false;await presence()
+      if(taxiDirty)publishTaxi()
+    },100)
+  }
+  document.addEventListener('taxiChanged',publishTaxi)
+  setInterval(presence,1600)
+  document.addEventListener('visibilitychange',presence)
+}
