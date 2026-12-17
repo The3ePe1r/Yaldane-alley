@@ -764,3 +764,5 @@ body:has(#chatPanel[open]) #feed{display:none}
 #eatHeld[hidden]{display:none}
 .food-target{display:flex;gap:8px;align-items:center;min-height:44px}
 .food-target input{width:20px;height:20px;accent-color:#258471}
+
+#viewMode{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));z-index:5;min-height:32px;padding:4px 9px;font-size:11px;line-height:1.4;border-radius:9px;opacity:.88;touch-action:manipulation} @media(pointer:fine){#viewMode{bottom:18px}} @media(max-height:500px){#viewMode{bottom:8px;min-height:29px}}
