@@ -1066,31 +1066,83 @@ if(hosted){
   window.addEventListener('storage',e=>{
     if(historyKey&&e.key===historyKey){history=mergeChatHistory(history,readChatHistory(localStorage,historyKey));if(chatPanel.open)renderHistory()}
   })
+  const waiting=[],failed=[]
+  const recover=document.createElement('button')
+  recover.type='button'
+  recover.hidden=true
+  chatStatus.after(recover)
   function updateComposer(message){
-    chatSend.disabled=!!chat||!chatInput.value.trim()||scope==null
-    chatInput.readOnly=!!chat
+    const count=waiting.length+Number(!!chat)
+    const tail=waiting.at(-1)||chat
+    if(tail&&chatPanel.open){
+      chatStatus.title=tail.text
+    }else chatStatus.removeAttribute('title')
+    chatSend.disabled=!chatInput.value.trim()||scope==null||count>=8
     $('#chatCount').textContent=chatInput.value.length.toLocaleString('fa')+' / ۱۴۰'
-    if(message!==undefined)chatStatus.textContent=message
+    recover.hidden=!failed.length
+    recover.textContent='بازیابی ('+failed.length.toLocaleString('fa')+')'
+    if(count>=8)chatStatus.textContent='صف پره، متن بعدی رو نگه دار'
+    else if(count)chatStatus.textContent=message||count.toLocaleString('fa')+' در صف · '+tail.text
+    else if(message!==undefined)chatStatus.textContent=message
+    chatInput.style.height='44px'
+    if(chatInput.value)chatInput.style.height=Math.min(74,chatInput.scrollHeight+2)+'px'
   }
   function abandonChat(message){
-    if(chat){chat=null;updateComposer(message||'ارسال تأیید نشد؛ متن پیام محفوظ است.')}
+    if(!chat)return
+    failed.push(chat.text,...waiting.splice(0).map(m=>m.text))
+    chat=null
+    if(!chatInput.value)chatInput.value=failed.shift()
+    updateComposer(message||'ارسال تأیید نشد.')
+  }
+  recover.onclick=()=>{
+    if(chatInput.value)return updateComposer('اول کادر پیام رو خالی کن.')
+    chatInput.value=failed.shift()||''
+    updateComposer('متن بازیابی شد.')
+    chatInput.focus({preventScroll:true})
   }
   chatInput.addEventListener('input',()=>updateComposer(''))
   $('#chatAll').onclick=()=>{historyAll=!historyAll;renderHistory(true)}
   $('#chatClose').onclick=()=>chatPanel.close()
   chatPanel.addEventListener('close',()=>{if(!delivery.placing)lock()})
+  chatPanel.addEventListener('click',e=>{
+    if(e.target!==chatPanel)return
+    const r=chatPanel.getBoundingClientRect()
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)chatPanel.close()
+  })
+  chatSend.onpointerdown=e=>e.preventDefault()
   $('#chatForm').onsubmit=e=>{
     e.preventDefault()
     const loc=refreshScope(),text=chatInput.value.trim().slice(0,140)
-    if(loc==null||!text||chat)return
-    if(performance.now()-lastChat<1300){updateComposer('یه لحظه صبر کن و دوباره بزن.');return}
-    chat={text,loc,id:crypto.randomUUID(),actor:state.actor,started:Date.now()}
-    updateComposer('در حال ارسال…')
-    presence()
+    if(loc==null||!text||waiting.length>=7)return
+    const next={text,loc,id:crypto.randomUUID(),actor:state.actor,started:Date.now()}
+    const first=!chat
+    if(first)chat=next
+    else waiting.push(next)
+    chatInput.value=''
+    chatInput.focus({preventScroll:true})
+    updateComposer()
+    if(first)presence()
   }
+  let multiline=false
   chatInput.addEventListener('keydown',e=>{
-    if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!touch){e.preventDefault();$('#chatForm').requestSubmit()}
+    multiline=e.key==='Enter'&&e.shiftKey
+    if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#chatForm').requestSubmit()}
   })
+  chatInput.addEventListener('keyup',()=>{multiline=false})
+  chatInput.addEventListener('beforeinput',e=>{
+    if(touch&&!multiline&&['insertParagraph','insertLineBreak'].includes(e.inputType)&&!e.isComposing){e.preventDefault();$('#chatForm').requestSubmit()}
+  })
+  let follow=true
+  chatList.addEventListener('scroll',()=>{follow=chatList.scrollHeight-chatList.scrollTop-chatList.clientHeight<48})
+  function sizeChat(){
+    if(!chatPanel.open)return
+    const height=window.visualViewport?.height||innerHeight
+    chatPanel.classList.toggle('short-chat',height<350)
+    chatPanel.classList.toggle('tiny-chat',height<205)
+    if(follow)requestAnimationFrame(()=>{chatList.scrollTop=chatList.scrollHeight})
+  }
+  window.visualViewport?.addEventListener('resize',sizeChat)
+  window.addEventListener('resize',sizeChat)
   let pendingEmote=null,lastEmote=-Infinity
   let packed=false,pendingSnow=null,lastSnow=-Infinity
   const seenSnow=new Set()
@@ -1158,6 +1210,7 @@ if(hosted){
     const el=document.createElement('div')
     el.textContent=name+' ◂ '+text
     const feed=$('#feed')
+    el.onclick=()=>$('#chat').click()
     feed.append(el)
     if(feed.children.length>3)feed.firstChild.remove()
     setTimeout(()=>el.remove(),8500)
@@ -1169,6 +1222,9 @@ if(hosted){
     historyAll=false
     unlockForUI()
     chatPanel.showModal()
+    follow=true
+    sizeChat()
+    chatInput.focus({preventScroll:true})
     renderHistory(true)
     updateComposer()
   }
@@ -1196,7 +1252,7 @@ if(hosted){
     busy=true
     active=!!location
     if(chat&&Date.now()-chat.started>12000)abandonChat('ارسال تأیید نشد؛ دوباره امتحان کن.')
-    const sent=chat?.loc===current?chat:null
+    const sent=chat?.loc===current&&performance.now()-lastChat>=1050?chat:null
     if(pendingEmote&&(!location||pendingEmote.loc!==(location.home??'street')))pendingEmote=null
     const sentEmote=pendingEmote
     const sentSnow=outdoors?pendingSnow:null
@@ -1213,10 +1269,16 @@ if(hosted){
       if(sent&&data.chatAck?.id===sent.id&&data.chatAck.accepted){
         const m={actor:sent.actor,name:'من',scope:sent.loc,id:sent.id,at:data.chatAck.at,text:sent.text}
         if(state?.actor===sent.actor)rememberMessage(m)
-        if(chat===sent){chat=null;chatInput.value='';lastChat=performance.now();updateComposer('ارسال شد ✓')}
+        if(chat===sent){
+          chat=waiting.shift()||null
+          if(chat)chat.started=Date.now()
+          lastChat=performance.now()
+          updateComposer(chat?undefined:'ارسال شد ✓')
+        }
         if(emoteLocation()===current)line('من',sent.text)
       }else if(sent&&chat===sent){
-        abandonChat(data.chatAck?.reason==='rate'?'یه لحظه صبر کن و دوباره بزن.':'ارسال تأیید نشد؛ متن پیام محفوظ است.')
+        if(data.chatAck?.reason==='rate')lastChat=performance.now()
+        else abandonChat()
       }
       if(emoteLocation()!==current){refreshScope();showNeighbors([]);return}
       if(!location){clearStreet();return}
