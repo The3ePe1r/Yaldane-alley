@@ -895,7 +895,9 @@ test('camp uses original household food and tea controllers, tall gate and radio
   assert.match(r,/tea\.addCampCup/)
   assert.match(f,/orange:\(b,j\)=>fruit\(b,j,true\)/)
   assert.match(w,/const cup=teaGlass\(scene,side,\{x,y,z\}\)/)
-  assert.match(u,/createPlayer\(\(\)=>false\)/)
+  assert.match(u,/const play=\(\)=>\{\}/)
+  assert.match(u,/createPlayer\(\(\)=>prefs\.sound&&!document\.hidden\)/)
+  assert.match(u,/addEventListener\('itemSound',e=>audio\.play\(e\.detail\)\)/)
   assert.match(u,/createCampMusic\(\)/)
   assert.match(u,/music\.stop\(\)/)
 })
@@ -1457,4 +1459,84 @@ test('invisible mayor is omitted from peers and cannot transmit chat, voice or s
   assert.deepEqual(updatePresence(x.rows,b,pos,1100).players,[])
   const fake=updatePresence([],b,{...pos,invisible:true,mayor:true},1200)
   assert.equal(fake.rows[0].invisible,undefined)
+})
+
+test('smoking transitions consume exactly one per extraction, ignore spoofed state and reject stale retries',async()=>{
+  const {stage,choices,capacity,burnTime}=await import('./smoking.js')
+  const world=[]
+  let now=100000
+  const run=(action,input={})=>change(world,'a',action,input,false,now)?.data.smoking
+  let s=run('join',{name:'کیان'})
+  const move=move=>run('smoke',{move,rev:s.rev,count:99,lit:1,lighter:true})
+  const step=name=>{
+    const next=move(name)
+    assert.ok(next,name)
+    assert.equal(move(name),undefined)
+    s=next
+    now+=3300
+  }
+  assert.equal(s.count,capacity)
+  assert.equal(move('take'),undefined)
+  for(let i=capacity;i>0;i--){
+    step('pack');step('open');step('take')
+    assert.equal(run('state').count,i-1)
+    assert.equal(move('pack'),undefined)
+    assert.equal(move('light'),undefined)
+    assert.deepEqual(choices({...s,lighter:false},now),['discard'])
+    if(i===capacity){
+      step('lighter')
+      s=move('light')
+      assert.equal(stage(s,now),'lighting')
+      now+=550
+      step('cancel')
+      assert.equal(stage(s,now),'lighter')
+      step('light')
+      assert.equal(stage(s,now),'lit')
+      s=move('puff')
+      assert.equal(stage(s,now),'puffing')
+      now+=1800
+      assert.equal(stage(s,now),'exhaling')
+      now+=1800
+      step('ash');step('out')
+      assert.equal(stage(s,now),'extinguished')
+    }else if(i===1){
+      step('lighter');step('light')
+      now+=burnTime
+      assert.equal(stage(s,now),'finished')
+      assert.equal(move('puff'),undefined)
+    }
+    step('discard')
+  }
+  step('pack');step('open')
+  assert.equal(move('take'),undefined)
+  assert.equal(run('state').count,0)
+  step('stow')
+})
+
+test('presence carries server-owned gestures without private inventory or client overrides',async()=>{
+  const {createHash}=await import('node:crypto')
+  const users=[crypto.randomUUID(),crypto.randomUUID()]
+  const world=[]
+  for(const [i,key] of users.entries()){
+    const hash=createHash('sha256').update('Bearer '+key).digest('hex')
+    change(world,hash,'join',{name:i?'آوا':'کیان'},false)
+    if(!i)for(const [rev,move] of ['pack','open','take'].entries())
+      change(world,hash,'smoke',{rev,move},false,Date.now()-3500+rev*1500)
+  }
+  const files=new Map([['village-v1.json',JSON.stringify(world)]])
+  const handle=createHandler({
+    read:async key=>files.has(key)?{stream:files.get(key),blob:{etag:'v1'}}:null,
+    write:async(key,data)=>files.set(key,data)
+  })
+  for(const [i,key] of users.entries()){
+    const res={setHeader(){},status(code){throw Error(String(code))},json(body){this.body=body}}
+    await handle({headers:{authorization:'Bearer '+key},method:'POST',
+      body:{action:'presence',x:0,z:5,yaw:0,smoking:{action:'puff',count:99}}},res)
+    if(i){
+      const other=res.body.players[0].smoking
+      assert.equal(other.action,'take')
+      assert.deepEqual(other.history.map(e=>e.action),['pack','open'])
+      assert.doesNotMatch(JSON.stringify(other),/"count"|"lighter":/)
+    }
+  }
 })

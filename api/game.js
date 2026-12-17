@@ -1,3 +1,4 @@
+import {kit,changeKit,publicKit} from '../smoking.js'
 import {updatePresence} from '../presence.js'
 import {get,put} from '@vercel/blob'
 import {createHash,randomUUID} from 'node:crypto'
@@ -110,6 +111,12 @@ export function change(world,hash,action,input,ready,now=Date.now()){
   if(!player)return
   const {actor,inbox,sent,mine}=player
   const result=(data={ok:true},save=true)=>({data,save:save||expired})
+  if(action==='smoke'){
+    const next=changeKit(player.smoking,input,now)
+    if(!next)return
+    player.smoking=next
+    return result({smoking:{...next,now}})
+  }
   if(action==='doorHeartbeat'){
     const renewed=player.doorOpen&&input.visible===true
     if(renewed)player.doorUntil=now+doorLeaseMs
@@ -145,7 +152,7 @@ export function change(world,hash,action,input,ready,now=Date.now()){
     }
     const visible=inbox.map(({body,...item})=>item)
     return result({
-      live:true,actor,home:requestedHome,homeName:publicName(host),homes,themes,ready,sent,
+      live:true,smoking:{...kit(player.smoking),now},actor,home:requestedHome,homeName:publicName(host),homes,themes,ready,sent,
       ...(publicTown(world,now)?{town:publicTown(world,now)}:{}),
       ...(isMayor(player)?{mayor:true,mayorPowers:normalizePowers(player.townSettings?.powers)}:{}),
       mine:mine&&{id:mine.id,posted:0,gift:mine.gift,design:mine.design},
@@ -280,7 +287,10 @@ export function createHandler({read=get,write=put,wait=delay}={}){
       }
       if(player){
         const allowedNames=new Map(accountsWorld.filter(p=>!prohibitedName(p.name)&&!playerBlock(p,now)).map(p=>[p.actor,p]))
-        result.data.players=result.data.players.filter(p=>allowedNames.has(p.actor)&&!p.invisible).map(p=>({...p,name:allowedNames.get(p.actor).name,mayor:isMayor(allowedNames.get(p.actor))}))
+        result.data.players=result.data.players.filter(p=>allowedNames.has(p.actor)&&!p.invisible).map(p=>{
+          const account=allowedNames.get(p.actor)
+          return {...p,smoking:publicKit(account.smoking,now),name:account.name,mayor:isMayor(account)}
+        })
         result.data.taxis=result.data.taxis.filter(t=>allowedNames.has(t.actor)).map(t=>({...t,mayor:isMayor(allowedNames.get(t.actor))&&t.mayor===true}))
       }
       if(result.save){

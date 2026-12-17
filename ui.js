@@ -4,7 +4,8 @@ import {voiceRoom} from "./voice.js"
 import {createPlayer} from './sounds.js'
 import {prefs,paused,lock,unlockForUI,touch} from './controls.js'
 import {colors} from './winter.js'
-import {taxiRequest,taxiQuote,taxiAction,taxiInfo,campActivity,requestCampSeat,confirmCampSeat,cancelUnconfirmedCampSeat,setMayorState,mayorTeleport,syncTime,outsidePosition,presencePosition,setPackedSnow,throwSnowball,playSnowball,canWalkEntry,enterHouse,outsideDoor,showNeighbors,travel,table,seated,update,toggle,setDoorOpen,near,life,delivery} from './room.js'
+import {choices,stage} from './smoking.js'
+import {handItems,taxiRequest,taxiQuote,taxiAction,taxiInfo,campActivity,requestCampSeat,confirmCampSeat,cancelUnconfirmedCampSeat,setMayorState,mayorTeleport,syncTime,outsidePosition,presencePosition,setPackedSnow,throwSnowball,playSnowball,canWalkEntry,enterHouse,outsideDoor,showNeighbors,travel,table,seated,update,toggle,setDoorOpen,near,life,delivery} from './room.js'
 import {catalog} from './magic.js'
 import {titles} from './models.js'
 import {CAMPS} from './city.js'
@@ -28,8 +29,8 @@ function note(msg){
   $('#note').textContent=msg
   timer=setTimeout(()=>$('#note').textContent='',4700)
 }
-// Temporarily disable all foley while preserving music and voice.
-const audio=createPlayer(()=>false)
+// Keep unrelated foley muted while allowing the hand item cues.
+const audio=createPlayer(()=>prefs.sound&&!document.hidden)
 const music=createCampMusic()
 const squareMusic=createCampMusic()
 let squareListen=false,squareLoading=false,dismissedTownNotice=''
@@ -37,6 +38,7 @@ function stopSquareMusic(){squareListen=false;squareMusic.stop()}
 const play=()=>{}
 for(const event of ['pointerdown','keydown','click'])document.addEventListener(event,audio.unlock,true)
 document.addEventListener('gameSound',e=>play(e.detail))
+document.addEventListener('itemSound',e=>audio.play(e.detail))
 document.addEventListener('quiet',()=>{audio.stop();music.stop();stopSquareMusic()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden){music.stop();stopSquareMusic()}})
 setInterval(()=>{if(music.current){const p=outsidePosition();if(!p||!campWalkable(p.x,p.z)||!prefs.sound)music.stop()}},500)
@@ -144,7 +146,7 @@ async function enterVisit(host){
     const next=await api('state',{home:host,enter:true})
     if(next.error)throw Error(next.error)
     activeHome=host
-    state=next
+    acceptState(next)
     update(state)
     if(!enterHouse())throw Error('ورود به خانه انجام نشد.')
     renderVisitControls()
@@ -160,7 +162,7 @@ async function leaveVisit(walking=false){
     await api('visitLeave')
     const next=await api('state',{home:state.actor})
     activeHome=state.actor
-    state=next
+    acceptState(next)
     update(state)
     if(!walking)outsideDoor(host)
     renderVisitControls()
@@ -169,6 +171,87 @@ async function leaveVisit(walking=false){
   finally{busy=false;visitChanging=false;doorRevision++}
 }
 $('#leaveVisit').onclick=()=>{if(state&&state.home!==state.actor){$('#start').click();note('از در خانه بیرون برو.')}}
+const smokeLabels={pack:'برداشتن پاکت',open:'باز کردن پاکت',stow:'بستن و گذاشتن در کیف',
+  take:'برداشتن یک نخ سیگار',lighter:'برداشتن فندک',light:'روشن کردن · ۱٫۲ ثانیه نگه دار',
+  puff:'پک زدن',ash:'تکاندن خاکستر',out:'خاموش کردن',discard:'دور انداختن'}
+const smokeStatus={unlit:'خاموش',lighter:'فندک در دست',lighting:'در حال روشن شدن',lit:'روشن',
+  puffing:'در حال پک زدن',exhaling:'بازدم',finished:'ته‌سیگار',extinguished:'خاموش‌شده'}
+let smokeClock=0,smokePending=false
+const smokeNow=()=>performance.now()+smokeClock
+function acceptKit(data){
+  if(!data)return
+  state.smoking=data
+  smokeClock=data.now-performance.now()
+  if(data.action)document.dispatchEvent(new Event('kitActive'))
+  handItems.set(data)
+}
+function acceptState(next){
+  const older=next.actor===state?.actor&&next.smoking?.rev<=state?.smoking?.rev
+  if(older)next.smoking=state.smoking
+  state=next
+  if(!older)acceptKit(next.smoking)
+}
+function handsFull(){
+  const s=state?.smoking
+  return smokePending||s&&(stage(s,smokeNow())!=='idle'||!choices(s,smokeNow()).length)
+}
+async function smokeAction(move){
+  if(smokePending||held||busy||!choices(state.smoking,smokeNow()).includes(move))return
+  smokePending=true
+  try{
+    const result=await api('smoke',{move,rev:state.smoking.rev})
+    if(result.smoking.rev>=state.smoking.rev)acceptKit(result.smoking)
+    if(move==='take')note(state.smoking.count.toLocaleString('fa')+' نخ باقی مانده')
+  }catch{
+    await sync()
+    note('وضعیت کیف را دوباره بررسی کن.')
+  }finally{smokePending=false}
+}
+function strike(e){
+  if(e.button!==0||busy||smokePending)return
+  e.preventDefault()
+  const started=e.timeStamp
+  dialog.close()
+  const request=smokeAction('light')
+  const listeners=new AbortController()
+  function release(event){
+    if(event.pointerId!=null&&event.pointerId!==e.pointerId)return
+    listeners.abort()
+    if(event.timeStamp-started<1150)request.then(()=>smokeAction('cancel'))
+  }
+  for(const name of ['pointerup','pointercancel','blur'])
+    window.addEventListener(name,release,{capture:name!=='blur',signal:listeners.signal})
+}
+function smokingCard(card,choice){
+  const s=state.smoking
+  if(!s||held)return
+  const actions=card('پاکت سیگار · یلدا','')
+  const caption=actions.previousElementSibling
+  let signature
+  function refresh(){
+    if(!actions.isConnected||!dialog.open)return
+    const item=state.smoking,time=smokeNow(),phase=stage(item,time)
+    const moves=smokePending?[]:choices(item,time).filter(m=>m!=='cancel')
+    const key=[item.rev,phase,...moves].join('/')
+    if(key!==signature){
+      signature=key
+      caption.textContent=[item.count?item.count.toLocaleString('fa')+' نخ':'پاکت خالی',smokeStatus[phase],
+        !item.lighter?'بدون فندک':phase==='idle'?'فندک':null,!moves.length?'کمی صبر کن…':null].filter(Boolean).join(' · ')
+      actions.replaceChildren()
+      for(const move of moves){
+        choice(actions,smokeLabels[move],()=>smokeAction(move))
+        if(move==='light'){
+          const button=actions.lastChild
+          button.style.touchAction='none'
+          button.onpointerdown=strike
+          button.oncontextmenu=e=>e.preventDefault()
+        }
+      }
+    }
+    setTimeout(refresh,180)
+  }
+  refresh()
+}
 function bag(){
   show('کیف','<div id="inventory"></div>',null,null,'inventory')
   const list=$('#inventory')
@@ -195,6 +278,7 @@ function bag(){
     list.append(el)
     return actions
   }
+  smokingCard(card,choice)
   if(held){
     const actions=card('هدیه در دست','هدیه را روی طاقچه بگذار یا برگردان.')
     choice(actions,'گذاشتن روی طاقچه',()=>use(near()==='left'?'left':'shelf'))
@@ -368,6 +452,7 @@ async function sync(){
       return
     }
     if(!activeHome)activeHome=next.home??next.actor
+    if(next.smoking&&next.smoking.rev===state?.smoking?.rev)next.smoking=state.smoking
     if(JSON.stringify(next)===JSON.stringify(state)){renderVisitControls();updateTownUI();return}
     if(!state){
       $('#account').hidden=true
@@ -389,7 +474,7 @@ async function sync(){
     }
     else if(next.ready&&!state.ready){play('yalda');note('یلدا رسید!')}
     else if(next.inbox.length>state.inbox.length){play('arrival');note('بسته توی صندوقه و نامه داره ستاره می‌شه!')}
-    state=next
+    acceptState(next)
     $('#name').textContent=state.homes[state.actor]
     $('#plate').textContent=(state.mayor?'شهردار · ':'')+'پلاک '+state.actor.toLocaleString('fa')
     update(state);inventory();renderVisitControls();updateTownUI()
@@ -401,7 +486,7 @@ async function sync(){
       activeHome=state.actor
       try{
         const home=await api('state',{home:activeHome})
-        state=home
+        acceptState(home)
         update(state)
         travel('home')
         renderVisitControls()
@@ -591,6 +676,7 @@ async function use(kind){
       try{await api('open',{id:r.id});play('unwrap');await sync();return note(titles[r.gift]+' از طرف '+homes[r.sender])}
       catch{return note('بسته باز نشد')}
     }
+    if(handsFull())return note('اول دستت را خالی کن')
     play('pick');active=r.id;held=true;delivery.carry(r.id);inventory();note('به یکی از دو طاقچه نزدیک شو و روش بزن')
   }
   if(kind==='shelf'||kind==='left'){
@@ -927,7 +1013,9 @@ if(hosted){
     snowButton.title=value?'پرتاب گلوله برفی · F':'برداشتن برف · F'
     snowButton.setAttribute('aria-label',snowButton.title)
   }
+  document.addEventListener('kitActive',()=>packSnow(false))
   function snowAction(){
+    if(handsFull())return note('اول دستت را خالی کن')
     if(!outsidePosition()||dialog.open||delivery.placing||seated())return
     if(pendingSnow||performance.now()-lastSnow<1100)return
     if(!packed){packSnow(true);play('snow');note('گلوله آماده‌ست؛ نشانه بگیر و دوباره بزن.');return}
@@ -944,6 +1032,7 @@ if(hosted){
   const emotes={wave:'👋 دست تکون دادن',dance:'♫ رقصیدن',laugh:'😄 خندیدن',bow:'سلام کردن',sit:'نشستن'}
   const emoteLocation=()=>{const pos=state&&presencePosition(state.home);return pos?(pos.home??'street'):null}
   $('#emote').onclick=()=>{
+    if(handsFull())return note('اول دستت را خالی کن')
     if(dialog.open||delivery.placing||emoteLocation()==null)return
     show('حرکات نمایشی','<div class="emote-grid">'+Object.entries(emotes).map(([id,label])=>'<button type="button" data-emote="'+id+'">'+label+'</button>').join('')+'</div>','',null,'emotes')
     for(const button of dialog.querySelectorAll('[data-emote]'))button.onclick=()=>{

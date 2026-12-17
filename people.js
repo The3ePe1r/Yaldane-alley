@@ -1,4 +1,5 @@
 import {taxiPassengerPose} from './city.js'
+import {smokingView} from './smoking-view.js'
 import * as T from './three.module.js'
 import {build,group,cream,gold,dark} from './models.js'
 
@@ -90,6 +91,7 @@ export function crowd(scene,camera,discard,taxiPose=()=>null,currentOffset=()=>0
   function update(players,offset){
     for(const [id,p] of peers)if(!players.some(a=>a.actor===id)){
       disposeTag(p.label)
+      p.items.dispose()
       discard(p.root)
       peers.delete(id)
     }
@@ -103,6 +105,8 @@ export function crowd(scene,camera,discard,taxiPose=()=>null,currentOffset=()=>0
         p.root.add(p.label)
         p.name=info.name;p.mayor=!!info.mayor
       }
+      p.items??=smokingView(scene,camera,p.body,p.limbs)
+      p.items.set(info.smoking)
       p.home=info.home??null
       p.goal.set(p.home==null?info.x-offset:info.x,0,info.z)
       if(fresh||p.goal.distanceTo(p.root.position)>12)p.root.position.copy(p.goal)
@@ -155,6 +159,8 @@ export function crowd(scene,camera,discard,taxiPose=()=>null,currentOffset=()=>0
       if(emote==='laugh')body.rotation.x=.13+.075*Math.sin(t*15)
       if(emote==='bow'&&!sit)body.rotation.x=.38*Math.max(0,Math.sin(t*2.8))
       for(const {limb,arm,s} of limbs){
+        limb.scale.y=1
+        limb.rotation.y=0
         limb.rotation.x=sit?(arm?-.31:-1.35):s*(arm?1:-1)*.52*walk*Math.sin(p.phase)
         limb.rotation.z=0
         if(p.throwTime>0&&arm&&s===1){limb.rotation.x=-1.9*Math.sin(Math.PI*p.throwTime/.65);limb.rotation.z=.25;continue}
@@ -171,6 +177,7 @@ export function crowd(scene,camera,discard,taxiPose=()=>null,currentOffset=()=>0
           limb.rotation.x=-.3
         }
       }
+      p.items.tick(dt,!root.visible||dist>13||!!emote||p.throwTime>0,still)
       label.position.y=passenger?2.19:sit?1.99:2.14
     }
   }
