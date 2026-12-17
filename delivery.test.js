@@ -117,7 +117,7 @@ test('smoking inventory survives SQLite restart and concurrent take requests',as
     server.listen(0,'127.0.0.1')
     await once(server,'listening')
     t.after(()=>server.listening&&server.close())
-    const [owner,guest]=keys.keys()
+    const owner=[...keys].find(([,id])=>id===111)[0],guest=keys.keys().next().value
     async function call(data,key=owner){
       const response=await fetch('http://127.0.0.1:'+server.address().port+(data?'/smoke':'/state'),{
         method:'POST',headers:{authorization:key},body:JSON.stringify(data||{})})
@@ -133,7 +133,8 @@ test('smoking inventory survives SQLite restart and concurrent take requests',as
   await new Promise(resolve=>setTimeout(resolve,520))
   const attempts=await Promise.all([0,1].map(()=>call({move:'take',rev:2})))
   assert.equal(attempts.filter(Boolean).length,1)
-  assert.equal((await call(null,guest)).count,count)
+  assert.equal(await call(null,guest),undefined)
+  assert.equal(await call({move:"pack",actor:111,rev:0},guest),undefined)
   await new Promise(resolve=>server.close(resolve))
   const second=await start()
   const saved=await second.call()

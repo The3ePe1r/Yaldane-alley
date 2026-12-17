@@ -1,4 +1,4 @@
-import {kit,changeKit} from './smoking.js'
+import {canSmoke,kit,changeKit} from './smoking.js'
 import { DatabaseSync } from 'node:sqlite'
 import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
@@ -65,6 +65,7 @@ export function instance(file, now) {
     const inbox = db.prepare('SELECT id,sender,design,gift,opened,slot,seen,collected FROM deliveries WHERE recipient=? AND posted=1 ORDER BY rowid').all(actor)
     const readKit=()=>kit(JSON.parse(db.prepare('SELECT data FROM smoking WHERE owner=?').get(actor)?.data??'null'))
     if(action==='smoke'){
+      if(!canSmoke(actor))return
       db.exec('BEGIN IMMEDIATE')
       try{
         const time=Date.now(),next=changeKit(readKit(),input,time)
@@ -84,7 +85,7 @@ export function instance(file, now) {
       const themes=Object.fromEntries(db.prepare('SELECT * FROM themes').all().map(row=>[row.owner,row.theme]))
       const sent=db.prepare('SELECT DISTINCT recipient FROM deliveries WHERE sender=? AND posted=1 ORDER BY recipient').all(actor).map(row=>row.recipient)
       const doors=Object.fromEntries(Object.keys(homes).map(id=>[id,!!db.prepare('SELECT is_open FROM door_state WHERE owner=?').get(Number(id))?.is_open]))
-      return {smoking:{...readKit(),now:Date.now()},actor,home,homeName:homes[home],homes,themes,ready,sent,mine,inbox,received:inbox[0],doors,doorOpen}
+      return {...(canSmoke(actor)?{smoking:{...readKit(),now:Date.now()}}:{}),actor,home,homeName:homes[home],homes,themes,ready,sent,mine,inbox,received:inbox[0],doors,doorOpen}
     }
     if(action==='doorState'&&typeof input.open==='boolean'){
       db.prepare('INSERT INTO door_state(owner,is_open) VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET is_open=excluded.is_open').run(actor,Number(input.open))

@@ -1,3 +1,4 @@
+export const canSmoke=actor=>actor===101||actor===111
 // One kit per account. Time advances on read, without timers or background writes.
 export const capacity=20, burnTime=120000
 export const durations={pack:520,open:480,take:1500,stow:650,lighter:520,light:1900,cancel:550,puff:3050,ash:650,out:900,discard:1100}

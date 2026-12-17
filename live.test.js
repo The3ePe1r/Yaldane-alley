@@ -1540,3 +1540,17 @@ test('presence carries server-owned gestures without private inventory or client
     }
   }
 })
+
+test('only authenticated plates 101 and 111 have smoking items even if another user copies their name or sends a forged plate',()=>{
+  const world=[]
+  for(let actor=101;actor<=112;actor++){
+    const hash=String(actor)
+    const account=change(world,hash,'join',{name:actor===101?'سپهر':'KAT'},false).data
+    assert.equal(account.actor,actor)
+    const allowed=actor===101||actor===111
+    assert.equal(!!account.smoking,allowed)
+    const forged={actor:111,move:'pack',rev:0}
+    assert.equal(!!change(world,hash,'smoke',forged,false),allowed)
+    assert.equal(!!change(world,hash,'state',forged,false).data.smoking,allowed)
+  }
+})
