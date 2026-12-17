@@ -166,6 +166,11 @@ export function controls(canvas,camera,delivery,hit,free){
       if(!e.repeat)hit(innerWidth/2,innerHeight/2,shortcutTargets[e.code])
       return
     }
+    if(e.code==='KeyE'&&!document.querySelector('#eatHeld').hidden){
+      e.preventDefault()
+      if(!e.repeat)document.querySelector('#eatHeld').click()
+      return
+    }
     keys.add(e.code)
     if(e.code==='KeyE'&&!e.repeat){e.preventDefault();hit(innerWidth/2,innerHeight/2)}
   }

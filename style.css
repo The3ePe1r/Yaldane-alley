@@ -760,4 +760,7 @@ body:has(#chatPanel[open]) #feed{display:none}
 .food-grid span{font-size:25px}
 .food-grid strong,.food-grid small{grid-column:1/-1;text-align:center}
 .food-grid small{color:#ffd59d}
-#taste{min-height:44px}
+#eatHeld{position:fixed;z-index:8;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom));min-height:46px;max-width:55vw;background:#17504b;color:#fff;border:1px solid #89ead4;border-radius:16px;padding:8px 16px;touch-action:manipulation}
+#eatHeld[hidden]{display:none}
+.food-target{display:flex;gap:8px;align-items:center;min-height:44px}
+.food-target input{width:20px;height:20px;accent-color:#258471}

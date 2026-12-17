@@ -300,19 +300,21 @@ export function feast(scene,camera,solid){
     b(x,0,0,.04,.031,.072,j===1?'#bd6837':cream,0,j*.21)
     b(x,.014,0,.019,.016,.048,j===1?'#e99e51':'#93ad3c',0,j*.21)
   })
-  const cake=group(scene)
-  servings(cake,sweet)
-  for(const food of [handful,cake]){
-    food.visible=false
-    food.children[0].raycast=()=>{}
-  }
+  handful.visible=false
+  handful.children[0].raycast=()=>{}
   let current,time=0
   const destination=new T.Vector3(),rotation=new T.Quaternion(),tilt=new T.Quaternion()
   return {
     fire,
     // Reuse the exact household food generators and the original eating animation.
     counter:new T.Vector3(),
-    serve(name){
+    eatHeld(){
+      if(!current?.waiting)return false
+      current.waiting=false
+      current.start=Math.max(current.start,time-4.8*.19)
+      return true
+    },
+    serve(name,point){
       if(current||!Object.hasOwn(groceries,name))return false
       if(!meals.has(name)){
         const g=group(scene)
@@ -323,8 +325,9 @@ export function feast(scene,camera,solid){
       }
       const g=meals.get(name)
       g.visible=true
-      g.position.copy(fridge.position).add(new T.Vector3(0,1.23,-.55))
-      current={g,start:time,home:g.position.clone(),rotation:g.quaternion.clone(),sample:true}
+      if(point)g.position.copy(point)
+      else g.position.copy(fridge.position).add(new T.Vector3(0,1.23,-.55))
+      current={g,start:time,home:g.position.clone(),rotation:g.quaternion.clone(),sample:true,waiting:!!point}
       return true
     },
     addCampFood(name,x,y,z,angle=0){
@@ -346,14 +349,6 @@ export function feast(scene,camera,solid){
     },
     get pouring(){return !!current?.pour},
     get busy(){return !!current},
-    sample(action,point){
-      if(current)return false
-      const g=action==='bakery'?cake:handful
-      g.visible=true
-      g.position.copy(point)
-      current={g,start:time,home:point.clone(),rotation:g.quaternion.clone(),sample:true}
-      return true
-    },
     take(obj){
       if(current)return false
       if(obj===seeds||obj===fruitDish.dish){
@@ -398,9 +393,10 @@ export function feast(scene,camera,solid){
       const {g,start,home}=current,name=g.userData.action
       const book=name==='hafez'
       const duration=book?1.05:g===handful?3.6:4.8
-      const u=Math.min(1,(t-start)/duration)
+      // Pause a purchase after the lift, before the first bite.
+      const u=Math.min(current.waiting ? .19 : 1,(t-start)/duration)
       const returning=g===seeds?T.MathUtils.smoothstep(u,.91,1):0
-      const lift=still?0:(1-returning)*Math.sin(Math.PI/2*Math.min(1,u*(book?2:5)))**2
+      const lift=still?(current.sample?1:0):(1-returning)*Math.sin(Math.PI/2*Math.min(1,u/(book?.5:.19)))**2
       const phase=Math.max(0,(u-.19)/.27)
       const bite=book||still?0:Math.sin(Math.PI*(phase%1))**4
       const portions=g===seeds?fruitDish.portions:g.userData.portions
@@ -409,7 +405,7 @@ export function feast(scene,camera,solid){
         const contents=g===seeds?fruitDish.grains:g.children[0]
         contents.count=portions[2-eaten]||0
         if(eaten!==current.eaten){
-          const food=g===handful?'nuts':g===cake?'cake':name
+          const food=g===handful?'nuts':name
           if(eaten)document.dispatchEvent(new CustomEvent('bite',{detail:Object.hasOwn(groceries,food)?(['donut','baklava'].includes(food)?'cake':['almond','pistachio'].includes(food)?'nuts':'orange'):food}))
           current.eaten=eaten
         }

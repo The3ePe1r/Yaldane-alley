@@ -197,10 +197,10 @@ function acceptState(next){
 }
 function handsFull(){
   const s=state?.smoking
-  return smokePending||s&&(stage(s,smokeNow())!=='idle'||!choices(s,smokeNow()).length)
+  return table.busy||smokePending||s&&(stage(s,smokeNow())!=='idle'||!choices(s,smokeNow()).length)
 }
 async function smokeAction(move){
-  if(smokePending||held||busy||!choices(state.smoking,smokeNow()).includes(move))return
+  if(smokePending||held||table.busy||busy||!choices(state.smoking,smokeNow()).includes(move))return
   smokePending=true
   refreshQuickBar()
   try{
@@ -235,7 +235,7 @@ let quickBar,quickTimer
 function refreshQuickBar(){
   clearTimeout(quickTimer)
   const s=state?.smoking
-  if(!s||held){
+  if(!s||held||!$('#eatHeld').hidden){
     quickBar?.remove()
     quickBar=null
     return
@@ -332,6 +332,12 @@ function confirmRecall(id,recipient,title){
     note('بسته حذف شد. می‌تونی دوباره در هدیه‌سرا نامه و هدیه انتخاب کنی.')
   })
 }
+$('#eatHeld').onclick=()=>{
+  if(table.eatHeld()){
+    $('#eatHeld').hidden=true
+    refreshQuickBar()
+  }
+}
 function foodMenu(kind){
   const fridge=kind==='fridge'
   if(fridge&&state.home!==state.actor)return note('فقط صاحب خانه به یخچال دسترسی دارد.')
@@ -341,22 +347,37 @@ function foodMenu(kind){
   const title=fridge?'یخچال خانه':stores[kind].title
   const cards=list.map(([key,[label,icon]],i)=>{
     const count=stock[key]||0
-    return `<label><input type="${fridge?'radio':'checkbox'}" name="food" value="${key}" ${fridge&&i===0?'checked':''} ${!fridge&&count>=99?'disabled':''}><span aria-hidden="true">${icon}</span><strong>${label}</strong><small>${count.toLocaleString('fa')} در یخچال</small></label>`
+    return `<label><input type="radio" name="food" value="${key}" ${fridge&&i===0?'checked':''} data-full="${count>=99}"><span aria-hidden="true">${icon}</span><strong>${label}</strong><small>${count.toLocaleString('fa')} در یخچال</small></label>`
   }).join('')
-  const sample=fridge||kind==='greengrocer'?'':'<button type="button" id="taste">همین‌جا '+(kind==='bakery'?'شیرینی':'آجیل')+' بخور</button>'
-  show(title,'<p>'+(fridge?'یکی رو برای خوردن انتخاب کن.':'از هر مورد انتخابی یک عدد رایگان به یخچالت می‌ره.')+'</p><div class="food-grid">'+cards+'</div>'+sample,fridge?'بردار و بخور':'خرید رایگان',async f=>{
+  const target=fridge?'':'<label class="food-target"><input type="checkbox" name="stockUp">فرستادن به یخچال خانه (انتخاب چندتایی)</label>'
+  show(title,'<p id="foodHint">'+(fridge?'یکی رو برای خوردن انتخاب کن.':'یک خوراکی انتخاب کن تا بیاد توی دستت.')+'</p><div class="food-grid">'+cards+'</div>'+target,fridge?'بردار و بخور':'خرید رایگان و برداشتن',async f=>{
     const order=f.getAll('food')
-    if(!order.length)throw Error('حداقل یک خوراکی انتخاب کن.')
-    if(fridge&&(held||handsFull()||table.busy))throw Error('اول دستت رو خالی کن.')
+    if(!order.length)throw Error('یک خوراکی انتخاب کن.')
+    const stockUp=!fridge&&f.has('stockUp')
+    if(!stockUp&&(held||handsFull()||table.busy))throw Error('اول دستت رو خالی کن.')
+    // Free counter servings use no fridge stock or network request.
+    if(!fridge&&!stockUp){
+      const name=order[0]
+      if(!table.serve(name,table.counter))throw Error('اول دستت رو خالی کن.')
+      $('#eatHeld').textContent='خوردن '+groceries[name][0]+(touch?'':' · E')
+      $('#eatHeld').hidden=false
+      refreshQuickBar()
+      play('pick')
+      return
+    }
     const result=await api('groceries',fridge?{revision,eat:order[0]}:{revision,order,store:kind})
     if(result.fridge.revision>=state.fridge.revision)state.fridge=result.fridge
     if(fridge)table.serve(order[0])
     note(fridge?'نوش جان!':order.length.toLocaleString('fa')+' خوراکی به یخچال خانه اضافه شد.')
   },'groceries')
-  if(sample)$('#taste').onclick=()=>{
-    if(busy||dialogSaving)return
-    dialog.close()
-    table.sample(kind,table.counter)
+  if(!fridge)form.elements.stockUp.onchange=({target:{checked}})=>{
+    for(const input of form.querySelectorAll('input[name=food]')){
+      input.type=checked?'checkbox':'radio'
+      input.disabled=checked&&input.dataset.full==='true'
+      if(input.disabled)input.checked=false
+    }
+    $('#foodHint').textContent=checked?'از هر مورد انتخابی یک عدد رایگان به یخچالت می‌ره.':'یک خوراکی انتخاب کن تا بیاد توی دستت.'
+    $('#submit').textContent=checked?'خرید رایگان برای یخچال':'خرید رایگان و برداشتن'
   }
 }
 function bag(){
