@@ -125,7 +125,8 @@ export function advanceTaxiTrip(trip,dt){
   let {phase,elapsed,distance}=trip
   if(phase==='approaching'||phase==='riding'){
     const route=phase==='approaching'?trip.approach:trip.journey
-    distance=Math.min(route.length,distance+dt*(phase==='approaching'?8:10))
+    const speed=phase==='approaching'?8:Math.max(10,route.length/30)
+    distance=Math.min(route.length,distance+dt*speed)
     if(distance>=route.length){phase=phase==='approaching'?'waiting':'arrived';elapsed=0}
   }else if(phase==='waiting'){
     elapsed+=dt;if(elapsed>=45)phase='cancelled'
@@ -143,7 +144,7 @@ export function advanceTaxiTrip(trip,dt){
 // Shared public taxi snapshots. The owner drives the existing controller;
 // the server validates and timestamps the compact snapshot, not an arbitrary mesh.
 export const TAXI_PHASES=Object.freeze(['approaching','waiting','boarding','riding','arrived','exiting','departing'])
-export function taxiSpeed(phase){return phase==='approaching'?8:phase==='riding'?10:phase==='departing'?7:0}
+export function taxiSpeed(phase,remaining=0){return phase==='approaching'?8:phase==='riding'?Math.max(10,Math.max(0,remaining)/30):phase==='departing'?7:0}
 export function validateTaxi(raw,owner,old,now){
   if(!raw||owner.home!=null||typeof raw.id!=='string'||!/^[a-f0-9-]{36}$/.test(raw.id)||!TAXI_PHASES.includes(raw.phase))return null
   const {x,z,yaw,side,direction,endX}=raw
@@ -154,7 +155,7 @@ export function validateTaxi(raw,owner,old,now){
   const previous=old?.taxi
   if(previous?.id===raw.id){
     const age=Math.max(0,now-(previous.at??now))/1000
-    if(Math.abs(x-previous.x)>12*age+5)return null
+    if(Math.abs(x-previous.x)>(taxiSpeed(raw.phase,Math.abs(endX-x))+2)*age+5)return null
     if(previous.phase==='departing'&&raw.phase!=='departing')return null
   }else if(Math.hypot(x-owner.x,z-owner.z)>34)return null
   if(taxiSpeed(raw.phase)&&((endX-x)*direction<-.5))return null
@@ -163,8 +164,8 @@ export function validateTaxi(raw,owner,old,now){
 }
 export function remoteTaxiPose(t,age=0){
   const seconds=Math.max(0,Math.min(2.4,Number(age)||0))
-  const speed=taxiSpeed(t.phase)
   const remaining=Math.max(0,(t.endX-t.x)*t.direction)
+  const speed=taxiSpeed(t.phase,remaining)
   const x=t.x+t.direction*Math.min(remaining,speed*seconds)
   const moving=speed>0&&remaining>.01
   const z=roadCenter(x)
@@ -212,5 +213,5 @@ export function taxiPreview(from,to,min,max){
   const clamp=x=>Math.max(min+.65,Math.min(max-.65,x))
   from=clamp(from);to=clamp(to)
   const route=taxiRoute(from,to)
-  return {from,to,distance:route.length,seconds:Math.ceil(route.length/10),points:route.points}
+  return {from,to,distance:route.length,seconds:Math.min(30,Math.ceil(route.length/Math.max(10,route.length/30))),points:route.points}
 }
