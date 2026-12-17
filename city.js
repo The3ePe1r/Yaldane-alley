@@ -147,7 +147,8 @@ export const TAXI_PHASES=Object.freeze(['approaching','waiting','boarding','ridi
 export function taxiSpeed(phase,routeLength=0){return phase==='approaching'?8:phase==='riding'?Math.max(10,Math.max(0,routeLength)/30):phase==='departing'?7:0}
 export function validateTaxi(raw,owner,old,now){
   if(!raw||owner.home!=null||typeof raw.id!=='string'||!/^[a-f0-9-]{36}$/.test(raw.id)||!TAXI_PHASES.includes(raw.phase))return null
-  const {x,z,yaw,side,direction,endX,startX}=raw
+  const {x,z,yaw,side,direction,endX}=raw
+  const startX=Number.isFinite(raw.startX)?raw.startX:x
   if(![x,z,yaw,endX,startX].every(Number.isFinite)||Math.abs(x)>1e7||Math.abs(endX)>1e7||
      Math.abs(z-roadCenter(x))>.35||![1,-1].includes(side)||![1,-1].includes(direction))return null
   const riding=['boarding','riding','arrived','exiting'].includes(raw.phase)
@@ -165,7 +166,7 @@ export function validateTaxi(raw,owner,old,now){
 export function remoteTaxiPose(t,age=0){
   const seconds=Math.max(0,Math.min(2.4,Number(age)||0))
   const remaining=Math.max(0,(t.endX-t.x)*t.direction)
-  const speed=taxiSpeed(t.phase,Math.abs(t.endX-t.startX))
+  const speed=taxiSpeed(t.phase,Math.abs(t.endX-(Number.isFinite(t.startX)?t.startX:t.x)))
   const x=t.x+t.direction*Math.min(remaining,speed*seconds)
   const moving=speed>0&&remaining>.01
   const z=roadCenter(x)
