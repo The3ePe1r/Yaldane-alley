@@ -144,28 +144,28 @@ export function advanceTaxiTrip(trip,dt){
 // Shared public taxi snapshots. The owner drives the existing controller;
 // the server validates and timestamps the compact snapshot, not an arbitrary mesh.
 export const TAXI_PHASES=Object.freeze(['approaching','waiting','boarding','riding','arrived','exiting','departing'])
-export function taxiSpeed(phase,remaining=0){return phase==='approaching'?8:phase==='riding'?Math.max(10,Math.max(0,remaining)/30):phase==='departing'?7:0}
+export function taxiSpeed(phase,routeLength=0){return phase==='approaching'?8:phase==='riding'?Math.max(10,Math.max(0,routeLength)/30):phase==='departing'?7:0}
 export function validateTaxi(raw,owner,old,now){
   if(!raw||owner.home!=null||typeof raw.id!=='string'||!/^[a-f0-9-]{36}$/.test(raw.id)||!TAXI_PHASES.includes(raw.phase))return null
-  const {x,z,yaw,side,direction,endX}=raw
-  if(![x,z,yaw,endX].every(Number.isFinite)||Math.abs(x)>1e7||Math.abs(endX)>1e7||
+  const {x,z,yaw,side,direction,endX,startX}=raw
+  if(![x,z,yaw,endX,startX].every(Number.isFinite)||Math.abs(x)>1e7||Math.abs(endX)>1e7||
      Math.abs(z-roadCenter(x))>.35||![1,-1].includes(side)||![1,-1].includes(direction))return null
   const riding=['boarding','riding','arrived','exiting'].includes(raw.phase)
   if(riding&&Math.hypot(x-owner.x,z-owner.z)>4.5)return null
   const previous=old?.taxi
   if(previous?.id===raw.id){
     const age=Math.max(0,now-(previous.at??now))/1000
-    if(Math.abs(x-previous.x)>(taxiSpeed(raw.phase,Math.abs(endX-x))+2)*age+5)return null
+    if(Math.abs(x-previous.x)>(taxiSpeed(raw.phase,Math.abs(endX-startX))+2)*age+5)return null
     if(previous.phase==='departing'&&raw.phase!=='departing')return null
   }else if(Math.hypot(x-owner.x,z-owner.z)>34)return null
   if(taxiSpeed(raw.phase)&&((endX-x)*direction<-.5))return null
   const elapsed=Number.isFinite(raw.elapsed)?Math.max(0,Math.min(45,raw.elapsed)):0
-  return {id:raw.id,x,z:roadCenter(x),yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),phase:raw.phase,side,direction,endX,elapsed,at:now}
+  return {id:raw.id,x,z:roadCenter(x),startX,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),phase:raw.phase,side,direction,endX,elapsed,at:now}
 }
 export function remoteTaxiPose(t,age=0){
   const seconds=Math.max(0,Math.min(2.4,Number(age)||0))
   const remaining=Math.max(0,(t.endX-t.x)*t.direction)
-  const speed=taxiSpeed(t.phase,remaining)
+  const speed=taxiSpeed(t.phase,Math.abs(t.endX-t.startX))
   const x=t.x+t.direction*Math.min(remaining,speed*seconds)
   const moving=speed>0&&remaining>.01
   const z=roadCenter(x)
