@@ -18,7 +18,7 @@ let releasing=false
 // Each action has its own physical keyboard code (works with Persian layouts).
 export const shortcutButtons=Object.freeze({
   Space:'#jump',KeyT:'#chat',KeyV:'#voice',KeyB:'#emote',KeyF:'#snowball',
-  KeyI:'#bag',KeyM:'#taxiPhoneButton',KeyK:'#taxiBoard',KeyJ:'#taxiExit',KeyX:'#taxiCancel'
+  KeyI:'#bag',KeyM:'#taxiPhoneButton',KeyC:'#viewMode',KeyK:'#taxiBoard',KeyJ:'#taxiExit',KeyX:'#taxiCancel'
 })
 export const shortcutTargets=Object.freeze({KeyG:'shop',KeyL:'post',KeyR:'box',KeyQ:'shelf',KeyO:'door',KeyU:'window'})
 export function unlockForUI(){
