@@ -4,7 +4,7 @@ import {voiceRoom} from "./voice.js"
 import {createPlayer} from './sounds.js'
 import {prefs,paused,lock,unlockForUI,touch} from './controls.js'
 import {colors} from './winter.js'
-import {choices,stage} from './smoking.js'
+import {burnTime,choices,stage} from './smoking.js'
 import {handItems,taxiRequest,taxiQuote,taxiAction,taxiInfo,campActivity,requestCampSeat,confirmCampSeat,cancelUnconfirmedCampSeat,setMayorState,mayorTeleport,syncTime,outsidePosition,presencePosition,setPackedSnow,throwSnowball,playSnowball,canWalkEntry,enterHouse,outsideDoor,showNeighbors,travel,table,seated,update,toggle,setDoorOpen,near,life,delivery} from './room.js'
 import {catalog} from './magic.js'
 import {titles} from './models.js'
@@ -123,6 +123,7 @@ $('#close').onclick=()=>{if(!dialogSaving)dialog.close()}
 dialog.addEventListener('cancel',e=>{if(dialogSaving)e.preventDefault()})
 let active
 function inventory(){
+  refreshQuickBar()
   $('#bag').textContent=held?'در دست':state.inbox.some(r=>!r.collected)?'صندوق ●':'کیف'
 }
 function renderVisitControls(){
@@ -184,6 +185,7 @@ function acceptKit(data){
   smokeClock=data.now-performance.now()
   if(data.action)document.dispatchEvent(new Event('kitActive'))
   handItems.set(data)
+  refreshQuickBar()
 }
 function acceptState(next){
   const older=next.actor===state?.actor&&next.smoking?.rev<=state?.smoking?.rev
@@ -198,6 +200,7 @@ function handsFull(){
 async function smokeAction(move){
   if(smokePending||held||busy||!choices(state.smoking,smokeNow()).includes(move))return
   smokePending=true
+  refreshQuickBar()
   try{
     const result=await api('smoke',{move,rev:state.smoking.rev})
     if(result.smoking.rev>=state.smoking.rev)acceptKit(result.smoking)
@@ -205,23 +208,88 @@ async function smokeAction(move){
   }catch{
     await sync()
     note('وضعیت کیف را دوباره بررسی کن.')
-  }finally{smokePending=false}
+  }finally{smokePending=false;refreshQuickBar()}
 }
 function strike(e){
-  if(e.button!==0||busy||smokePending)return
+  if((!e.code&&e.button!==0)||busy||smokePending)return
   e.preventDefault()
   const started=e.timeStamp
-  dialog.close()
+  if(dialog.open)dialog.close()
   const request=smokeAction('light')
   const listeners=new AbortController()
   function release(event){
+    if(event.type==='keyup'&&event.code!==e.code)return
     if(event.pointerId!=null&&event.pointerId!==e.pointerId)return
     listeners.abort()
     if(event.timeStamp-started<1150)request.then(()=>smokeAction('cancel'))
   }
-  for(const name of ['pointerup','pointercancel','blur'])
+  for(const name of e.code?['keyup','blur']:['pointerup','pointercancel','blur'])
     window.addEventListener(name,release,{capture:name!=='blur',signal:listeners.signal})
 }
+// Reuse the inventory transitions and clock, including automatic burnout.
+const quickLabels={pack:'پاکت',open:'باز کردن',take:'برداشتن نخ',lighter:'فندک',
+  light:'روشن کردن · نگه دار',puff:'پک زدن',ash:'خاکستر',out:'خاموش',discard:'دور انداختن',stow:'بستن'}
+let quickBar,quickTimer
+function refreshQuickBar(){
+  clearTimeout(quickTimer)
+  const s=state?.smoking
+  if(!s||held){
+    quickBar?.remove()
+    quickBar=null
+    return
+  }
+  if(!quickBar){
+    quickBar=document.createElement('div')
+    quickBar.id='handActions'
+    quickBar.setAttribute('role','group')
+    quickBar.setAttribute('aria-label','کنترل سیگار')
+    document.body.append(quickBar)
+  }
+  const time=smokeNow()
+  const moves=smokePending?[]:choices(s,time).filter(move=>move!=='cancel')
+  const label=smokeStatus[stage(s,time)]||'…'
+  const signature=[s.rev,label,...moves].join('/')
+  if(quickBar.dataset.signature!==signature){
+    quickBar.dataset.signature=signature
+    quickBar.replaceChildren()
+    if(!moves.length){
+      const status=document.createElement('span')
+      status.textContent=label
+      quickBar.append(status)
+    }
+    for(const [index,move] of moves.entries()){
+      const button=document.createElement('button')
+      button.type='button'
+      button.dataset.move=move
+      button.title=smokeLabels[move]
+      button.setAttribute('aria-label',button.title)
+      button.setAttribute('aria-keyshortcuts',String(index+1))
+      const shortcut=document.createElement('kbd')
+      shortcut.textContent=index+1
+      button.append(shortcut,quickLabels[move]+(['pack','open','take'].includes(move)?' · '+s.count.toLocaleString('fa'):''))
+      if(move==='light'){
+        button.onpointerdown=strike
+        button.oncontextmenu=e=>e.preventDefault()
+      }
+      button.onclick=e=>{if(move!=='light'||e.detail===0)smokeAction(move)}
+      quickBar.append(button)
+    }
+  }
+  if(!smokePending){
+    if(!moves.length)quickTimer=setTimeout(refreshQuickBar,120)
+    else if(moves.includes('puff'))quickTimer=setTimeout(refreshQuickBar,Math.max(1,s.lit+burnTime-time+5))
+  }
+}
+window.addEventListener('keydown',e=>{
+  if(!quickBar||!/^Digit[1-4]$/.test(e.code)||e.repeat||e.ctrlKey||e.altKey||e.metaKey||
+    paused()||document.querySelector('dialog[open]')||quickBar.offsetWidth===0||
+    e.target.closest?.('input,textarea,select,[contenteditable]'))return
+  const button=quickBar.querySelectorAll('button')[Number(e.code[5])-1]
+  if(!button)return
+  e.preventDefault()
+  if(button.dataset.move==='light')strike(e)
+  else button.click()
+})
 function smokingCard(card,choice){
   const s=state.smoking
   if(!s||held)return
@@ -383,6 +451,7 @@ if(hosted){
 function handleTownBlock(detail){
   if(!state&&$('#townBlock').dataset.until===String(detail.until))return
   state=null;activeHome=null;held=false
+  refreshQuickBar()
   setMayorState(null);showNeighbors([])
   document.dispatchEvent(new Event('quiet'))
   for(const d of document.querySelectorAll('dialog[open]'))d.close()
