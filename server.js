@@ -74,6 +74,11 @@ export function instance(file, now) {
         return next?{smoking:{...next,now:time}}:undefined
       }catch(error){db.exec('ROLLBACK');throw error}
     }
+    if(action==='recall'&&!ready&&typeof input.id==='string'&&(input.recipient===null||Number.isSafeInteger(input.recipient))){
+      const removed=db.prepare(`DELETE FROM deliveries WHERE sender=? AND id=? AND collected=0 AND opened=0 AND seen=0
+        AND ((posted=0 AND ? IS NULL) OR (posted=1 AND recipient=?))`).run(actor,input.id,input.recipient,input.recipient)
+      return removed.changes?{ok:true}:undefined
+    }
     if(action==='state'){
       const home=input.home==null?actor:input.home
       if(!Number.isSafeInteger(home)||!homes[home])return
@@ -83,9 +88,10 @@ export function instance(file, now) {
         else if(visiting.get(actor)!==home)return
       }
       const themes=Object.fromEntries(db.prepare('SELECT * FROM themes').all().map(row=>[row.owner,row.theme]))
+      const outgoing=ready?[]:db.prepare('SELECT id,recipient,gift FROM deliveries WHERE sender=? AND posted=1 AND collected=0 AND opened=0 AND seen=0').all(actor)
       const sent=db.prepare('SELECT DISTINCT recipient FROM deliveries WHERE sender=? AND posted=1 ORDER BY recipient').all(actor).map(row=>row.recipient)
       const doors=Object.fromEntries(Object.keys(homes).map(id=>[id,!!db.prepare('SELECT is_open FROM door_state WHERE owner=?').get(Number(id))?.is_open]))
-      return {...(canSmoke(actor)?{smoking:{...readKit(),now:Date.now()}}:{}),actor,home,homeName:homes[home],homes,themes,ready,sent,mine,inbox,received:inbox[0],doors,doorOpen}
+      return {...(canSmoke(actor)?{smoking:{...readKit(),now:Date.now()}}:{}),actor,home,homeName:homes[home],homes,themes,ready,sent,outgoing,mine,inbox,received:inbox[0],doors,doorOpen}
     }
     if(action==='doorState'&&typeof input.open==='boolean'){
       db.prepare('INSERT INTO door_state(owner,is_open) VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET is_open=excluded.is_open').run(actor,Number(input.open))

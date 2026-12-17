@@ -151,13 +151,21 @@ export function change(world,hash,action,input,ready,now=Date.now()){
         .filter(i=>i.opened&&i.collected&&Number.isInteger(i.slot)&&i.slot>=0&&i.slot<24&&Number.isInteger(i.gift)&&i.gift>=0&&i.gift<20)
         .map(({slot,gift})=>({slot,gift}))
     }
+    const outgoing=[]
+    if(!ready)for(const recipient of world){
+      if(!sent.includes(recipient.actor))continue
+      for(const item of recipient.inbox||[]){
+        if(item.sender===actor&&!item.collected&&!item.opened&&!item.seen)
+          outgoing.push({id:item.id,recipient:recipient.actor,gift:item.gift})
+      }
+    }
     const visible=inbox.map(({body,...item})=>item)
     return result({
       live:true,...(canSmoke(actor)?{smoking:{...kit(player.smoking),now}}:{}),actor,home:requestedHome,homeName:publicName(host),homes,themes,ready,sent,
       ...(publicTown(world,now)?{town:publicTown(world,now)}:{}),
       ...(isMayor(player)?{mayor:true,mayorPowers:normalizePowers(player.townSettings?.powers)}:{}),
       mine:mine&&{id:mine.id,posted:0,gift:mine.gift,design:mine.design},
-      inbox:visible,doors,decor,doorOpen:!!host.doorOpen
+      inbox:visible,outgoing,doors,decor,doorOpen:!!host.doorOpen
     },fresh||entered||!!renewed)
   }
   const {id,gift,body,design,to,slot,theme}=input
@@ -174,6 +182,20 @@ export function change(world,hash,action,input,ready,now=Date.now()){
   }
   if(action==='theme'&&[0,1,2,3].includes(theme)){
     player.theme=theme
+    return result()
+  }
+  if(action==='recall'&&!ready&&typeof id==='string'){
+    if(input.recipient===null&&mine?.id===id){
+      delete player.mine
+      return result()
+    }
+    const target=input.recipient
+    if(!Number.isSafeInteger(target)||!sent.includes(target))return
+    const box=world.find(p=>p.actor===target)?.inbox
+    const index=box?.findIndex(i=>i.id===id&&i.sender===actor&&!i.collected&&!i.opened&&!i.seen)
+    if(!(index>=0))return
+    box.splice(index,1)
+    player.sent=sent.filter(n=>n!==target)
     return result()
   }
   if(action==='prepare'&&!ready&&!mine&&Number.isInteger(gift)&&gift>=0&&gift<20&&

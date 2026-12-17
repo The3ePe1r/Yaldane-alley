@@ -1558,3 +1558,26 @@ test('only authenticated plates 101 and 111 have smoking items even if another u
     assert.equal(!!change(world,hash,'state',forged,false).data.smoking,allowed)
   }
 })
+
+test('sender can recall drafts and undelivered mail, then replace once for the same recipient',()=>{
+  const world=[]
+  const run=(key,action,input={})=>change(world,key,action,input,false)?.data
+  run('a','join',{name:'آوا'})
+  const to=run('b','join',{name:'کیان'}).actor
+  const draft=()=>run('a','prepare',{id:crypto.randomUUID(),gift:3,design:0,body:'نامه'})
+  const first=draft()
+  assert.ok(run('a','recall',{id:first.id,recipient:null}))
+  const send=()=>{
+    assert.ok(run('a','post',{id:draft().id,to}))
+    return {id:run('a','state').outgoing[0].id,recipient:to}
+  }
+  const old=send()
+  assert.equal(run('b','recall',old),undefined)
+  assert.ok(run('a','recall',old))
+  assert.equal(run('b','state').inbox.length,0)
+  const next=send()
+  assert.equal(run('a','recall',old),undefined)
+  assert.ok(run('b','collect',next))
+  assert.equal(run('a','recall',next),undefined)
+  assert.equal(run('b','state').inbox[0].id,next.id)
+})

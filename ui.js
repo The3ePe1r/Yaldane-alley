@@ -320,6 +320,16 @@ function smokingCard(card,choice){
   }
   refresh()
 }
+function confirmRecall(id,recipient,title){
+  show(title,'<p>نامه و هدیه با هم حذف شوند؟ این کار برگشت ندارد. بعد می‌توانی در هدیه‌سرا بستهٔ تازه بسازی.</p>','تأیید حذف',async()=>{
+    try{await api('recall',{id,recipient})}
+    catch{throw Error('حذف تأیید نشد. کیف را دوباره بررسی کن.')}
+    if(state.mine?.id===id)state.mine=null
+    state.outgoing=state.outgoing?.filter(item=>item.id!==id)
+    if(recipient!==null)state.sent=state.sent.filter(n=>n!==recipient)
+    note('بسته حذف شد. می‌تونی دوباره در هدیه‌سرا نامه و هدیه انتخاب کنی.')
+  })
+}
 function bag(){
   show('کیف','<div id="inventory"></div>',null,null,'inventory')
   const list=$('#inventory')
@@ -345,6 +355,15 @@ function bag(){
     el.append(title,caption,actions)
     list.append(el)
     return actions
+  }
+  if(!state.ready){
+    const drafts=state.mine&&!state.mine.posted?[state.mine]:[]
+    for(const item of [...drafts,...(state.outgoing||[])]){
+      const recipient=item.posted===0?null:item.recipient
+      const title=recipient===null?'بستهٔ آماده':'ارسالی به پلاک '+recipient.toLocaleString('fa')
+      const actions=card(title,titles[item.gift]||'هدیه')
+      choice(actions,'حذف نامه و هدیه',()=>confirmRecall(item.id,recipient,title))
+    }
   }
   smokingCard(card,choice)
   if(held){
@@ -686,6 +705,7 @@ async function use(kind){
     return note(names[kind]+(open?' باز شد':' بسته شد'))
   }
   if(kind==='shop'){
+    if(!ready&&mine&&!mine.posted)return confirmRecall(mine.id,null,'بستهٔ آماده')
     if(state.sent.length&&state.sent.length>=Object.keys(homes).length-1)return note('برای همهٔ همسایه‌ها نامه فرستادی')
     if(ready||(mine&&!mine.posted))return note(ready?'ارسال آزمایشی به پایان رسید':mine.posted?'بسته ارسال شده':'بسته آماده است، به پست برو')
     const id=crypto.randomUUID()
