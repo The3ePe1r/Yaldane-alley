@@ -162,7 +162,7 @@ export function surfaces(shader,isAsphalt=false){
 // Never sample scene color at shifted UVs: bright lettering and digits would
 // otherwise appear again as displaced ghosts. Only depth is sampled nearby.
 // The low quality setting skips the extra target and full-screen pass.
-export function finish(renderer,scene,camera){
+export function finish(renderer,scene,camera,worldCamera=camera){
   // The near plane sits below the ceiling, keeping the roof out of the light.
   const lamp=new T.OrthographicCamera(-4.65,4.65,3.8,-3.8,1,6)
   lamp.layers.set(1)
@@ -220,9 +220,9 @@ export function finish(renderer,scene,camera){
   return quality=>{
     if(quality<.7){renderer.render(scene,camera);return}
     {
-      const outside=camera.position.z>=3.35
+      const outside=worldCamera.position.z>=3.35
       if(outside){
-        const x=Math.round(camera.position.x),z=Math.round(camera.position.z)
+        const x=Math.round(worldCamera.position.x),z=Math.round(worldCamera.position.z)
         moon.position.set(x-12,18,z+8.4)
         moon.lookAt(x,0,z)
         moon.updateMatrixWorld()

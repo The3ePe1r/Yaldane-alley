@@ -1,7 +1,7 @@
 import {groceries} from './pantry.js'
 import {ticker} from './tehran.js'
 import {smokingView} from './smoking-view.js'
-import {crowd} from './people.js'
+import {crowd,localAvatar} from './people.js'
 import {clock,finish} from './lighting.js'
 import {feast} from './feast.js'
 import {details,paint,teaTime} from './winter.js'
@@ -16,9 +16,51 @@ import {campSeat,CAMPS,taxiPreview} from './city.js'
 import {taxiController,remoteTaxis} from './taxi.js'
 const canvas=document.querySelector('canvas')
 const renderer=new T.WebGLRenderer({canvas})
-const scene=new T.Scene(), camera=new T.PerspectiveCamera(68,1,.03,80)
-camera.rotation.order='YXZ'
-const drawWorld=finish(renderer,scene,camera)
+const scene=new T.Scene(), camera=new T.PerspectiveCamera(68,1,.03,80), viewCamera=new T.PerspectiveCamera(68,1,.03,80)
+camera.rotation.order='YXZ';viewCamera.rotation.order='YXZ'
+const drawWorld=finish(renderer,scene,viewCamera,camera)
+let viewMode='first'
+const avatar=localAvatar(scene)
+let avatarLastX=0,avatarLastZ=0,avatarPhase=0
+function updatePlayerView(dt,still){
+  const p=camera.position,yaw=camera.rotation.y
+  if((p.z<3.35||camera.userData.seat||camera.userData.taxiRide)&&viewMode!=='first'){
+    viewMode='first';viewButton.textContent='اول‌شخص'
+    viewButton.title='تغییر زاویه دید · اول‌شخص';viewButton.setAttribute('aria-label',viewButton.title)
+  }
+  avatar.root.position.set(p.x,0,p.z)
+  avatar.body.rotation.y=yaw+Math.PI
+  const moved=Math.hypot(p.x-avatarLastX,p.z-avatarLastZ)
+  avatarLastX=p.x;avatarLastZ=p.z
+  avatarPhase+=dt*9
+  const walk=still?0:Math.min(1,moved*18)
+  for(const {limb,arm,s} of avatar.limbs){
+    limb.rotation.x=s*(arm?1:-1)*.52*walk*Math.sin(avatarPhase)
+    limb.rotation.z=0
+  }
+  avatar.root.visible=viewMode!=='first'&&p.z>=3.35&&!camera.userData.mayorPowers?.invisible&&!camera.userData.taxiRide
+  if(viewMode==='first'){
+    viewCamera.position.copy(p);viewCamera.quaternion.copy(camera.quaternion)
+  }else{
+    const front=viewMode==='second',distance=front?3.05:3.75
+    const direction=front?1:-1
+    viewCamera.position.set(p.x+Math.sin(yaw)*distance*direction,p.y+(front?.52:.9),p.z-Math.cos(yaw)*distance*direction)
+    viewCamera.lookAt(p.x,p.y-.25,p.z)
+  }
+  viewCamera.updateMatrixWorld()
+}
+const viewButton=document.querySelector('#viewMode')
+const viewNames=['اول‌شخص','دوم‌شخص','سوم‌شخص']
+const viewModes=['first','second','third']
+function setViewMode(){
+  viewMode=viewModes[(viewModes.indexOf(viewMode)+1)%viewModes.length]
+  viewButton.textContent=viewNames[viewModes.indexOf(viewMode)]
+  viewButton.title='تغییر زاویه دید · '+viewNames[viewModes.indexOf(viewMode)]
+  viewButton.setAttribute('aria-label',viewButton.title)
+  avatarLastX=camera.position.x;avatarLastZ=camera.position.z
+  updatePlayerView(0,true)
+}
+viewButton.addEventListener('click',setViewMode)
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 let townView=null
 
@@ -775,8 +817,8 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)taxi.abort(
 camera.position.set(0,1.59,2.17)
 camera.rotation.x=-.164
 function resize(){
-  camera.aspect=innerWidth/innerHeight
-  camera.updateProjectionMatrix()
+  camera.aspect=innerWidth/innerHeight;viewCamera.aspect=camera.aspect
+  camera.updateProjectionMatrix();viewCamera.updateProjectionMatrix()
   const k=Math.min(touch?1.65:1.2,(touch?1344:1728)/innerWidth,(touch?860:1152)/innerHeight)*prefs.quality
   renderer.setSize(innerWidth*k,innerHeight*k,false)
 }
@@ -821,7 +863,8 @@ renderer.setAnimationLoop(now=>{
   if(time.ring&&!paused()&&!document.hidden)document.dispatchEvent(new CustomEvent('gameSound',{detail:'tower'}))
   weather?.(camera.position,still?0:ms*.001,time,table.fire.on,townView,realNow)
   clock.value=still?0:ms*.001
-  handItems.tick(dt,tea.busy||table.busy||delivery.placing||packedSnow,still)
+  handItems.tick(dt,tea.busy||table.busy||delivery.placing||packedSnow||viewMode!=='first',still)
+  updatePlayerView(dt,still)
   drawWorld(prefs.quality)
   if(!tea.busy&&!table.busy)delivery.overlay(renderer)
 })

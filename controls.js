@@ -1,7 +1,14 @@
 import * as T from './three.module.js'
 export const touch=matchMedia('(pointer:coarse)').matches
-export const prefs={speed:1,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,quality:touch?.74:1,sound:true}
-try{Object.assign(prefs,JSON.parse(localStorage.getItem('winter-prefs')))}catch{}
+export const prefs={speed:1,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,quality:1,sound:true}
+try{
+  const saved=JSON.parse(localStorage.getItem('winter-prefs'))
+  if(saved&&typeof saved==='object'){
+    Object.assign(prefs,saved)
+    // Older mobile builds stored .74 as the implicit default, not a user choice.
+    if(saved.quality===.74){prefs.quality=1;localStorage.setItem('winter-prefs',JSON.stringify(prefs))}
+  }
+}catch{}
 const panel=document.querySelector('#menu')
 const portrait=matchMedia('(pointer:coarse) and (orientation:portrait)')
 // The text-chat modal is usable in portrait; movement remains blocked by modal().
@@ -11,7 +18,7 @@ let releasing=false
 // Each action has its own physical keyboard code (works with Persian layouts).
 export const shortcutButtons=Object.freeze({
   Space:'#jump',KeyT:'#chat',KeyV:'#voice',KeyB:'#emote',KeyF:'#snowball',
-  KeyI:'#bag',KeyM:'#taxiPhoneButton',KeyK:'#taxiBoard',KeyJ:'#taxiExit',KeyX:'#taxiCancel'
+  KeyI:'#bag',KeyM:'#taxiPhoneButton',KeyC:'#viewMode',KeyK:'#taxiBoard',KeyJ:'#taxiExit',KeyX:'#taxiCancel'
 })
 export const shortcutTargets=Object.freeze({KeyG:'shop',KeyL:'post',KeyR:'box',KeyQ:'shelf',KeyO:'door',KeyU:'window'})
 export function unlockForUI(){
