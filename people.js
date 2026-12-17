@@ -86,6 +86,13 @@ function neighbor(scene,person){
   return {root,body,label,name:person.name,mayor:!!person.mayor,limbs,goal:new T.Vector3(),phase:0}
 }
 
+export function localAvatar(scene){
+  const person=neighbor(scene,{actor:0,name:''})
+  disposeTag(person.label)
+  person.label.visible=false
+  return {root:person.root,body:person.body,limbs:person.limbs}
+}
+
 export function crowd(scene,camera,discard,taxiPose=()=>null,currentOffset=()=>0){
   const peers=new Map()
   function update(players,offset){
