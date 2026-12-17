@@ -156,7 +156,9 @@ export function validateTaxi(raw,owner,old,now){
   const previous=old?.taxi
   if(previous?.id===raw.id){
     const age=Math.max(0,now-(previous.at??now))/1000
-    if(Math.abs(x-previous.x)>(taxiSpeed(raw.phase,Math.abs(endX-startX))+2)*age+5)return null
+    const routeLength=Math.abs(endX-startX)
+    const speed=Math.max(taxiSpeed(raw.phase,routeLength),taxiSpeed(previous.phase,routeLength))
+    if(Math.abs(x-previous.x)>(speed+2)*age+5)return null
     if(previous.phase==='departing'&&raw.phase!=='departing')return null
   }else if(Math.hypot(x-owner.x,z-owner.z)>34)return null
   if(taxiSpeed(raw.phase)&&((endX-x)*direction<-.5))return null
