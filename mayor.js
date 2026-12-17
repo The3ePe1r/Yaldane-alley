@@ -58,7 +58,7 @@ export function mayorCommand(world,player,input,now,uuid){
     case 'powers':
       c.powers=normalizePowers(input.powers);detail='personal powers';break
     case 'announce':{
-      const text=shortText(input.text,180)
+      const text=typeof input.text==='string'&&input.text.length<=1000?input.text.trim():''
       if(!text)return null
       c.notice={id:requestId,text,until:now+24*60*60*1000};detail='announcement';break
     }

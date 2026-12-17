@@ -680,6 +680,7 @@ body:has(#menu:not([hidden])) :is(header,#social,#feed,#note,#taxiStatus),body.p
 #townWelcome,#townBlock{grid-column:1;font-size:12px;line-height:1.75;overflow-wrap:anywhere}
 #townWelcome{color:#d8e9b5}#townBlock{color:#ffb6a4}
 #townNotice{position:fixed;top:calc(var(--ui-top) + 60px);left:50%;transform:translateX(-50%);z-index:8;max-width:min(420px,55vw);display:flex;align-items:center;gap:8px;padding:7px 10px;background:#302d37ed;border:1px solid #e8bc78;border-radius:12px;color:#ffe4b2;font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+#townNoticeText{white-space:pre-wrap;min-width:0;max-height:32dvh;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
 #townNoticeClose{min-width:36px;min-height:36px;padding:0;flex:none}
 #squareMusicListen{position:fixed;top:calc(var(--ui-top) + 156px);right:var(--ui-right);z-index:4;font-size:12px;padding:5px 8px;color:#b8ead3}
 body:has(#menu:not([hidden])) #squareMusicListen,body.photo #squareMusicListen,body.placing #squareMusicListen{display:none}

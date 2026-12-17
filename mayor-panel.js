@@ -23,7 +23,7 @@ export function mayorPanel({api,eligible,teleport,refreshState,unlock,lock,title
     <label class="mayor-field">هدیهٔ شهرداری<select id="mpGift"></select></label><button type="button" id="mpSendGift">ارسال هدیه</button><p class="mayor-muted">هیچ حساب، خانه یا نامه‌ای با این ابزار حذف نمی‌شه.</p>
   </section>
   <section data-page="town" hidden><h3>ادارهٔ کوچه</h3>
-    <label class="mayor-field">اعلان عمومی (تا ۲۴ ساعت)<textarea id="mpNotice" maxlength="180" rows="2" placeholder="خبر تازه برای همسایه‌ها…"></textarea></label>
+    <label class="mayor-field">اعلان عمومی (تا ۲۴ ساعت، حداکثر ۱۰۰۰ نویسه)<textarea id="mpNotice" maxlength="1000" rows="5" placeholder="خبر تازه برای همسایه‌ها…"></textarea></label>
     <div class="mayor-actions"><button type="button" class="primary" id="mpAnnounce">انتشار اعلان</button><button type="button" id="mpClearNotice">برداشتن اعلان</button></div>
     <label class="mayor-field">بارش برف<select id="mpWeather"><option value="off">بدون بارش</option><option value="light">ملایم</option><option value="normal">عادی</option><option value="heavy">سنگین</option></select></label><button type="button" id="mpWeatherApply">تغییر آب‌وهوا</button>
     <label class="mayor-field">اختلاف ساعت نمایشی (دقیقه)<input id="mpClock" type="number" min="-720" max="720" step="1"></label><button type="button" id="mpClockApply">تنظیم ساعت</button><p class="mayor-muted">زمان واقعی باز شدن نامه‌های یلدا تغییر نمی‌کنه.</p>
