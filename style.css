@@ -752,3 +752,12 @@ body:has(#chatPanel[open]) #feed{display:none}
   #chatPanel[open]{width:calc(100vw - 12px);height:calc(var(--ui-height) - 10px);top:calc(var(--ui-offset-top,0px) + 5px)}
 }
 #chatStatus{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+
+.food-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(128px,100%),1fr));gap:8px;margin:8px 0}
+.food-grid label{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:4px;padding:9px;border-radius:12px;border:1px solid #a47d68;background:#241b30;cursor:pointer}
+.food-grid label:has(:checked){border-color:#89ead4;background:#17504b}
+.food-grid input{width:20px;height:20px;accent-color:#258471}
+.food-grid span{font-size:25px}
+.food-grid strong,.food-grid small{grid-column:1/-1;text-align:center}
+.food-grid small{color:#ffd59d}
+#taste{min-height:44px}

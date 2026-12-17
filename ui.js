@@ -1,3 +1,4 @@
+import {groceries} from './pantry.js'
 import {TRACKS,createCampMusic} from './camp-music.js'
 import {campWalkable} from './street.js'
 import {voiceRoom} from "./voice.js"
@@ -188,6 +189,7 @@ function acceptKit(data){
   refreshQuickBar()
 }
 function acceptState(next){
+  if(next.actor===state?.actor&&next.fridge?.revision<state?.fridge?.revision)next.fridge=state.fridge
   const older=next.actor===state?.actor&&next.smoking?.rev<=state?.smoking?.rev
   if(older)next.smoking=state.smoking
   state=next
@@ -329,6 +331,33 @@ function confirmRecall(id,recipient,title){
     if(recipient!==null)state.sent=state.sent.filter(n=>n!==recipient)
     note('بسته حذف شد. می‌تونی دوباره در هدیه‌سرا نامه و هدیه انتخاب کنی.')
   })
+}
+function foodMenu(kind){
+  const fridge=kind==='fridge'
+  if(fridge&&state.home!==state.actor)return note('فقط صاحب خانه به یخچال دسترسی دارد.')
+  const {revision,stock}=state.fridge
+  const list=Object.entries(groceries).filter(([key])=>!fridge||stock[key])
+  if(!list.length)return note('یخچال خالیه. از شیرینی‌سرا یا آجیل‌فروشی رایگان خرید کن.')
+  const title=fridge?'یخچال خانه':kind==='bakery'?'شیرینی‌سرا':'آجیل‌فروشی'
+  const cards=list.map(([key,[label,icon]],i)=>{
+    const count=stock[key]||0
+    return `<label><input type="${fridge?'radio':'checkbox'}" name="food" value="${key}" ${fridge&&i===0?'checked':''} ${!fridge&&count>=99?'disabled':''}><span aria-hidden="true">${icon}</span><strong>${label}</strong><small>${count.toLocaleString('fa')} در یخچال</small></label>`
+  }).join('')
+  const sample=fridge?'':'<button type="button" id="taste">همین‌جا '+(kind==='bakery'?'شیرینی':'آجیل')+' بخور</button>'
+  show(title,'<p>'+(fridge?'یکی رو برای خوردن انتخاب کن.':'از هر مورد انتخابی یک عدد رایگان به یخچالت می‌ره.')+'</p><div class="food-grid">'+cards+'</div>'+sample,fridge?'بردار و بخور':'خرید رایگان',async f=>{
+    const order=f.getAll('food')
+    if(!order.length)throw Error('حداقل یک خوراکی انتخاب کن.')
+    if(fridge&&(held||handsFull()||table.busy))throw Error('اول دستت رو خالی کن.')
+    const result=await api('groceries',fridge?{revision,eat:order[0]}:{revision,order})
+    if(result.fridge.revision>=state.fridge.revision)state.fridge=result.fridge
+    if(fridge)table.serve(order[0])
+    note(fridge?'نوش جان!':order.length.toLocaleString('fa')+' خوراکی به یخچال خانه اضافه شد.')
+  },'groceries')
+  if(!fridge)$('#taste').onclick=()=>{
+    if(busy||dialogSaving)return
+    dialog.close()
+    table.sample(kind,table.counter)
+  }
 }
 function bag(){
   show('کیف','<div id="inventory"></div>',null,null,'inventory')
@@ -656,9 +685,8 @@ async function use(kind){
   if(kind==='sugar'){play('sugar');return note('یه حبه قند برای چای')}
   if(kind==='seeds'){play('bowl');return note(table.pouring?'دارم پیاله رو پر می‌کنم…':'انار دون‌شده، نوش جان!')}
   if(kind==='tea'){play('glass');return note('چای داغ، نوش جان!')}
-  if(kind==='bakery'||kind==='roaster')play('pick')
-  if(kind==='bakery')return note('شیرینی پسته‌ای، مهمون شیرینی‌سرا!')
-  if(kind==='roaster')return note('یه مشت آجیل تازه، مهمون مغازه!')
+  if(kind==='bakery'||kind==='roaster'||kind==='fridge')return foodMenu(kind)
+  if(Object.hasOwn(groceries,kind))return note(groceries[kind][0]+'، نوش جان!')
   if(kind==='hafez'){play('book');return}
   if(['melon','anar','orange','nuts','cake'].includes(kind)){
     play('pick')

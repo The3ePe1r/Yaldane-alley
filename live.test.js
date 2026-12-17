@@ -1581,3 +1581,22 @@ test('sender can recall drafts and undelivered mail, then replace once for the s
   assert.equal(run('a','recall',next),undefined)
   assert.equal(run('b','state').inbox[0].id,next.id)
 })
+
+test('free groceries persist privately, reject replays and consume one portion',()=>{
+  const world=[]
+  const run=(key,action,input={})=>change(world,key,action,input,false)?.data
+  const owner=run('a','join',{name:'آوا'})
+  run('b','join',{name:'کیان'})
+  const buy={revision:0,order:['apple','grapes','baklava']}
+  assert.equal(run('a','groceries',{...buy,order:['apple','bogus']}),undefined)
+  assert.equal(run('a','groceries',{...buy,order:['apple','apple']}),undefined)
+  assert.deepEqual(run('a','groceries',buy).fridge.stock,{apple:1,grapes:1,baklava:1})
+  assert.equal(run('a','groceries',buy),undefined)
+  run('a','doorState',{open:true})
+  assert.deepEqual(run('b','state',{home:owner.actor,enter:true}).fridge.stock,{})
+  assert.equal(run('b','groceries',{actor:owner.actor,revision:0,eat:'apple'}),undefined)
+  assert.equal(run('a','state').fridge.stock.apple,1)
+  assert.equal(run('a','groceries',{revision:1,eat:'apple'}).fridge.stock.apple,0)
+  assert.equal(run('a','groceries',{revision:2,eat:'apple'}),undefined)
+  assert.equal(run('a','state').fridge.stock.grapes,1)
+})

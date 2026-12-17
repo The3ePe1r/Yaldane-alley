@@ -1,3 +1,4 @@
+import {groceries} from './pantry.js'
 import {ticker} from './tehran.js'
 import {smokingView} from './smoking-view.js'
 import {crowd} from './people.js'
@@ -184,7 +185,8 @@ function neighborhood(data){
       const y=x===-48?.797:.8
       for(const [name,dx,dz,angle] of [
         ['melon',-.34,-.53,.1],['orange',.28,-.48,.2],['anar',.29,-.13,0],
-        ['nuts',-.31,.13,0],['seeds',.29,.37,0],['cake',-.28,.67,0]
+        ['nuts',-.31,.13,0],['seeds',.29,.37,0],['cake',-.28,.67,0],
+        ['berry',.31,-.66,0],['donut',-.32,.40,0],['baklava',.29,.67,0]
       ])table.addCampFood(name,x+dx-offset,y,z+dz,angle)
       tea.addCampCup(x-.29-offset,y+.016,z-.92,-1)
       tea.addCampCup(x+.27-offset,y+.016,z+.9,1)
@@ -685,10 +687,13 @@ function hit(x,y,expected){
         if(expected&&action.split(':')[0]!==expected&&!(expected==='door'&&action.startsWith('entry:')))return
         if(['hafez','anar','orange','nuts','seeds','melon','cake','stove'].includes(action) && h.distance>3.5)return
         if(['hafez','anar','orange','nuts','seeds','melon','cake'].includes(action) && (tea.busy||!table.take(o)))return
+        if(action==='fridge'&&(h.distance>3.5||tea.busy||table.busy))return
+        if(Object.hasOwn(groceries,action)&&(h.distance>3.5||tea.busy||!table.take(o)))return
         if(action==='bakery'||action==='roaster'){
           const side=action==='bakery'?-1:1
           const counter=new T.Vector3(market+side*8.74,1.52,Math.max(13,Math.min(19.2,h.point.z)))
-          if(camera.position.distanceTo(counter)>4.5||tea.busy||!table.sample(action,counter))return
+          if(camera.position.distanceTo(counter)>4.5||tea.busy||table.busy)return
+          table.counter.copy(counter)
         }
         if(action.startsWith('campSeat:')&&h.distance>3.7)return
         if(action==='sit'){

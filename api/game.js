@@ -1,3 +1,4 @@
+import {changeFridge,emptyFridge} from '../pantry.js'
 import {canSmoke,kit,changeKit,publicKit} from '../smoking.js'
 import {updatePresence} from '../presence.js'
 import {get,put} from '@vercel/blob'
@@ -111,6 +112,12 @@ export function change(world,hash,action,input,ready,now=Date.now()){
   if(!player)return
   const {actor,inbox,sent,mine}=player
   const result=(data={ok:true},save=true)=>({data,save:save||expired})
+  if(action==='groceries'){
+    const fridge=changeFridge(player.fridge,input)
+    if(!fridge)return
+    player.fridge=fridge
+    return result({fridge})
+  }
   if(action==='smoke'){
     if(!canSmoke(actor))return
     const next=changeKit(player.smoking,input,now)
@@ -161,7 +168,7 @@ export function change(world,hash,action,input,ready,now=Date.now()){
     }
     const visible=inbox.map(({body,...item})=>item)
     return result({
-      live:true,...(canSmoke(actor)?{smoking:{...kit(player.smoking),now}}:{}),actor,home:requestedHome,homeName:publicName(host),homes,themes,ready,sent,
+      live:true,fridge:player.fridge??emptyFridge(),...(canSmoke(actor)?{smoking:{...kit(player.smoking),now}}:{}),actor,home:requestedHome,homeName:publicName(host),homes,themes,ready,sent,
       ...(publicTown(world,now)?{town:publicTown(world,now)}:{}),
       ...(isMayor(player)?{mayor:true,mayorPowers:normalizePowers(player.townSettings?.powers)}:{}),
       mine:mine&&{id:mine.id,posted:0,gift:mine.gift,design:mine.design},

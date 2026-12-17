@@ -1,3 +1,4 @@
+import {changeFridge,emptyFridge} from './pantry.js'
 import {canSmoke,kit,changeKit} from './smoking.js'
 import { DatabaseSync } from 'node:sqlite'
 import { createServer } from 'node:http'
@@ -8,6 +9,7 @@ import { createInterface } from 'node:readline'
 export const release = Date.parse('2026-12-21T18:00:00+03:30')
 
 const assets = {
+  '/pantry.js':'pantry.js',
   '/':'index.html', '/room.js':'room.js', '/ui.js':'ui.js', '/chat-history.js':'chat-history.js', '/mayor-panel.js':'mayor-panel.js',
   '/app.webmanifest':'app.webmanifest',
   '/logo.svg':'logo.svg',
@@ -48,6 +50,7 @@ export function instance(file, now) {
     CREATE TABLE IF NOT EXISTS visit_grants(
       host INTEGER NOT NULL, visitor INTEGER NOT NULL, expires_at INTEGER NOT NULL,
       PRIMARY KEY(host,visitor));
+    CREATE TABLE IF NOT EXISTS fridge(owner INTEGER PRIMARY KEY,data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS smoking(owner INTEGER PRIMARY KEY, data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS door_state(owner INTEGER PRIMARY KEY, is_open INTEGER NOT NULL DEFAULT 0);
     COMMIT`)
@@ -63,6 +66,16 @@ export function instance(file, now) {
     const ready = now() >= release
     const mine = db.prepare('SELECT id,recipient,design,gift,posted FROM deliveries WHERE sender=? ORDER BY rowid DESC LIMIT 1').get(actor)
     const inbox = db.prepare('SELECT id,sender,design,gift,opened,slot,seen,collected FROM deliveries WHERE recipient=? AND posted=1 ORDER BY rowid').all(actor)
+    const readFridge=()=>JSON.parse(db.prepare('SELECT data FROM fridge WHERE owner=?').get(actor)?.data??'null')??emptyFridge()
+    if(action==='groceries'){
+      db.exec('BEGIN IMMEDIATE')
+      try{
+        const fridge=changeFridge(readFridge(),input)
+        if(fridge)db.prepare('INSERT OR REPLACE INTO fridge VALUES(?,?)').run(actor,JSON.stringify(fridge))
+        db.exec('COMMIT')
+        return fridge?{fridge}:undefined
+      }catch(error){db.exec('ROLLBACK');throw error}
+    }
     const readKit=()=>kit(JSON.parse(db.prepare('SELECT data FROM smoking WHERE owner=?').get(actor)?.data??'null'))
     if(action==='smoke'){
       if(!canSmoke(actor))return
@@ -91,7 +104,7 @@ export function instance(file, now) {
       const outgoing=ready?[]:db.prepare('SELECT id,recipient,gift FROM deliveries WHERE sender=? AND posted=1 AND collected=0 AND opened=0 AND seen=0').all(actor)
       const sent=db.prepare('SELECT DISTINCT recipient FROM deliveries WHERE sender=? AND posted=1 ORDER BY recipient').all(actor).map(row=>row.recipient)
       const doors=Object.fromEntries(Object.keys(homes).map(id=>[id,!!db.prepare('SELECT is_open FROM door_state WHERE owner=?').get(Number(id))?.is_open]))
-      return {...(canSmoke(actor)?{smoking:{...readKit(),now:Date.now()}}:{}),actor,home,homeName:homes[home],homes,themes,ready,sent,outgoing,mine,inbox,received:inbox[0],doors,doorOpen}
+      return {fridge:readFridge(),...(canSmoke(actor)?{smoking:{...readKit(),now:Date.now()}}:{}),actor,home,homeName:homes[home],homes,themes,ready,sent,outgoing,mine,inbox,received:inbox[0],doors,doorOpen}
     }
     if(action==='doorState'&&typeof input.open==='boolean'){
       db.prepare('INSERT INTO door_state(owner,is_open) VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET is_open=excluded.is_open').run(actor,Number(input.open))
