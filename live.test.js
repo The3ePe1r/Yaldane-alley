@@ -1515,12 +1515,13 @@ test('smoking transitions consume exactly one per extraction, ignore spoofed sta
 
 test('presence carries server-owned gestures without private inventory or client overrides',async()=>{
   const {createHash}=await import('node:crypto')
-  const users=[crypto.randomUUID(),crypto.randomUUID()]
+  const users=[crypto.randomUUID(),crypto.randomUUID(),crypto.randomUUID()]
   const world=[]
   for(const [i,key] of users.entries()){
     const hash=createHash('sha256').update('Bearer '+key).digest('hex')
     change(world,hash,'join',{name:i?'آوا':'کیان'},false)
-    if(!i)for(const [rev,move] of ['pack','open','take'].entries())
+    world[i].actor=[101,111,112][i]
+    if(i<2)for(const [rev,move] of ['pack','open','take'].entries())
       change(world,hash,'smoke',{rev,move},false,Date.now()-3500+rev*1500)
   }
   const files=new Map([['village-v1.json',JSON.stringify(world)]])
@@ -1531,8 +1532,11 @@ test('presence carries server-owned gestures without private inventory or client
   for(const [i,key] of users.entries()){
     const res={setHeader(){},status(code){throw Error(String(code))},json(body){this.body=body}}
     await handle({headers:{authorization:'Bearer '+key},method:'POST',
-      body:{action:'presence',x:0,z:5,yaw:0,smoking:{action:'puff',count:99}}},res)
-    if(i){
+      body:{action:'presence',actor:101,x:0,z:5,yaw:0,smoking:{action:'puff',count:99}}},res)
+    if(i===2){
+      assert.deepEqual(res.body.players.map(p=>p.actor).sort(),[101,111])
+      assert.doesNotMatch(JSON.stringify(res.body),/"smoking"|"take"|"puff"/)
+    }else if(i===1){
       const other=res.body.players[0].smoking
       assert.equal(other.action,'take')
       assert.deepEqual(other.history.map(e=>e.action),['pack','open'])

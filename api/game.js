@@ -290,7 +290,11 @@ export function createHandler({read=get,write=put,wait=delay}={}){
         const allowedNames=new Map(accountsWorld.filter(p=>!prohibitedName(p.name)&&!playerBlock(p,now)).map(p=>[p.actor,p]))
         result.data.players=result.data.players.filter(p=>allowedNames.has(p.actor)&&!p.invisible).map(p=>{
           const account=allowedNames.get(p.actor)
-          return {...p,smoking:canSmoke(account.actor)?publicKit(account.smoking,now):null,name:account.name,mayor:isMayor(account)}
+          const peer={...p,name:account.name,mayor:isMayor(account)}
+          delete peer.smoking
+          if(canSmoke(player.actor)&&canSmoke(account.actor))
+            peer.smoking=publicKit(account.smoking,now)
+          return peer
         })
         result.data.taxis=result.data.taxis.filter(t=>allowedNames.has(t.actor)).map(t=>({...t,mayor:isMayor(allowedNames.get(t.actor))&&t.mayor===true}))
       }
