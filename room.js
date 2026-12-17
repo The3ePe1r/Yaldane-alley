@@ -24,6 +24,10 @@ const avatar=localAvatar(scene)
 let avatarLastX=0,avatarLastZ=0,avatarPhase=0
 function updatePlayerView(dt,still){
   const p=camera.position,yaw=camera.rotation.y
+  if((p.z<3.35||camera.userData.seat||camera.userData.taxiRide)&&viewMode!=='first'){
+    viewMode='first';viewButton.textContent='اول‌شخص'
+    viewButton.title='تغییر زاویه دید · اول‌شخص';viewButton.setAttribute('aria-label',viewButton.title)
+  }
   avatar.root.position.set(p.x,0,p.z)
   avatar.body.rotation.y=yaw+Math.PI
   const moved=Math.hypot(p.x-avatarLastX,p.z-avatarLastZ)
