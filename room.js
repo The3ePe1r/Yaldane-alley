@@ -228,6 +228,10 @@ function neighborhood(data){
       marker.rotation.y=Math.PI
       sign(0,0,0,title,marker).userData.action=action
     }
+    const fruitSign=group(market+9.74,2.87,11.08)
+    exteriorMarkers.push(fruitSign)
+    fruitSign.rotation.y=Math.PI
+    sign(0,0,0,'میوه‌فروشی',fruitSign).userData.action='greengrocer'
     for(const s of [-1,1]){
       const marker=group(market+s*8.19,2.87,16.56)
       exteriorMarkers.push(marker)
@@ -689,6 +693,7 @@ function hit(x,y,expected){
         if(['hafez','anar','orange','nuts','seeds','melon','cake'].includes(action) && (tea.busy||!table.take(o)))return
         if(action==='fridge'&&(h.distance>3.5||tea.busy||table.busy))return
         if(Object.hasOwn(groceries,action)&&(h.distance>3.5||tea.busy||!table.take(o)))return
+        if(action==='greengrocer'&&(camera.position.z>12.4||h.distance>4.5||tea.busy||table.busy))return
         if(action==='bakery'||action==='roaster'){
           const side=action==='bakery'?-1:1
           const counter=new T.Vector3(market+side*8.74,1.52,Math.max(13,Math.min(19.2,h.point.z)))

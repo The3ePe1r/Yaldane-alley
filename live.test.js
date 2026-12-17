@@ -1587,10 +1587,13 @@ test('free groceries persist privately, reject replays and consume one portion',
   const run=(key,action,input={})=>change(world,key,action,input,false)?.data
   const owner=run('a','join',{name:'آوا'})
   run('b','join',{name:'کیان'})
-  const buy={revision:0,order:['apple','grapes','baklava']}
+  const buy={revision:0,store:'greengrocer',order:['apple','grapes','pear']}
+  assert.equal(run('a','groceries',{...buy,order:['apple','baklava']}),undefined)
+  assert.equal(run('a','groceries',{...buy,store:'roaster'}),undefined)
+  assert.equal(run('a','groceries',{...buy,store:'unknown'}),undefined)
   assert.equal(run('a','groceries',{...buy,order:['apple','bogus']}),undefined)
   assert.equal(run('a','groceries',{...buy,order:['apple','apple']}),undefined)
-  assert.deepEqual(run('a','groceries',buy).fridge.stock,{apple:1,grapes:1,baklava:1})
+  assert.deepEqual(run('a','groceries',buy).fridge.stock,{apple:1,grapes:1,pear:1})
   assert.equal(run('a','groceries',buy),undefined)
   run('a','doorState',{open:true})
   assert.deepEqual(run('b','state',{home:owner.actor,enter:true}).fridge.stock,{})
@@ -1598,5 +1601,8 @@ test('free groceries persist privately, reject replays and consume one portion',
   assert.equal(run('a','state').fridge.stock.apple,1)
   assert.equal(run('a','groceries',{revision:1,eat:'apple'}).fridge.stock.apple,0)
   assert.equal(run('a','groceries',{revision:2,eat:'apple'}),undefined)
+  assert.equal(run('a','groceries',{revision:2,store:'bakery',order:['baklava']}).fridge.stock.baklava,1)
+  assert.deepEqual(run('a','groceries',{revision:3,store:'roaster',order:['almond','pistachio']}).fridge.stock,
+    {apple:0,grapes:1,pear:1,baklava:1,almond:1,pistachio:1})
   assert.equal(run('a','state').fridge.stock.grapes,1)
 })

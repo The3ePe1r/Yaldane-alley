@@ -53,6 +53,15 @@ function stove(scene,solid){
 function grocery(name){
   return (b,j)=>{
     const x=(j-1)*.054
+    if(name==='pistachio'||name==='almond'){
+      const shell=name==='pistachio'
+      for(let k=-1;k<=1;k++){
+        const z=k*.045,y=.016+(k===0?.012:0),angle=.32*(j+k)
+        b(x,y,z,.045,.027,.032,shell?'#e2bf87':'#a35525',0,angle)
+        b(x,y+.012,z,.033,.012,.019,shell?'#89a538':'#d8914b',0,angle)
+      }
+      return
+    }
     if(name==='donut'){
       for(let k=0;k<18;k++){
         const a=k*Math.PI/9,dx=.079*Math.cos(a),z=.079*Math.sin(a)
@@ -401,7 +410,7 @@ export function feast(scene,camera,solid){
         contents.count=portions[2-eaten]||0
         if(eaten!==current.eaten){
           const food=g===handful?'nuts':g===cake?'cake':name
-          if(eaten)document.dispatchEvent(new CustomEvent('bite',{detail:Object.hasOwn(groceries,food)?(['donut','baklava'].includes(food)?'cake':'orange'):food}))
+          if(eaten)document.dispatchEvent(new CustomEvent('bite',{detail:Object.hasOwn(groceries,food)?(['donut','baklava'].includes(food)?'cake':['almond','pistachio'].includes(food)?'nuts':'orange'):food}))
           current.eaten=eaten
         }
       }
