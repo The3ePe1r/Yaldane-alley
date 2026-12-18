@@ -1644,10 +1644,8 @@ test('cinema screen is mounted and all ten seating tiers have walkable side stai
   const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
   const village=read('./village.js'),street=read('./street.js'),controls=read('./controls.js')
   const room=read('./room.js'),presence=read('./presence.js'),people=read('./people.js')
-  assert.match(village,/\\n  cinemaScreen\\(root\\)/) // escaped-newline regression guard
-  assert.match(village,/\\n  cinemaScreen\\(root\\)/)===false
-  assert.match(village,/\\n/)===false
-  assert.match(village,/cinemaScreen\\(root\\)\\s*\\n/)
+  assert.ok(village.includes('\\n  cinemaScreen(root)\\n')===false)
+  assert.ok(village.includes('\n  cinemaScreen(root)\n'))
   assert.match(village,/side\\*10\\.2/)
   assert.match(village,/8\\.6,Math\\.max/)
   assert.match(street,/export function cinemaElevation/)
