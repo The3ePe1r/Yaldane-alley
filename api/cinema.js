@@ -21,10 +21,11 @@ function playbackToken(playbackId){
   if(!keyId||!privateKey)throw Error('Mux playback signing key missing')
   const now=Math.floor(Date.now()/1000)
   const header={alg:'RS256',typ:'JWT',kid:keyId}
-  const payload={sub:playbackId,aud:'v',exp:now+300}
+  const payload={sub:playbackId,aud:'v',exp:now+86400}
   const unsigned=b64url(JSON.stringify(header))+'.'+b64url(JSON.stringify(payload))
   const signer=createSign('RSA-SHA256');signer.update(unsigned);signer.end()
-  const signature=signer.sign(privateKey.replace(/\\n/g,'\n')).toString('base64url')
+  const pem=Buffer.from(privateKey,'base64').toString('utf8')
+  const signature=signer.sign(pem).toString('base64url')
   return unsigned+'.'+signature
 }
 const currentPosition=(state,now)=>{
@@ -119,7 +120,7 @@ export default async function handler(req,res){
         status='playing';anchor=Math.round(now-position*1000)
       }else if(command==='pause'){status='paused';anchor=null}
       else if(command==='stop'){status='stopped';position=0;anchor=null}
-      else if(command==='restart'){if(!movieId)return reply(res,409,{error:'ابتدا یک فیلم انتخاب کن.');status='playing';position=0;anchor=now}
+      else if(command==='restart'){if(!movieId)return reply(res,409,{error:'ابتدا یک فیلم انتخاب کن.'});status='playing';position=0;anchor=now}
       else if(command==='seek'){const next=Number(req.body?.positionSeconds);if(!Number.isFinite(next)||next<0||next>86400)return reply(res,400,{error:'زمان انتخاب‌شده معتبر نیست.'});position=next;anchor=status==='playing'?Math.round(now-position*1000):null}
       else if(command==='volume'){const next=req.body?.volume;if(!Number.isInteger(next)||next<0||next>100)return reply(res,400,{error:'بلندی صدای عمومی باید بین صفر تا صد باشد.'});volume=next}
       else if(command==='screenOff'){status='screen_off';anchor=null}

@@ -1636,7 +1636,7 @@ test('cinema video uses the existing 70-seat hall, private uploads and server-au
   assert.match(build,/'cinema-video'/)
   assert.match(build,/'cinema-upload'/)
   assert.match(upload,/Content-Range/)
-  assert.match(upload,/method:'PUT'/)
+  assert.match(upload,/xhr\.open\('PUT'/)
 })
 
 test('cinema screen is mounted and seating tiers only climb over front risers',async()=>{
