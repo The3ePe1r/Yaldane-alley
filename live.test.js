@@ -1630,7 +1630,7 @@ test('cinema video uses the existing 70-seat hall, private uploads and server-au
   assert.match(video,/anchor_server_ms/)
   assert.match(api,/isMayor\(player\)/)
   assert.match(api,/registerAparat/)
-  assert.match(api,/cinemaStorage\('cinema-upload-url'/)
+  assert.match(api,/cinemaStorage\('cinema-aparat-register'/)
   assert.match(panel,/data-tab="cinema"/)
   assert.match(panel,/mpCinemaRegister/)
   assert.match(build,/'cinema-video'/)
