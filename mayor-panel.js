@@ -38,7 +38,7 @@ export function mayorPanel({api,cinemaApi,eligible,teleport,refreshState,unlock,
     <div class="mayor-actions"><button type="button" data-go="20,8">میدان</button><button type="button" data-go="-40,20.8">کمپ</button><button type="button" data-go="31.7,9.1">شهرداری</button></div>
     <div class="mayor-coordinates"><label class="mayor-field">X<input id="mpX" inputmode="decimal" type="number" step=".1" value="20"></label><label class="mayor-field">Z<input id="mpZ" inputmode="decimal" type="number" step=".1" value="8"></label></div><button type="button" id="mpGoCoord">تلپورت به مختصات عمومی</button>
   </section><section data-page="cinema" hidden><h3>مدیریت سینما مهتاب</h3>
-    <p class="mayor-muted">ویدیو مستقیماً در Storage خصوصی ذخیره می‌شود. سقف هر فایل: ۵۰ مگابایت.</p><p id="mpCinemaStorageUsage" class="mayor-muted">در حال بررسی فضای ذخیره‌سازی…</p>
+    <p class="mayor-muted">ویدیو مستقیماً در Mux بارگذاری و با پخش خصوصی HLS ارائه می‌شود. سقف هر فایل: ۵ گیگابایت.</p><p id="mpCinemaStorageUsage" class="mayor-muted">در حال بررسی فضای ذخیره‌سازی…</p>
     <div class="mayor-cinema">
       <label class="mayor-field">عنوان فیلم<input id="mpCinemaTitle" maxlength="120" placeholder="عنوان اکران"></label>
       <label class="mayor-field">انتخاب ویدیو (MP4 / WebM)<input id="mpCinemaFile" type="file" accept="video/mp4,video/webm"></label>
@@ -201,7 +201,7 @@ export function mayorPanel({api,cinemaApi,eligible,teleport,refreshState,unlock,
     const file=q('#mpCinemaFile').files?.[0],title=q('#mpCinemaTitle').value.trim()
     if(!file||!title)return status('عنوان و فایل ویدیو را انتخاب کن.')
     if(!['video/mp4','video/webm'].includes(file.type))return status('فقط MP4 و WebM پشتیبانی می‌شوند.')
-    if(file.size<1||file.size>50*1024*1024)return status('حجم فایل باید حداکثر ۵۰ مگابایت باشد.')
+    if(file.size<1||file.size>5*1024*1024*1024)return status('حجم فایل باید حداکثر ۵ گیگابایت باشد.')
     const button=q('#mpCinemaUpload'),progress=q('#mpCinemaProgress'),bar=q('#mpCinemaProgressBar'),label=q('#mpCinemaProgressText')
     button.disabled=true;q('#mpCinemaCancel').disabled=false;progress.hidden=false;bar.style.width='0%';label.textContent='۰٪'
     try{
@@ -212,7 +212,14 @@ export function mayorPanel({api,cinemaApi,eligible,teleport,refreshState,unlock,
         onProgress:loaded=>{const n=Math.min(100,Math.round(loaded/file.size*100));bar.style.width=n+'%';label.textContent=number(n)+'٪'},
         onXhr:xhr=>{cinemaUpload=xhr}
       })
-      await cinemaApi('complete',{id:signed.id})
+      let completed=false
+      for(let attempt=0;attempt<120;attempt++){
+        const result=await cinemaApi('complete',{id:signed.id})
+        if(!result.processing){completed=true;break}
+        q('#mpCinemaStatus').textContent='آپلود کامل شد؛ Mux در حال پردازش فیلم است…'
+        await new Promise(resolve=>setTimeout(resolve,3000))
+      }
+      if(!completed)throw Error('پردازش فیلم در Mux بیش از حد طول کشید؛ از بخش به‌روزرسانی دوباره وضعیت را بررسی کن.')
       await cinemaCommand('select',{movieId:signed.id})
       status('فیلم با موفقیت در کتابخانه ذخیره شد.')
       q('#mpCinemaFile').value='';q('#mpCinemaFileInfo').textContent='آپلود کامل شد.'
