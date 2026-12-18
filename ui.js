@@ -1411,8 +1411,9 @@ if(hosted){
       const previousUrl=cinemaState?.playUrl||null
       let data=await cinemaApi('state',{includeUrl})
       if(data.state?.movie_id&&data.state.movie_id!==cinemaMovieId&&!data.playUrl)data=await cinemaApi('state',{includeUrl:true})
+      const freshUrl=!!data.playUrl
       if(!data.playUrl&&previousUrl&&data.state?.movie_id===cinemaMovieId)data.playUrl=previousUrl
-      if(data.playUrl)cinemaUrlAt=Date.now()
+      if(freshUrl)cinemaUrlAt=Date.now()
       cinemaMovieId=data.state?.movie_id||null
       cinemaState=data
       updateCinemaPlayback(data,{inCinema:true,sound:!!prefs.sound})
