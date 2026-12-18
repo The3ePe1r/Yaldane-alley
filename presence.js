@@ -1,4 +1,4 @@
-import {snowballPath,outdoorWalkable} from './street.js'
+import {snowballPath,outdoorWalkable,cinemaElevation} from './street.js'
 import {claimCampSeat,validateTaxi} from './city.js'
 // A short-lived snapshot, completely separate from letters and house records.
 export function updatePresence(rows,player,input,now){
@@ -18,12 +18,12 @@ export function updatePresence(rows,player,input,now){
   const self={actor,name,x:round(x),z:round(z),yaw:round(yaw%(2*Math.PI)),seated:!!seated,at:now}
   if(indoors)self.home=home
   if(hidden)self.invisible=true
-  if(!indoors&&powers?.fly&&!seated)self.elevation=Math.max(0,Math.min(5.41,powers.altitude-1.59))
+  if(!indoors&&!seated){const stairs=cinemaElevation(x,z);if(stairs>0)self.elevation=stairs;else if(powers?.fly)self.elevation=Math.max(0,Math.min(5.41,powers.altitude-1.59))}
   const old=active.find(p=>p.actor===actor)
   const taxi=validateTaxi(input.taxi,self,old,now)
   if(taxi){self.taxi=taxi;if(powers?.taxi)self.taxi.mayor=true;delete self.elevation}
   const reserved=!hidden&&!indoors&&!taxi&&claimCampSeat(input.campSeat,x,z,others,old)
-  if(reserved){self.campSeat=reserved.id;self.x=round(reserved.x);self.z=round(reserved.z);self.seated=true;delete self.elevation}
+  if(reserved){self.campSeat=reserved.id;self.x=round(reserved.x);self.z=round(reserved.z);self.seated=true;if(reserved.elevation>0)self.elevation=reserved.elevation;else delete self.elevation}
   else if(input.campSeat!=null)self.seated=false
   // Events survive a missed poll. Sender identity and timestamps are server-owned.
   // Messages must not follow a player between the street and private homes.
