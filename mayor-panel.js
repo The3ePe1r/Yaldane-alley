@@ -1,10 +1,10 @@
 // Administrative UI. Each mutation is independently authorized by the server.
-export function mayorPanel({api,eligible,teleport,refreshState,unlock,lock,titles,notify,callTaxi}){
+export function mayorPanel({api,cinemaApi,eligible,teleport,refreshState,unlock,lock,titles,notify,callTaxi}){
   const panel=document.querySelector('#mayorPanel'),q=s=>panel.querySelector(s)
   let info=null,busy=false,section='powers',serial=0,retry=null,refreshing=false
   panel.innerHTML=`<div class="mayor-shell"><div class="mayor-head"><div class="mayor-crown" aria-hidden="true">♛</div><div><h2 id="mayorTitle">پنل شهرداری</h2><small>سپهر · پلاک ۱۰۱ · کوچهٔ انار</small></div><button id="mayorClose" type="button" aria-label="بستن" autofocus>×</button></div>
   <div class="mayor-tabs" role="group" aria-label="بخش‌های شهرداری">
-    <button type="button" data-tab="powers">قدرت‌ها</button><button type="button" data-tab="players">بازیکنان</button><button type="button" data-tab="town">کوچه</button><button type="button" data-tab="map">نقشه و سفر</button><button type="button" data-tab="audit">گزارش</button>
+    <button type="button" data-tab="powers">قدرت‌ها</button><button type="button" data-tab="players">بازیکنان</button><button type="button" data-tab="town">کوچه</button><button type="button" data-tab="map">نقشه و سفر</button><button type="button" data-tab="cinema">سینما</button><button type="button" data-tab="audit">گزارش</button>
   </div><div class="mayor-content">
   <section data-page="powers"><h3>قدرت‌های شخصی</h3><p class="mayor-muted">قدرت‌ها در فضای عمومی فعال‌اند؛ عبور از خانه‌های خصوصی مجاز نیست.</p>
     <div class="mayor-options"><label><input id="mpFly" type="checkbox"> پرواز</label><label><input id="mpNoclip" type="checkbox"> عبور از موانع عمومی</label><label><input id="mpInvisible" type="checkbox"> نامرئی در فضای عمومی</label><label><input id="mpTaxi" type="checkbox"> تاکسی اختصاصی</label></div>
@@ -36,6 +36,23 @@ export function mayorPanel({api,eligible,teleport,refreshState,unlock,lock,title
     <div id="mpMap" class="mayor-map"></div><label class="mayor-field">بازیکن حاضر<select id="mpMapPlayer"></select></label><button type="button" id="mpGoPlayer">رفتن نزدیک بازیکن</button>
     <div class="mayor-actions"><button type="button" data-go="20,8">میدان</button><button type="button" data-go="-40,20.8">کمپ</button><button type="button" data-go="31.7,9.1">شهرداری</button></div>
     <div class="mayor-coordinates"><label class="mayor-field">X<input id="mpX" inputmode="decimal" type="number" step=".1" value="20"></label><label class="mayor-field">Z<input id="mpZ" inputmode="decimal" type="number" step=".1" value="8"></label></div><button type="button" id="mpGoCoord">تلپورت به مختصات عمومی</button>
+  </section><section data-page="cinema" hidden><h3>مدیریت سینما مهتاب</h3>
+    <p class="mayor-muted">ویدیو مستقیماً در Storage خصوصی ذخیره می‌شود. سقف واقعی فایل در پلن فعلی: ۵۰ مگابایت.</p>
+    <div class="mayor-cinema">
+      <label class="mayor-field">عنوان فیلم<input id="mpCinemaTitle" maxlength="120" placeholder="عنوان اکران"></label>
+      <label class="mayor-field">انتخاب ویدیو (MP4 / WebM)<input id="mpCinemaFile" type="file" accept="video/mp4,video/webm"></label>
+      <p id="mpCinemaFileInfo" class="mayor-muted">هنوز فایلی انتخاب نشده.</p>
+      <div class="mayor-progress" id="mpCinemaProgress" hidden><div><span id="mpCinemaProgressBar"></span></div><small id="mpCinemaProgressText">۰٪</small></div>
+      <div class="mayor-actions"><button type="button" class="primary" id="mpCinemaUpload">آپلود / جایگزینی فیلم</button><button type="button" id="mpCinemaCancel" disabled>لغو آپلود</button></div>
+      <h4>کتابخانهٔ فیلم‌ها</h4><div id="mpCinemaMovies" class="mayor-cinema-movies"></div>
+      <div class="mayor-cinema-player">
+        <p id="mpCinemaStatus" role="status">در حال دریافت وضعیت اکران…</p>
+        <div class="mayor-actions"><button type="button" data-cinema-command="play">پخش / ادامه</button><button type="button" data-cinema-command="pause">مکث</button><button type="button" data-cinema-command="stop">توقف کامل</button><button type="button" data-cinema-command="restart">شروع از ابتدا</button><button type="button" data-cinema-command="screenOff">خاموش کردن پرده</button><button type="button" data-cinema-command="screenOn">روشن کردن پرده</button></div>
+        <label class="mayor-field">موقعیت فیلم <output id="mpCinemaTime">۰:۰۰ / ۰:۰۰</output><input id="mpCinemaSeek" type="range" min="0" max="0" step=".1" value="0"></label>
+        <label class="mayor-field">صدای عمومی سینما <output id="mpCinemaVolumeValue">۷۰٪</output><input id="mpCinemaVolume" type="range" min="0" max="100" step="1" value="70"></label>
+        <div class="mayor-actions"><button type="button" class="mayor-danger" id="mpCinemaDelete">حذف فیلم انتخاب‌شده</button><button type="button" id="mpCinemaRefresh">به‌روزرسانی</button></div>
+      </div>
+    </div>
   </section><section data-page="audit" hidden><h3>گزارش عملیات شهرداری</h3><p class="mayor-muted">۸۰ عملیات اخیر، ثبت‌شده سمت سرور.</p><div id="mpAudit"></div></section>
   </div><div class="mayor-footer"><p id="mpStatus" role="status">در حال دریافت اطلاعات…</p><button id="mpRefresh" type="button">به‌روزرسانی</button></div></div>`
   const status=s=>q('#mpStatus').textContent=s
@@ -49,7 +66,7 @@ export function mayorPanel({api,eligible,teleport,refreshState,unlock,lock,title
     for(const b of panel.querySelectorAll('[data-tab]'))b.setAttribute('aria-pressed',String(b.dataset.tab===name))
     for(const page of panel.querySelectorAll('[data-page]'))page.hidden=page.dataset.page!==name
     q('.mayor-content').scrollTop=0
-    if(name==='map')refresh(true)
+    if(name==='map')refresh(true)\n    if(name==='cinema')refreshCinema()
   }
   for(const b of panel.querySelectorAll('[data-tab]'))b.onclick=()=>selectTab(b.dataset.tab)
   function ranges(){for(const id of ['Speed','Jump','Altitude'])q('#mp'+id+'Value').textContent=number(q('#mp'+id).value)}
@@ -129,6 +146,99 @@ export function mayorPanel({api,eligible,teleport,refreshState,unlock,lock,title
   q('#mpMusicApply').onclick=()=>command('music',{value:q('#mpMusic').value||null})
   q('#mpEventApply').onclick=()=>command('event',{value:q('#mpEvent').value||null},'رویداد عمومی کوچه تغییر کنه؟')
   q('#mpSettings').onclick=()=>command('settings',{welcome:q('#mpWelcome').value,musicVolume:Number(q('#mpVolume').value)})
+  let cinemaMovies=[],cinemaState=null,cinemaUpload=null,cinemaUploadId=null
+  const cinemaBytes=n=>n<1024*1024?(n/1024).toFixed(0)+' کیلوبایت':(n/1024/1024).toFixed(1)+' مگابایت'
+  const cinemaTime=n=>{n=Math.max(0,Math.floor(Number(n)||0));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')}
+  function renderCinema(){
+    const box=q('#mpCinemaMovies'),selected=cinemaState?.movie_id
+    box.replaceChildren(...(cinemaMovies.length?cinemaMovies.map(m=>{
+      const item=document.createElement('div');item.className='mayor-cinema-movie'
+      const info=document.createElement('div'),name=text('strong',m.title),meta=text('small',cinemaBytes(m.size_bytes)+' · '+cinemaTime(m.duration_seconds))
+      info.append(name,meta)
+      const actions=document.createElement('div'),choose=text('button',selected===m.id?'در حال انتخاب':'انتخاب')
+      choose.type='button';choose.disabled=selected===m.id;choose.onclick=()=>cinemaCommand('select',{movieId:m.id})
+      actions.append(choose);item.append(info,actions);return item
+    }):[text('p','هنوز فیلمی آپلود نشده.','mayor-muted')]))
+    const current=cinemaMovies.find(m=>m.id===selected)
+    const status=cinemaState?.status||'stopped'
+    q('#mpCinemaStatus').textContent=(current?'اکران: '+current.title:'فیلمی انتخاب نشده')+' · '+({playing:'در حال پخش',paused:'متوقف موقت',stopped:'متوقف',screen_off:'پرده خاموش'}[status]||status)
+    const duration=Number(current?.duration_seconds)||0
+    q('#mpCinemaSeek').max=String(duration);q('#mpCinemaSeek').value=String(Math.min(duration,Number(cinemaState?.position_seconds)||0))
+    q('#mpCinemaTime').textContent=cinemaTime(cinemaState?.position_seconds)+' / '+cinemaTime(duration)
+    q('#mpCinemaVolume').value=String(cinemaState?.volume??70)
+    q('#mpCinemaVolumeValue').textContent=number(cinemaState?.volume??70)+'٪'
+  }
+  async function refreshCinema(){
+    if(!panel.open||!eligible()||busy||typeof cinemaApi!=='function')return
+    try{
+      const [list,state]=await Promise.all([cinemaApi('list'),cinemaApi('state')])
+      cinemaMovies=list.movies||[];cinemaState=state.state||null;renderCinema()
+    }catch(e){q('#mpCinemaStatus').textContent=e.message}
+  }
+  async function cinemaCommand(command,params={}){
+    if(!eligible()||cinemaUpload)return
+    try{const data=await cinemaApi('control',{command,...params});cinemaState=data.state;renderCinema();status('فرمان سینما ثبت شد.')}
+    catch(e){status(e.message);q('#mpCinemaStatus').textContent=e.message}
+  }
+  function probeDuration(file){
+    return new Promise((resolve,reject)=>{
+      const v=document.createElement('video'),url=URL.createObjectURL(file)
+      v.preload='metadata';v.onloadedmetadata=()=>{const d=v.duration;URL.revokeObjectURL(url);Number.isFinite(d)&&d>0?resolve(d):reject(Error('مدت‌زمان ویدیو قابل تشخیص نیست.'))}
+      v.onerror=()=>{URL.revokeObjectURL(url);reject(Error('فایل ویدیو قابل خواندن نیست.'))}
+      v.src=url
+    })
+  }
+  q('#mpCinemaFile').onchange=()=>{
+    const file=q('#mpCinemaFile').files?.[0]
+    q('#mpCinemaFileInfo').textContent=file?file.name+' · '+cinemaBytes(file.size):'هنوز فایلی انتخاب نشده.'
+  }
+  q('#mpCinemaUpload').onclick=async()=>{
+    const file=q('#mpCinemaFile').files?.[0],title=q('#mpCinemaTitle').value.trim()
+    if(!file||!title)return status('عنوان و فایل ویدیو را انتخاب کن.')
+    if(!['video/mp4','video/webm'].includes(file.type))return status('فقط MP4 و WebM پشتیبانی می‌شوند.')
+    if(file.size<1||file.size>50*1024*1024)return status('حجم فایل باید حداکثر ۵۰ مگابایت باشد.')
+    const button=q('#mpCinemaUpload'),progress=q('#mpCinemaProgress'),bar=q('#mpCinemaProgressBar'),label=q('#mpCinemaProgressText')
+    button.disabled=true;q('#mpCinemaCancel').disabled=false;progress.hidden=false;bar.style.width='0%';label.textContent='۰٪'
+    try{
+      const duration=await probeDuration(file)
+      const signed=await cinemaApi('uploadUrl',{title,mimeType:file.type,sizeBytes:file.size,durationSeconds:duration})
+      cinemaUploadId=signed.id
+      const base='https://wbubycplwlrynveptjwp.storage.supabase.co/storage/v1'
+      const path=signed.url||('/object/upload/sign/cinema-videos/'+signed.path)
+      const target=(path.startsWith('http')?path:base+(path.startsWith('/storage/v1')?path.slice(11):path.startsWith('/')?path:'/'+path))+(path.includes('?')?'&':'?')+'token='+encodeURIComponent(signed.token)
+      await new Promise((resolve,reject)=>{
+        const xhr=new XMLHttpRequest();cinemaUpload=xhr
+        xhr.open('PUT',target);xhr.setRequestHeader('Content-Type',file.type)
+        xhr.upload.onprogress=e=>{if(e.lengthComputable){const n=Math.round(e.loaded/e.total*100);bar.style.width=n+'%';label.textContent=number(n)+'٪'}}
+        xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve():reject(Error('Storage آپلود را نپذیرفت ('+xhr.status+').'))
+        xhr.onerror=()=>reject(Error('اتصال هنگام آپلود قطع شد.'))
+        xhr.onabort=()=>reject(Object.assign(Error('آپلود لغو شد.'),{cancelled:true}))
+        xhr.send(file)
+      })
+      await cinemaApi('complete',{id:signed.id})
+      await cinemaCommand('select',{movieId:signed.id})
+      status('فیلم با موفقیت در کتابخانه ذخیره شد.')
+      q('#mpCinemaFile').value='';q('#mpCinemaFileInfo').textContent='آپلود کامل شد.'
+      await refreshCinema()
+    }catch(e){
+      if(cinemaUploadId&&e.cancelled)await cinemaApi('delete',{id:cinemaUploadId}).catch(()=>{})
+      status(e.message);q('#mpCinemaStatus').textContent=e.message
+    }finally{
+      cinemaUpload=null;cinemaUploadId=null;button.disabled=false;q('#mpCinemaCancel').disabled=true;progress.hidden=true
+    }
+  }
+  q('#mpCinemaCancel').onclick=()=>{if(cinemaUpload)cinemaUpload.abort()}
+  q('#mpCinemaDelete').onclick=async()=>{
+    const id=cinemaState?.movie_id
+    if(!id)return status('فیلمی برای حذف انتخاب نشده.')
+    if(!window.confirm('فیلم انتخاب‌شده از کتابخانه حذف شود؟'))return
+    try{await cinemaApi('delete',{id});await refreshCinema();status('فیلم حذف شد.')}
+    catch(e){status(e.message)}
+  }
+  q('#mpCinemaRefresh').onclick=refreshCinema
+  for(const b of panel.querySelectorAll('[data-cinema-command]'))b.onclick=()=>cinemaCommand(b.dataset.cinemaCommand)
+  q('#mpCinemaSeek').onchange=()=>cinemaCommand('seek',{positionSeconds:Number(q('#mpCinemaSeek').value)})
+  q('#mpCinemaVolume').onchange=()=>cinemaCommand('volume',{volume:Number(q('#mpCinemaVolume').value)})
   async function go(x,z){if(busy||!eligible())return;busy=true;status('در حال رفتن به مقصد…');try{if(await teleport(x,z)){panel.close();notify('به مقصد رسیدی.')}else status('این مقصد در فضای عمومی قابل دسترس نیست.')}catch(e){status(e.message)}finally{busy=false}}
   q('#mpGoPlayer').onclick=()=>{const p=info?.map.find(p=>p.actor===Number(q('#mpMapPlayer').value));if(p)go(p.x,p.z);else status('یک بازیکن حاضر انتخاب کن.')}
   q('#mpGoCoord').onclick=()=>go(Number(q('#mpX').value),Number(q('#mpZ').value))
