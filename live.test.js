@@ -1678,3 +1678,18 @@ test('cinema browser and server modules pass Node syntax validation',async()=>{
     assert.equal(result.status,0,path+' '+result.stderr)
   }
 })
+
+
+test('cinema terraces can only be climbed over their front risers',async()=>{
+  const {CINEMA_AREA}=await import('./city.js')
+  const {cinemaElevation,cinemaCanClimb}=await import('./street.js')
+  const x=CINEMA_AREA.x+4
+  const screenSide=CINEMA_AREA.z+12.4
+  const rearSide=CINEMA_AREA.z+10
+  assert.equal(cinemaElevation(x,screenSide),0)
+  assert.equal(cinemaElevation(x,rearSide),.32)
+  assert.equal(cinemaCanClimb(x,screenSide,x,rearSide),true)
+  assert.equal(cinemaCanClimb(x,rearSide,x,screenSide),false)
+  assert.equal(cinemaCanClimb(x,screenSide,x+2, rearSide),false)
+  assert.equal(cinemaCanClimb(CINEMA_AREA.x+10.2,screenSide,CINEMA_AREA.x+10.2,rearSide),false)
+})
