@@ -38,7 +38,7 @@ export function mayorPanel({api,cinemaApi,eligible,teleport,refreshState,unlock,
     <div class="mayor-actions"><button type="button" data-go="20,8">میدان</button><button type="button" data-go="-40,20.8">کمپ</button><button type="button" data-go="31.7,9.1">شهرداری</button></div>
     <div class="mayor-coordinates"><label class="mayor-field">X<input id="mpX" inputmode="decimal" type="number" step=".1" value="20"></label><label class="mayor-field">Z<input id="mpZ" inputmode="decimal" type="number" step=".1" value="8"></label></div><button type="button" id="mpGoCoord">تلپورت به مختصات عمومی</button>
   </section><section data-page="cinema" hidden><h3>مدیریت سینما مهتاب</h3>
-    <p class="mayor-muted">ویدیو مستقیماً در Storage خصوصی ذخیره می‌شود. سقف واقعی فایل در پلن فعلی: ۵۰ مگابایت.</p>
+    <p class="mayor-muted">ویدیو مستقیماً در Storage خصوصی ذخیره می‌شود. سقف هر فایل: ۵۰ مگابایت.</p><p id="mpCinemaStorageUsage" class="mayor-muted">در حال بررسی فضای ذخیره‌سازی…</p>
     <div class="mayor-cinema">
       <label class="mayor-field">عنوان فیلم<input id="mpCinemaTitle" maxlength="120" placeholder="عنوان اکران"></label>
       <label class="mayor-field">انتخاب ویدیو (MP4 / WebM)<input id="mpCinemaFile" type="file" accept="video/mp4,video/webm"></label>
@@ -148,7 +148,7 @@ export function mayorPanel({api,cinemaApi,eligible,teleport,refreshState,unlock,
   q('#mpEventApply').onclick=()=>command('event',{value:q('#mpEvent').value||null},'رویداد عمومی کوچه تغییر کنه؟')
   q('#mpSettings').onclick=()=>command('settings',{welcome:q('#mpWelcome').value,musicVolume:Number(q('#mpVolume').value)})
   let cinemaMovies=[],cinemaState=null,cinemaUpload=null,cinemaUploadId=null,cinemaServerOffset=0
-  const cinemaBytes=n=>n<1024*1024?(n/1024).toFixed(0)+' کیلوبایت':(n/1024/1024).toFixed(1)+' مگابایت'
+  const cinemaBytes=n=>n<1024*1024?(n/1024).toFixed(0)+' کیلوبایت':n>=1024*1024*1024?(n/1024/1024/1024).toFixed(2)+' گیگابایت':(n/1024/1024).toFixed(1)+' مگابایت'
   const cinemaTime=n=>{n=Math.max(0,Math.floor(Number(n)||0));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')}
   function renderCinema(){
     const box=q('#mpCinemaMovies'),selected=cinemaState?.movie_id
@@ -174,7 +174,7 @@ export function mayorPanel({api,cinemaApi,eligible,teleport,refreshState,unlock,
     if(!panel.open||!eligible()||busy||typeof cinemaApi!=='function')return
     try{
       const [list,state]=await Promise.all([cinemaApi('list'),cinemaApi('state')])
-      cinemaMovies=list.movies||[];cinemaState=state.state||null;cinemaServerOffset=(Number(state.serverTime)||Date.now())-Date.now();renderCinema()
+      cinemaMovies=list.movies||[];cinemaState=state.state||null;cinemaServerOffset=(Number(state.serverTime)||Date.now())-Date.now();q('#mpCinemaStorageUsage').textContent='فضای ذخیره‌سازی: '+cinemaBytes(list.storageUsedBytes||0)+' از '+cinemaBytes(list.storageLimitBytes||1000000000);renderCinema()
     }catch(e){q('#mpCinemaStatus').textContent=e.message}
   }
   async function cinemaCommand(command,params={}){
