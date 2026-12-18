@@ -1,9 +1,16 @@
 import {createHash,randomUUID} from 'node:crypto'
+import {S3Client,PutObjectCommand,GetObjectCommand,HeadObjectCommand,DeleteObjectCommand} from '@aws-sdk/client-s3'
+import {getSignedUrl} from '@aws-sdk/s3-request-presigner'
 import {get,cinemaStorage} from '../supabase-storage.js'
 import {isMayor,playerBlock} from '../mayor.js'
 import {cinemaWalkable} from '../street.js'
 
 const MAX_BYTES=50*1024*1024
+const r2=()=>{
+  const {R2_ACCOUNT_ID,R2_ACCESS_KEY_ID,R2_SECRET_ACCESS_KEY,R2_BUCKET_NAME}=process.env
+  if(!R2_ACCOUNT_ID||!R2_ACCESS_KEY_ID||!R2_SECRET_ACCESS_KEY||!R2_BUCKET_NAME)throw Error('Cloudflare R2 is not configured')
+  return {client:new S3Client({region:'auto',endpoint:'https://'+R2_ACCOUNT_ID+'.r2.cloudflarestorage.com',credentials:{accessKeyId:R2_ACCESS_KEY_ID,secretAccessKey:R2_SECRET_ACCESS_KEY}}),bucket:R2_BUCKET_NAME}
+}
 const reply=(res,status,body)=>res.status(status).json(body)
 const validId=value=>typeof value==='string'&&/^[0-9a-f-]{36}$/i.test(value)
 const currentPosition=(state,now)=>{
@@ -34,7 +41,8 @@ export default async function handler(req,res){
         const current=rows.find(p=>p.actor===player.actor&&p.home==null&&Number.isFinite(p.at)&&Date.now()-p.at<10000)
         if(!current||!cinemaWalkable(current.x,current.z))return reply(res,403,{error:'برای دریافت ویدیو باید داخل سالن سینما باشی.'})
       }
-      const data=await cinemaStorage('cinema-state-get',{include_url:includeUrl})
+      const data=await cinemaStorage('cinema-state-get',{include_url:false})
+      if(includeUrl&&data.movie?.object_path){const {client,bucket}=r2();data.playUrl=await getSignedUrl(client,new GetObjectCommand({Bucket:bucket,Key:data.movie.object_path}),{expiresIn:900})}
       return res.status(200).json({...data,serverTime:Date.now()})
     }
     if(!mayor)return reply(res,403,{error:'فقط شهردار اجازه مدیریت سینما را دارد.'})
@@ -54,15 +62,30 @@ export default async function handler(req,res){
         return reply(res,400,{error:'مدت‌زمان فایل معتبر نیست.'})
       const id=randomUUID(),ext=mimeType==='video/mp4'?'mp4':'webm'
       const data=await cinemaStorage('cinema-upload-url',{id,path:id+'.'+ext,title:title.trim(),mime_type:mimeType,size_bytes:sizeBytes,duration_seconds:durationSeconds})
-      return res.status(200).json(data)
+      const {client,bucket}=r2()
+      const command=new PutObjectCommand({Bucket:bucket,Key:data.path,ContentType:mimeType})
+      const url=await getSignedUrl(client,command,{expiresIn:900})
+      return res.status(200).json({id:data.id,path:data.path,url,headers:{'Content-Type':mimeType},expiresIn:900})
     }
     if(action==='complete'){
       if(!validId(req.body?.id))return reply(res,400,{error:'شناسه فیلم معتبر نیست.'})
+      const pending=await cinemaStorage('cinema-list')
+      const movie=pending.movies?.find(m=>m.id===req.body.id)
+      if(!movie)return reply(res,404,{error:'رکورد فیلم پیدا نشد.'})
+      const {client,bucket}=r2()
+      const head=await client.send(new HeadObjectCommand({Bucket:bucket,Key:movie.object_path}))
+      if(Number(head.ContentLength)!==Number(movie.size_bytes)||(head.ContentType||'').split(';')[0].toLowerCase()!==movie.mime_type)
+        return reply(res,422,{error:'فایل آپلودشده با مشخصات ثبت‌شده مطابقت ندارد.'})
       const data=await cinemaStorage('cinema-complete',{id:req.body.id})
       return res.status(200).json(data)
     }
     if(action==='delete'){
       if(!validId(req.body?.id))return reply(res,400,{error:'شناسه فیلم معتبر نیست.'})
+      const pending=await cinemaStorage('cinema-list')
+      const movie=pending.movies?.find(m=>m.id===req.body.id)
+      if(!movie)return reply(res,404,{error:'فیلم پیدا نشد.'})
+      const {client,bucket}=r2()
+      await client.send(new DeleteObjectCommand({Bucket:bucket,Key:movie.object_path}))
       return res.status(200).json(await cinemaStorage('cinema-delete',{id:req.body.id}))
     }
     if(action==='control'){
