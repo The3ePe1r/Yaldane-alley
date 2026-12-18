@@ -1308,8 +1308,7 @@ test('snow coverage is visibly increased without changing road width or hiding a
   const {roadSamples,ROAD_STEP}=await import('./street.js')
   const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
   const s=read('./village.js'),ctx={roadSamples,ROAD_STEP,snow:'#dce7ff'}
-  runInNewContext(s.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'
-this.road=road',ctx)
+  runInNewContext(s.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'\nthis.road=road',ctx)
   const rows=[]
   ctx.road((...a)=>rows.push(a),0,-75,75)
   const area=rows.filter(a=>a[1]>.044&&a[1]<.10&&['#dce7ff','#b9c9e5'].includes(a[6])).reduce((sum,a)=>sum+a[3]*a[5],0)
