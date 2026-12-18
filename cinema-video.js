@@ -87,8 +87,10 @@ export function updateCinemaPlayback(payload,{inCinema=false,sound=true,muted=fa
   const nextUrl=payload.playUrl
   if(nextUrl&&(!v.src||movie.id!==v.dataset.movieId)){
     v.pause();v.dataset.movieId=movie.id;v.src=nextUrl;lastUrl=nextUrl;v.load()
-  }else if(nextUrl&&lastUrl!==nextUrl&&movie.id===v.dataset.movieId&&v.currentTime===0){
-    v.src=nextUrl;lastUrl=nextUrl;v.load()
+  }else if(nextUrl&&lastUrl!==nextUrl&&movie.id===v.dataset.movieId){
+    const resumeAt=v.currentTime,wasPlaying=state.status==='playing'
+    v.pause();lastUrl=nextUrl;v.src=nextUrl;v.load()
+    v.addEventListener('loadedmetadata',()=>{try{v.currentTime=resumeAt}catch{}if(wasPlaying)attemptPlay()},{once:true})
   }
   const now=Number(payload.serverTime)||Date.now()
   const target=state.status==='playing'&&Number.isFinite(Number(state.anchor_server_ms))
