@@ -7,6 +7,13 @@ export function campWalkable(x,z){
     Math.abs(x-c.entryX)<=3.4&&z>=11.5&&z<=c.minZ+.5||
     x>=c.minX&&x<=c.maxX&&z>=c.minZ&&z<=c.maxZ)
 }
+export function cinemaElevation(x,z){
+  const c=CINEMA_AREA
+  const side=Math.abs(Math.abs(x-c.x)-10.2)<=.58
+  if(!Number.isFinite(x)||!Number.isFinite(z)||!side||z<c.z-10.9||z>c.z+11.2)return 0
+  const row=Math.max(0,Math.min(9,(c.z+11-z)/2.35))
+  return row*.32
+}
 export function cinemaWalkable(x,z){
   const c=CINEMA_AREA
   return Number.isFinite(x)&&Number.isFinite(z)&&(
