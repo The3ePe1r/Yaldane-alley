@@ -146,7 +146,7 @@ export function mayorPanel({api,cinemaApi,eligible,teleport,refreshState,unlock,
   q('#mpMusicApply').onclick=()=>command('music',{value:q('#mpMusic').value||null})
   q('#mpEventApply').onclick=()=>command('event',{value:q('#mpEvent').value||null},'رویداد عمومی کوچه تغییر کنه؟')
   q('#mpSettings').onclick=()=>command('settings',{welcome:q('#mpWelcome').value,musicVolume:Number(q('#mpVolume').value)})
-  let cinemaMovies=[],cinemaState=null,cinemaUpload=null,cinemaUploadId=null
+  let cinemaMovies=[],cinemaState=null,cinemaUpload=null,cinemaUploadId=null,cinemaServerOffset=0
   const cinemaBytes=n=>n<1024*1024?(n/1024).toFixed(0)+' کیلوبایت':(n/1024/1024).toFixed(1)+' مگابایت'
   const cinemaTime=n=>{n=Math.max(0,Math.floor(Number(n)||0));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')}
   function renderCinema(){
@@ -172,7 +172,7 @@ export function mayorPanel({api,cinemaApi,eligible,teleport,refreshState,unlock,
     if(!panel.open||!eligible()||busy||typeof cinemaApi!=='function')return
     try{
       const [list,state]=await Promise.all([cinemaApi('list'),cinemaApi('state')])
-      cinemaMovies=list.movies||[];cinemaState=state.state||null;renderCinema()
+      cinemaMovies=list.movies||[];cinemaState=state.state||null;cinemaServerOffset=(Number(state.serverTime)||Date.now())-Date.now();renderCinema()
     }catch(e){q('#mpCinemaStatus').textContent=e.message}
   }
   async function cinemaCommand(command,params={}){
@@ -245,6 +245,6 @@ export function mayorPanel({api,cinemaApi,eligible,teleport,refreshState,unlock,
   for(const b of panel.querySelectorAll('[data-go]'))b.onclick=()=>go(...b.dataset.go.split(',').map(Number))
   q('#mpRefresh').onclick=()=>refresh();q('#mayorClose').onclick=()=>panel.close()
   panel.addEventListener('close',()=>{serial++;lock()})
-  setInterval(()=>{if(panel.open&&section==='map')refresh(true)},4000)
+  setInterval(()=>{if(panel.open&&section==='map')refresh(true);if(panel.open&&section==='cinema')refreshCinema()},4000)
   return {open(){if(!eligible()||document.querySelector('dialog[open]'))return;serial++;info=null;status('در حال دریافت اطلاعات…');unlock();panel.showModal();selectTab('powers');refresh()},close(){if(panel.open)panel.close()}}
 }
