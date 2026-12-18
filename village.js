@@ -664,9 +664,9 @@ function cinemaHall(land,offset,solid){
     for(let row=0;row<10;row++){
       const z=11-row*2.35,y=row*.32
       for(const side of [-1,1]){
-        b(side*5.95,y/2,z,10.05,Math.max(.06,y),2.35,'#684a53')
-        b(side*5.95,y+.035,z,10.02,.07,2.32,'#a27b68')
-        b(side*5.95,y+.075,z,10,.025,2.30,goldTrim)
+        b(side*5.25,y/2,z,8.6,Math.max(.06,y),2.35,'#684a53')
+        b(side*5.25,y+.035,z,8.58,.07,2.32,'#a27b68')
+        b(side*5.25,y+.075,z,8.56,.025,2.30,goldTrim)
       }
     }
     // Screen, stage lip and heavy curtains at the front of the room.
@@ -689,7 +689,9 @@ function cinemaHall(land,offset,solid){
     b(0,4.45,-18.0,17.6,.25,.38,velvet)
     b(0,4.60,-18.0,17.8,.08,.42,snow)
   })
-  // The video surface overlays the existing screen without changing the auditorium shell.\n  cinemaScreen(root)\n  // Seventy independently reservable chairs, exactly ten per row.
+  // The video surface overlays the existing screen without changing the auditorium shell.
+  cinemaScreen(root)
+  // Seventy independently reservable chairs, exactly ten per row.
   for(const seat of CINEMA_SEATS){
     const g=group(root,seat.x-c.x,seat.elevation,seat.z-c.z,seat.yaw)
     g.userData.action='campSeat:'+seat.id
@@ -711,7 +713,20 @@ function cinemaHall(land,offset,solid){
     })
     solid(seat.x-offset,seat.z,.76,.82)
   }
-  for(let row=1;row<10;row++)for(const side of [-1,1])solid(c.x+side*5.95-offset,c.z+11-row*2.35,10.05,2.35)
+  for(let row=1;row<10;row++)for(const side of [-1,1])solid(c.x+side*5.25-offset,c.z+11-row*2.35,8.6,2.35)
+  // Two gently sloped side stair aisles connect all ten seating tiers.
+  // Their continuous walking surface follows the same 0.32 m rise per row.
+  build(root,b=>{
+    for(const side of [-1,1]){
+      b(side*10.2,1.44,.15,.82, .12,21.55,'#73515a',0,0,.136)
+      for(let row=0;row<10;row++){
+        const z=11-row*2.35,y=row*.32
+        b(side*10.2,y+.045,z,.82,.09,.16,'#b88b73')
+        b(side*10.2,y+.095,z,.84,.025,.055,goldTrim)
+      }
+      for(const z of [-10.2,11.1])b(side*10.2,1.46,z,.9,.16,.12,wood)
+    }
+  })
   // The cinema is one collision region; keep its doorway and centre aisle clear.
   for(const side of [-1,1])solid(c.x+side*11-offset,c.z,.32,37)
   for(const side of [-1,1])solid(c.x+side*7.9-offset,c.z-18.5,6.8,.32)
