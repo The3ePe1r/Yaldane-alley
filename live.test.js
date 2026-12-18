@@ -1213,8 +1213,7 @@ test('campfire flames, embers and smoke have stable finite bounded motion with g
   const {runInNewContext}=await import('node:vm')
   const source=readFileSync(new URL('./village.js',import.meta.url),'utf8')
   const ctx={}
-  runInNewContext(source.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'
-this.motion={campfireParticle,campfireFlicker}',ctx)
+  runInNewContext(source.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'\nthis.motion={campfireParticle,campfireFlicker}',ctx)
   const {campfireParticle:particle,campfireFlicker:flicker}=ctx.motion
   for(const seed of [-40,16.45,23.55]){
     for(const t of [0,.001,1,100,10000]){
@@ -1254,8 +1253,7 @@ test('asphalt is batched, world-locked and continuous through streamed road tile
   const {roadSamples,ROAD_STEP}=await import('./street.js')
   const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
   const context={roadSamples,ROAD_STEP,snow:'#dce7ff'}
-  runInNewContext(read('./village.js').replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'
-this.road=road',context)
+  runInNewContext(read('./village.js').replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'\nthis.road=road',context)
   function draw(origin,left,right){
     const rows=[]
     context.road((...a)=>rows.push([Math.round((a[0]+origin)*1e9)/1e9,...a.slice(1)]),origin,left,right)
@@ -1286,8 +1284,7 @@ test('winter snowfall remains bounded, varied and stable across world rebases',a
   const s=readFileSync(new URL('./village.js',import.meta.url),'utf8')
   // Imports are stripped from the isolated VM, so provide the exact world constant.
   const ctx={CINEMA_AREA:{x:-12,z:31}}
-  runInNewContext(s.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'
-this.pose=snowflakePose',ctx)
+  runInNewContext(s.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'\nthis.pose=snowflakePose',ctx)
   const sizes=new Set()
   for(const px of [-10000000,-1000,0,1000,10000000])for(const time of [0,1.3,1e7]){
     for(let i=0;i<150;i++){
