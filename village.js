@@ -611,7 +611,7 @@ export function snowflakePose(i,t,px,pz,offset,out){
   const z=pz+wrap(i*7.837+.17*t+.28*Math.sin(t*.57+phase)-pz+12,24)-12
   const y=wrap(i*3.153-t*speed,10)
   const localX=wrap(x+5,10)-5
-  const inside=z>-3.28&&z<3.28&&Math.abs(localX)<4.8
+  const inside=(z>-3.28&&z<3.28&&Math.abs(localX)<4.8)||(Math.abs(x-CINEMA_AREA.x)<11.05&&Math.abs(z-CINEMA_AREA.z)<18.45)
   out.x=x-offset;out.y=inside?-2:y;out.z=z
   out.size=.014+.025*seed*seed
   out.angle=t*(.35+seed*.6)+phase
@@ -710,6 +710,7 @@ function cinemaHall(land,offset,solid){
     })
     solid(seat.x-offset,seat.z,.76,.82)
   }
+  for(let row=1;row<10;row++)for(const side of [-1,1])solid(c.x+side*5.95-offset,c.z+11-row*2.35,10.05,2.35)
   // The cinema is one collision region; keep its doorway and centre aisle clear.
   for(const side of [-1,1])solid(c.x+side*11-offset,c.z,.32,37)
   for(const side of [-1,1])solid(c.x+side*7.9-offset,c.z-18.5,6.8,.32)
