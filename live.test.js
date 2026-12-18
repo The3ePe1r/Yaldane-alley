@@ -541,8 +541,10 @@ test('receive-only WebRTC never requests microphone and answers a speaking peer'
     constructor(){this.iceGatheringState='complete';this.connectionState='new';this.tracks=[];this.transceivers=[];pcs.push(this)}
     addTrack(track){this.tracks.push(track)}
     addTransceiver(kind,opts){this.transceivers.push({kind,...opts})}
-    async createOffer(){return {type:'offer',sdp:'v=0\\r\\na=candidate:1'}}
-    async createAnswer(){return {type:'answer',sdp:'v=0\\r\\na=candidate:1'}}
+    async createOffer(){return {type:'offer',sdp:'v=0\\r\
+a=candidate:1'}}
+    async createAnswer(){return {type:'answer',sdp:'v=0\\r\
+a=candidate:1'}}
     async setLocalDescription(d){this.localDescription=d;this.signalingState=d.type==='offer'?'have-local-offer':'stable'}
     async setRemoteDescription(d){this.remoteDescription=d;this.signalingState=d.type==='offer'?'have-remote-offer':'stable'}
     close(){this.connectionState='closed'}
@@ -1280,7 +1282,8 @@ test('winter snowfall remains bounded, varied and stable across world rebases',a
   const {readFileSync}=await import('node:fs')
   const {runInNewContext}=await import('node:vm')
   const s=readFileSync(new URL('./village.js',import.meta.url),'utf8')
-  const ctx={}
+  // Imports are stripped from the isolated VM, so provide the exact world constant.
+  const ctx={CINEMA_AREA:{x:-12,z:31}}
   runInNewContext(s.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'\nthis.pose=snowflakePose',ctx)
   const sizes=new Set()
   for(const px of [-10000000,-1000,0,1000,10000000])for(const time of [0,1.3,1e7]){
@@ -1612,4 +1615,48 @@ test('free groceries persist privately, reject replays and consume one portion',
   assert.deepEqual(run('a','groceries',{revision:3,store:'roaster',order:['almond','pistachio']}).fridge.stock,
     {apple:0,grapes:1,pear:1,baklava:1,almond:1,pistachio:1})
   assert.equal(run('a','state').fridge.stock.grapes,1)
+})
+
+test('cinema video uses the existing 70-seat hall, private uploads and server-authorized controls',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
+  const village=read('./village.js'),video=read('./cinema-video.js'),api=read('./api/cinema.js')
+  const panel=read('./mayor-panel.js'),build=read('./build-live.js'),upload=read('./cinema-upload.js')
+  assert.match(village,/cinemaScreen\(root\)/)
+  assert.match(village,/for\(const seat of CINEMA_SEATS\)/)
+  assert.match(village,/b\(0,4\.12,18\.02,14\.7,6\.55/)
+  assert.match(video,/new T\.VideoTexture/)
+  assert.match(video,/removeAttribute\('src'\)/)
+  assert.match(video,/anchor_server_ms/)
+  assert.match(api,/isMayor\(player\)/)
+  assert.match(api,/MAX_BYTES=50\*1024\*1024/)
+  assert.match(api,/cinemaStorage\('cinema-upload-url'/)
+  assert.match(panel,/data-tab="cinema"/)
+  assert.match(panel,/mpCinemaCancel/)
+  assert.match(build,/'cinema-video'/)
+  assert.match(build,/'cinema-upload'/)
+  assert.match(upload,/Tus-Resumable/)
+  assert.match(upload,/x-signature/)
+})
+
+test('cinema signed playback links are only issued for live players inside the auditorium',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const api=readFileSync(new URL('./api/cinema.js',import.meta.url),'utf8')
+  const video=readFileSync(new URL('./cinema-video.js',import.meta.url),'utf8')
+  assert.match(api,/includeUrl===true/)
+  assert.match(api,/cinemaWalkable\(current\.x,current\.z\)/)
+  assert.match(api,/p\.home==null/)
+  assert.match(api,/Date\.now\(\)-p\.at<10000/)
+  assert.match(video,/showBacking=!!movie&&state\.status!=='stopped'/)
+  assert.match(video,/showVideo=showBacking&&state\.status!=='screen_off'/)
+})
+
+test('cinema browser and server modules pass Node syntax validation',async()=>{
+  const {spawnSync}=await import('node:child_process')
+  const {fileURLToPath}=await import('node:url')
+  for(const path of ['./api/cinema.js','./cinema-video.js','./mayor-panel.js','./ui.js','./village.js','./supabase-storage.js','./cinema-upload.js']){
+    const file=fileURLToPath(new URL(path,import.meta.url))
+    const result=spawnSync(process.execPath,['--check',file],{encoding:'utf8'})
+    assert.equal(result.status,0,path+' '+result.stderr)
+  }
 })
