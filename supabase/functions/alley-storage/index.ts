@@ -16,7 +16,7 @@ async function cinema(input:any){
   const {id,title,play_url,duration_seconds}=input;
   let parsed:URL;
   try{parsed=new URL(play_url)}catch{return reply({error:"invalid CDN URL"},400)}
-  if(!/^[0-9a-f-]{36}$/i.test(id||"")||typeof title!=="string"||!title.trim()||title.trim().length>120||parsed.protocol!=="https:"||!parsed.hostname.endsWith(".cdn.asset.aparat.com")||!/^\/aparat-video\/[a-f0-9-]+-\d+p\.mp4$/i.test(parsed.pathname)||!parsed.searchParams.has("wmsAuthSign")||typeof duration_seconds!=="number"||!Number.isFinite(duration_seconds)||duration_seconds<=0||duration_seconds>86400)return reply({error:"invalid Aparat movie"},400);
+  if(!/^[0-9a-f-]{36}$/i.test(id||"")||typeof title!=="string"||!title.trim()||title.trim().length>120||parsed.protocol!=="https:"||!parsed.hostname.endsWith(".asset.aparat.com")||!/^\/aparat-video\/[a-f0-9-]+-\d+p\.mp4$/i.test(parsed.pathname)||!parsed.searchParams.has("wmsAuthSign")||typeof duration_seconds!=="number"||!Number.isFinite(duration_seconds)||duration_seconds<=0||duration_seconds>86400)return reply({error:"invalid Aparat movie"},400);
   const ins=await rest("alley_cinema_movies",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({id,title:title.trim(),object_path:"aparat-url:"+parsed.href,mime_type:"video/mp4",size_bytes:0,duration_seconds,status:"ready",uploaded_by:101})});
   if(!ins.ok)return reply({error:"movie record unavailable"},503);
   return reply({movie:(await ins.json())[0]});
