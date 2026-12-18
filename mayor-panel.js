@@ -223,7 +223,7 @@ export function mayorPanel({api,cinemaApi,eligible,teleport,refreshState,unlock,
       cinemaUpload=null;cinemaUploadId=null;button.disabled=false;q('#mpCinemaCancel').disabled=true;progress.hidden=true
     }
   }
-  q('#mpCinemaCancel').onclick=()=>{cancelCinemaUpload();if(cinemaUpload)cinemaUpload.abort()}
+  q('#mpCinemaCancel').onclick=()=>cancelCinemaUpload()
   q('#mpCinemaDelete').onclick=async()=>{
     const id=cinemaState?.movie_id
     if(!id)return status('فیلمی برای حذف انتخاب نشده.')
