@@ -713,7 +713,7 @@ function cinemaHall(land,offset,solid){
     })
     solid(seat.x-offset,seat.z,.76,.82)
   }
-  for(let row=1;row<10;row++)for(const side of [-1,1])solid(c.x+side*5.25-offset,c.z+11-row*2.35,8.6,2.35)
+  // Seating tiers are traversable; cinemaElevation supplies their walkable height.
   // Two gently sloped side stair aisles connect all ten seating tiers.
   // Their continuous walking surface follows the same 0.32 m rise per row.
   build(root,b=>{
