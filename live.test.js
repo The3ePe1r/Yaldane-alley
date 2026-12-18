@@ -1674,7 +1674,7 @@ test('cinema signed playback links are only issued for live players inside the a
 test('cinema browser and server modules pass Node syntax validation',async()=>{
   const {spawnSync}=await import('node:child_process')
   const {fileURLToPath}=await import('node:url')
-  for(const path of ['./api/cinema.js','./cinema-video.js','./mayor-panel.js','./ui.js','./village.js','./supabase-storage.js' ,'./cinema-upload.js','./controls.js','./presence.js','./people.js','./room.js','./street.js']){
+  for(const path of ['./api/cinema.js','./cinema-video.js','./cinema-youtube.js','./mayor-panel.js','./ui.js','./village.js','./supabase-storage.js' ,'./cinema-upload.js','./controls.js','./presence.js','./people.js','./room.js','./street.js']){
     const file=fileURLToPath(new URL(path,import.meta.url))
     const result=spawnSync(process.execPath,['--check',file],{encoding:'utf8'})
     assert.equal(result.status,0,path+' '+result.stderr)
@@ -1694,4 +1694,23 @@ test('cinema terraces can only be climbed over their front risers',async()=>{
   assert.equal(cinemaCanClimb(x,rearSide,x,screenSide),false)
   assert.equal(cinemaCanClimb(x,screenSide,x+2, rearSide),false)
   assert.equal(cinemaCanClimb(CINEMA_AREA.x+10.2,screenSide,CINEMA_AREA.x+10.2,rearSide),false)
+})
+
+test('YouTube cinema source is stored in server state and played through an iframe, not a WebGL video texture',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
+  const api=read('./api/cinema.js'),storage=read('./supabase/functions/alley-storage/index.ts')
+  const player=read('./cinema-youtube.js'),video=read('./cinema-video.js'),panel=read('./mayor-panel.js'),build=read('./build-live.js')
+  assert.match(api,/command==='selectYoutube'/)
+  assert.match(api,/youtube_video_id:youtubeVideoId/)
+  assert.match(api,/isMayor\(player\)/)
+  assert.match(storage,/state\?\.youtube_video_id/)
+  assert.match(storage,/youtube_video_id,youtube_title,youtube_duration_seconds/)
+  assert.match(player,/youtube\.com\/embed\//)
+  assert.match(player,/enablejsapi=1/)
+  assert.match(player,/seekTo/)
+  assert.match(player,/pauseVideo/)
+  assert.match(video,/updateYoutubeCinema/)
+  assert.match(panel,/mpCinemaYoutubeAdd/)
+  assert.match(build,/'cinema-youtube'/)
 })
