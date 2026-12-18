@@ -106,6 +106,8 @@ export default async function handler(req,res){
     return reply(res,400,{error:'درخواست سینما شناخته نشد.'})
   }catch(error){
     console.error('cinema api:',error?.message||'unknown')
+    if(error?.status===413)return reply(res,413,{error:'فضای ذخیره‌سازی پلن فعلی پر شده یا ظرفیت کافی برای این فایل ندارد.'})
+    if(error?.status===409)return reply(res,409,{error:'این فایل قبلاً ثبت شده یا درخواست با وضعیت فعلی تداخل دارد.'})
     return reply(res,503,{error:'ارتباط با سامانه سینما برقرار نشد. کمی بعد دوباره تلاش کن.'})
   }
 }
