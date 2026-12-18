@@ -54,7 +54,7 @@ export function setCinemaInside(value){
     activeState=null
     if(video){video.pause();video.muted=true;video.playbackRate=1;video.removeAttribute('src');video.load()}
     lastUrl=''
-    for(const s of [...screens]){s.visible=false;s.parent?.children?.find(x=>x.userData?.cinemaVideoScreen&&x!==s)?.visible=false;if(!s.parent)screens.delete(s)}
+    for(const s of [...screens]){s.visible=false;const backing=s.parent?.children?.find(x=>x.userData?.cinemaVideoScreen&&x!==s);if(backing)backing.visible=false;if(!s.parent)screens.delete(s)}
     return
   }
   if(activeState?.status==='playing')attemptPlay()
