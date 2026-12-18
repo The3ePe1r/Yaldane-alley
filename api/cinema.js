@@ -69,8 +69,8 @@ export default async function handler(req,res){
     }
     if(action==='complete'){
       if(!validId(req.body?.id))return reply(res,400,{error:'شناسه فیلم معتبر نیست.'})
-      const pending=await cinemaStorage('cinema-list')
-      const movie=pending.movies?.find(m=>m.id===req.body.id)
+      const pending=await cinemaStorage('cinema-pending',{id:req.body.id})
+      const movie=pending.movie
       if(!movie)return reply(res,404,{error:'رکورد فیلم پیدا نشد.'})
       const {client,bucket}=r2()
       const head=await client.send(new HeadObjectCommand({Bucket:bucket,Key:movie.object_path}))
