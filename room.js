@@ -309,7 +309,7 @@ export function outsidePosition(){
 let pendingCampSeat=null
 export function requestCampSeat(id){
   const seat=campSeat(id),pos=outsidePosition()
-  if(!seat||!pos||seated()||table.busy||tea.busy||delivery.placing||camera.position.y>1.8||camera.userData.mayorPowers?.invisible||Math.hypot(pos.x-seat.x,pos.z-seat.z)>2.2)return false
+  if(!seat||!pos||seated()||table.busy||tea.busy||delivery.placing||(camera.position.y>1.8&&!id.startsWith('cinema-'))||camera.userData.mayorPowers?.invisible||Math.hypot(pos.x-seat.x,pos.z-seat.z)>2.2)return false
   // New camp chairs respond immediately; the exclusive presence lease is
   // still checked by the server, without a separate visible reservation step.
   if(seat.zone){
