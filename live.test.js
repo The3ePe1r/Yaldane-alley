@@ -629,8 +629,7 @@ test('streamed village produces detailed deterministic geometry on both sides',a
   const noop=()=>{}
   const colors=Object.fromEntries(['wood','dark','blue','gold','cream','red','snow'].map(k=>[k,k]))
   const context={...colors,roadSamples,ROAD_STEP,group,build,jewel:noop,lamp:noop,arch:noop,vase:noop,present:noop,parcel:noop,envelope:noop}
-  runInNewContext(source.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'
-this.generate={extension,scenery}',context)
+  runInNewContext(source.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'\nthis.generate={extension,scenery}',context)
   function generate(kind,slot){
     draws.length=0
     context.generate[kind]({},slot)
