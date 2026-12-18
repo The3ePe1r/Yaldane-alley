@@ -42,6 +42,8 @@ export function mayorPanel({api,cinemaApi,eligible,teleport,refreshState,unlock,
     <div class="mayor-cinema">
       <label class="mayor-field">عنوان فیلم<input id="mpCinemaTitle" maxlength="120" placeholder="عنوان اکران"></label>
       <label class="mayor-field">انتخاب ویدیو (MP4 / WebM)<input id="mpCinemaFile" type="file" accept="video/mp4,video/webm"></label>
+      <label class="mayor-field">یا شناسه / لینک ویدیوی YouTube<input id="mpCinemaYoutube" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=..."></label>
+      <button type="button" id="mpCinemaYoutubeAdd">ثبت ویدیوی YouTube</button>
       <p id="mpCinemaFileInfo" class="mayor-muted">هنوز فایلی انتخاب نشده.</p>
       <div class="mayor-progress" id="mpCinemaProgress" hidden><div><span id="mpCinemaProgressBar"></span></div><small id="mpCinemaProgressText">۰٪</small></div>
       <div class="mayor-actions"><button type="button" class="primary" id="mpCinemaUpload">آپلود / جایگزینی فیلم</button><button type="button" id="mpCinemaCancel" disabled>لغو آپلود</button></div>
@@ -162,9 +164,10 @@ export function mayorPanel({api,cinemaApi,eligible,teleport,refreshState,unlock,
       actions.append(choose);item.append(info,actions);return item
     }):[text('p','هنوز فیلمی آپلود نشده.','mayor-muted')]))
     const current=cinemaMovies.find(m=>m.id===selected)
+    const youtube=cinemaState?.youtube_video_id?{title:cinemaState.youtube_title||'YouTube',duration_seconds:Number(cinemaState.youtube_duration_seconds)||0}:null
     const status=cinemaState?.status||'stopped'
-    q('#mpCinemaStatus').textContent=(current?'اکران: '+current.title:'فیلمی انتخاب نشده')+' · '+({playing:'در حال پخش',paused:'متوقف موقت',stopped:'متوقف',screen_off:'پرده خاموش'}[status]||status)
-    const duration=Number(current?.duration_seconds)||0
+    q('#mpCinemaStatus').textContent=(youtube?'اکران YouTube: '+youtube.title:current?'اکران: '+current.title:'فیلمی انتخاب نشده')+' · '+({playing:'در حال پخش',paused:'متوقف موقت',stopped:'متوقف',screen_off:'پرده خاموش'}[status]||status)
+    const duration=Number(youtube?.duration_seconds||current?.duration_seconds)||0
     const position=status==='playing'&&Number.isFinite(Number(cinemaState?.anchor_server_ms))?Math.max(0,(Date.now()+cinemaServerOffset-Number(cinemaState.anchor_server_ms))/1000):Number(cinemaState?.position_seconds)||0
     q('#mpCinemaSeek').max=String(duration);if(document.activeElement!==q('#mpCinemaSeek'))q('#mpCinemaSeek').value=String(Math.min(duration,position))
     q('#mpCinemaTime').textContent=cinemaTime(position)+' / '+cinemaTime(duration)+' · '+cinemaTime(Math.max(0,duration-position))+' باقی'
@@ -223,6 +226,14 @@ export function mayorPanel({api,cinemaApi,eligible,teleport,refreshState,unlock,
     }finally{
       cinemaUpload=null;cinemaUploadId=null;button.disabled=false;q('#mpCinemaCancel').disabled=true;progress.hidden=true
     }
+  }
+  q('#mpCinemaYoutubeAdd').onclick=async()=>{
+    const raw=q('#mpCinemaYoutube').value.trim(),title=q('#mpCinemaTitle').value.trim();let id='';
+    try{const u=new URL(raw);if(u.hostname==='youtu.be')id=u.pathname.slice(1);else if(['youtube.com','www.youtube.com','m.youtube.com'].includes(u.hostname))id=u.searchParams.get('v')||u.pathname.match(/\\/embed\\/([A-Za-z0-9_-]{11})/)?.[1]||''}catch{if(/^[A-Za-z0-9_-]{11}$/.test(raw))id=raw}
+    if(!/^[A-Za-z0-9_-]{11}$/.test(id)||!title)return status('عنوان و لینک معتبر YouTube را وارد کن.');
+    const duration=Number(prompt('مدت ویدیو به ثانیه را وارد کن (مثلاً 3600):','3600'));
+    if(!Number.isFinite(duration)||duration<=0||duration>86400)return status('مدت ویدیو معتبر نیست.');
+    await cinemaCommand('selectYoutube',{videoId:id,title,durationSeconds:duration});q('#mpCinemaYoutube').value='';
   }
   q('#mpCinemaCancel').onclick=()=>cancelCinemaUpload()
   q('#mpCinemaDelete').onclick=async()=>{
