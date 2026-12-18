@@ -1,7 +1,7 @@
 import {changeFridge,emptyFridge} from '../pantry.js'
 import {canSmoke,kit,changeKit,publicKit} from '../smoking.js'
 import {updatePresence} from '../presence.js'
-import {get,put} from '@vercel/blob'
+import {get,put} from '../supabase-storage.js'
 import {createHash,randomUUID} from 'node:crypto'
 import {isMayor,normalizePowers,publicTown,playerBlock,mayorPrivate,mayorCommand,mayorPublicMap} from '../mayor.js'
 
