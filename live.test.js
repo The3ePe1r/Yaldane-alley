@@ -1619,7 +1619,7 @@ test('cinema video uses the existing 70-seat hall, private uploads and server-au
   const {readFileSync}=await import('node:fs')
   const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
   const village=read('./village.js'),video=read('./cinema-video.js'),api=read('./api/cinema.js')
-  const panel=read('./mayor-panel.js'),build=read('./build-live.js')
+  const panel=read('./mayor-panel.js'),build=read('./build-live.js'),upload=read('./cinema-upload.js')
   assert.match(village,/cinemaScreen\(root\)/)
   assert.match(village,/for\(const seat of CINEMA_SEATS\)/)
   assert.match(village,/b\(0,4\.12,18\.02,14\.7,6\.55/)
@@ -1631,7 +1631,7 @@ test('cinema video uses the existing 70-seat hall, private uploads and server-au
   assert.match(api,/cinemaStorage\('cinema-upload-url'/)
   assert.match(panel,/data-tab="cinema"/)
   assert.match(panel,/mpCinemaCancel/)
-  assert.match(build,/'cinema-video'/)
+  assert.match(build,/'cinema-video'/)\n  assert.match(build,/'cinema-upload'/)\n  assert.match(upload,/Tus-Resumable/)\n  assert.match(upload,/x-signature/)
 })
 
 test('cinema signed playback links are only issued for live players inside the auditorium',async()=>{
@@ -1649,7 +1649,7 @@ test('cinema signed playback links are only issued for live players inside the a
 test('cinema browser and server modules pass Node syntax validation',async()=>{
   const {spawnSync}=await import('node:child_process')
   const {fileURLToPath}=await import('node:url')
-  for(const path of ['./api/cinema.js','./cinema-video.js','./mayor-panel.js','./ui.js','./village.js','./supabase-storage.js']){
+  for(const path of ['./api/cinema.js','./cinema-video.js','./mayor-panel.js','./ui.js','./village.js','./supabase-storage.js','./cinema-upload.js']){
     const file=fileURLToPath(new URL(path,import.meta.url))
     const result=spawnSync(process.execPath,['--check',file],{encoding:'utf8'})
     assert.equal(result.status,0,path+' '+result.stderr)
