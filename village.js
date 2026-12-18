@@ -2,6 +2,7 @@ import {mist} from './effects.js'
 import {roadSamples,ROAD_STEP,CAMP_AREA} from './street.js'
 import {SQUARE_FIRES,COMPLEX,CINEMA_SEATS,CINEMA_AREA} from './city.js'
 import {courtyard,boutique} from './winter.js'
+import {cinemaScreen} from './cinema-video.js'
 import * as T from './three.module.js'
 import {group,build,wood,dark,blue,gold,cream,red,snow,jewel,lamp,arch,vase,present,parcel,envelope,campLights} from './models.js'
 export function random(seed){
@@ -688,7 +689,7 @@ function cinemaHall(land,offset,solid){
     b(0,4.45,-18.0,17.6,.25,.38,velvet)
     b(0,4.60,-18.0,17.8,.08,.42,snow)
   })
-  // Seventy independently reservable chairs, exactly ten per row.
+  // The video surface overlays the existing screen without changing the auditorium shell.\n  cinemaScreen(root)\n  // Seventy independently reservable chairs, exactly ten per row.
   for(const seat of CINEMA_SEATS){
     const g=group(root,seat.x-c.x,seat.elevation,seat.z-c.z,seat.yaw)
     g.userData.action='campSeat:'+seat.id
