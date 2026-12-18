@@ -1629,14 +1629,14 @@ test('cinema video uses the existing 70-seat hall, private uploads and server-au
   assert.match(video,/removeAttribute\('src'\)/)
   assert.match(video,/anchor_server_ms/)
   assert.match(api,/isMayor\(player\)/)
-  assert.match(api,/MAX_BYTES=50\*1024\*1024/)
-  assert.match(api,/cinemaStorage\('cinema-upload-url'/)
+  assert.match(api,/MAX_BYTES=5\*1024\*1024\*1024/)
+  assert.match(api,/mux\('uploads'/)
   assert.match(panel,/data-tab="cinema"/)
   assert.match(panel,/mpCinemaCancel/)
   assert.match(build,/'cinema-video'/)
   assert.match(build,/'cinema-upload'/)
-  assert.match(upload,/Tus-Resumable/)
-  assert.match(upload,/x-signature/)
+  assert.match(upload,/Content-Range/)
+  assert.match(upload,/xhr\.open\('PUT'/)
 })
 
 test('cinema screen is mounted and seating tiers only climb over front risers',async()=>{
