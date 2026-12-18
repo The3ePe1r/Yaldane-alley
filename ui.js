@@ -1,6 +1,7 @@
 import {groceries,stores} from './pantry.js'
 import {TRACKS,createCampMusic} from './camp-music.js'
-import {campWalkable} from './street.js'
+import {campWalkable,cinemaWalkable} from './street.js'
+import {updateCinemaPlayback,setCinemaInside} from './cinema-video.js'
 import {voiceRoom} from "./voice.js"
 import {createPlayer} from './sounds.js'
 import {prefs,paused,lock,unlockForUI,touch} from './controls.js'
@@ -85,6 +86,14 @@ async function api(action,data={},override){
     throw error
   }
   return r.json()
+}
+async function cinemaApi(action,data={}){
+  if(!hosted)throw Error('سینما فقط در نسخهٔ آنلاین فعال است.')
+  const key=await deviceToken()
+  const r=await fetch('/api/cinema',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({action,...data})})
+  const result=await r.json().catch(()=>({}))
+  if(!r.ok)throw Error(result.error||'ارتباط با سینما برقرار نشد.')
+  return result
 }
 let dialogRevision=0,dialogSaving=false
 function show(title,html,button,save,panel=''){
@@ -545,7 +554,7 @@ function updateTownUI(){
   if(!banner.hidden){const value=[announcement?'اعلان شهرداری: '+announcement.text:'',event?(event.kind==='festival'?'جشن انار در میدان برپاست!':'آتش‌بازی در میدان انار!'):''].filter(Boolean).join(' · ');if(message.textContent!==value)message.textContent=value}
   $('#townNoticeClose').onclick=()=>{dismissedTownNotice=id;banner.hidden=true}
 }
-const civicPanel=mayorPanel({api,eligible:()=>hosted&&state?.mayor===true,teleport:async(x,z)=>{
+const civicPanel=mayorPanel({api,cinemaApi,eligible:()=>hosted&&state?.mayor===true,teleport:async(x,z)=>{
   if(state?.home!==state?.actor){await leaveVisit();if(state?.home!==state?.actor)return false}
   const ok=mayorTeleport(x,z)
   if(ok&&!$('#menu').hidden)$('#start').click()
@@ -1386,6 +1395,31 @@ if(hosted){
   }
   document.addEventListener('taxiChanged',publishTaxi)
   document.addEventListener('campSeatChanged',publishTaxi)
+  let cinemaInside=false,cinemaLastPoll=0,cinemaMovieId=null,cinemaUrlAt=0,cinemaState=null,cinemaBusy=false
+  async function cinemaHeartbeat(){
+    const p=state&&outsidePosition()
+    const inside=!!(p&&cinemaWalkable(p.x,p.z)&&state?.home==null&&!document.hidden)
+    if(!inside){
+      if(cinemaInside){cinemaInside=false;cinemaMovieId=null;cinemaState=null;setCinemaInside(false)}
+      return
+    }
+    cinemaInside=true
+    if(cinemaBusy||Date.now()-cinemaLastPoll<2600)return
+    cinemaBusy=true;cinemaLastPoll=Date.now()
+    try{
+      let includeUrl=!cinemaState||cinemaState.state?.movie_id!==cinemaMovieId||Date.now()-cinemaUrlAt>60*60*1000
+      let data=await cinemaApi('state',{includeUrl})
+      if(data.state?.movie_id&&data.state.movie_id!==cinemaMovieId&&!data.playUrl)data=await cinemaApi('state',{includeUrl:true})
+      if(data.playUrl)cinemaUrlAt=Date.now()
+      cinemaMovieId=data.state?.movie_id||null
+      cinemaState=data
+      updateCinemaPlayback(data,{inCinema:true,sound:!!prefs.sound})
+    }catch(error){
+      if(!cinemaState)note(error.message)
+    }finally{cinemaBusy=false}
+  }
+  setInterval(cinemaHeartbeat,700)
+  document.addEventListener('visibilitychange',cinemaHeartbeat)
   setInterval(presence,1600)
   document.addEventListener('visibilitychange',presence)
 }
