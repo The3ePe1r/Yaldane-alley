@@ -24,7 +24,7 @@ export function lock(){
     try{document.querySelector('canvas').requestPointerLock()?.catch(()=>{})}catch{}
   }
 }
-export function controls(canvas,camera,delivery,hit,free){
+export function controls(canvas,camera,delivery,hit,free,elevation=()=>0){
   const keys=new Set(),velocity=new T.Vector3(),stick=document.querySelector('#stick')
   let pointer,walking,dx=0,dz=0,phase=0,wasLocked=false
   const modal=()=>document.querySelector('dialog[open]')
@@ -278,7 +278,7 @@ export function controls(canvas,camera,delivery,hit,free){
       document.dispatchEvent(new CustomEvent('gameSound',{detail:surface}))
     }
     air=Math.max(0,air-dt)
-    p.y=powers?.fly?powers.altitude:1.59+6*air*(.66-air)*(powers?.jump||1)+(prefs.motion?.009*Math.min(3,velocity.length())*Math.sin(phase*2):0)
+    p.y=powers?.fly?powers.altitude:1.59+elevation() + 6*air*(.66-air)*(powers?.jump||1)+(prefs.motion?.009*Math.min(3,velocity.length())*Math.sin(phase*2):0)
     if(powers?.fly)air=0
     if(document.pointerLockElement)delivery.aim(innerWidth/2,innerHeight/2)
   }
