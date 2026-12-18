@@ -1639,18 +1639,20 @@ test('cinema video uses the existing 70-seat hall, private uploads and server-au
   assert.match(upload,/x-signature/)
 })
 
-test('cinema screen is mounted and all ten seating tiers have walkable side stairs',async()=>{
+test('cinema screen is mounted and seating tiers only climb over front risers',async()=>{
   const {readFileSync}=await import('node:fs')
   const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
   const village=read('./village.js'),street=read('./street.js'),controls=read('./controls.js')
   const room=read('./room.js'),presence=read('./presence.js'),people=read('./people.js')
   assert.ok(village.includes('\\n  cinemaScreen(root)\\n')===false)
   assert.ok(village.includes('\n  cinemaScreen(root)\n'))
-  assert.match(village,/side\*10\.2/)
+  assert.doesNotMatch(village,/side\\*10\\.2/)
   assert.match(village,/8\.6,Math\.max/)
   assert.match(street,/export function cinemaElevation/)
+  assert.match(street,/export function cinemaCanClimb/)
   assert.match(controls,/elevation=\(\)=>0/)
   assert.match(room,/cinemaElevation\(camera\.position\.x\+offset/)
+  assert.match(room,/cinemaCanClimb\(camera\.position\.x\+offset/)
   assert.match(room,/camera\.position\.y>1\.8&&!id\.startsWith\('cinema-'\)/)
   assert.match(presence,/const stairs=cinemaElevation\(x,z\)/)
   assert.match(people,/p\.elevation=Number\.isFinite\(info\.elevation\)/)
@@ -1677,4 +1679,19 @@ test('cinema browser and server modules pass Node syntax validation',async()=>{
     const result=spawnSync(process.execPath,['--check',file],{encoding:'utf8'})
     assert.equal(result.status,0,path+' '+result.stderr)
   }
+})
+
+
+test('cinema terraces can only be climbed over their front risers',async()=>{
+  const {CINEMA_AREA}=await import('./city.js')
+  const {cinemaElevation,cinemaCanClimb}=await import('./street.js')
+  const x=CINEMA_AREA.x+4
+  const screenSide=CINEMA_AREA.z+12.4
+  const rearSide=CINEMA_AREA.z+9.7
+  assert.equal(cinemaElevation(x,screenSide),0)
+  assert.equal(cinemaElevation(x,rearSide),.32)
+  assert.equal(cinemaCanClimb(x,screenSide,x,rearSide),true)
+  assert.equal(cinemaCanClimb(x,rearSide,x,screenSide),false)
+  assert.equal(cinemaCanClimb(x,screenSide,x+2, rearSide),false)
+  assert.equal(cinemaCanClimb(CINEMA_AREA.x+10.2,screenSide,CINEMA_AREA.x+10.2,rearSide),false)
 })

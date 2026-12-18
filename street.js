@@ -9,13 +9,21 @@ export function campWalkable(x,z){
 }
 export function cinemaElevation(x,z){
   const c=CINEMA_AREA
-  if(!Number.isFinite(x)||!Number.isFinite(z)||z<c.z-10.9||z>c.z+11.2)return 0
+  if(!Number.isFinite(x)||!Number.isFinite(z)||z<c.z-11.325||z>c.z+12.175)return 0
   const localX=Math.abs(x-c.x)
-  // The side stair lanes and their matching seating terraces share one
-  // continuous elevation profile; the centre aisle remains at ground level.
-  if(localX<.98||localX>10.82)return 0
-  const row=Math.max(0,Math.min(9,(c.z+11-z)/2.35))
+  // Keep the centre aisle and outer side lanes at floor level.
+  if(localX<1.1||localX>9.25)return 0
+  // Ten flat terraces, with a discrete 32 cm rise at each front-facing riser.
+  const row=Math.max(0,Math.min(9,Math.floor((c.z+12.175-z)/2.35)))
   return row*.32
+}
+export function cinemaCanClimb(fromX,fromZ,toX,toZ){
+  const c=CINEMA_AREA
+  if(![fromX,fromZ,toX,toZ].every(Number.isFinite))return false
+  const from=Math.abs(fromX-c.x),to=Math.abs(toX-c.x),dz=fromZ-toZ,dx=Math.abs(toX-fromX)
+  // The only ascent is from the screen/front side toward the rear, across a
+  // row's front riser. Sideways and rear-to-front entry cannot gain elevation.
+  return dz>0&&dx<=dz*.4&&from>=1.1&&from<=9.25&&to>=1.1&&to<=9.25
 }
 export function cinemaWalkable(x,z){
   const c=CINEMA_AREA

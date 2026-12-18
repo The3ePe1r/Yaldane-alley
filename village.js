@@ -713,20 +713,8 @@ function cinemaHall(land,offset,solid){
     })
     solid(seat.x-offset,seat.z,.76,.82)
   }
-  // Seating tiers are traversable; cinemaElevation supplies their walkable height.
-  // Two gently sloped side stair aisles connect all ten seating tiers.
-  // Their continuous walking surface follows the same 0.32 m rise per row.
-  build(root,b=>{
-    for(const side of [-1,1]){
-      b(side*10.2,1.44,.15,.82, .12,21.55,'#73515a',0,0,.136)
-      for(let row=0;row<10;row++){
-        const z=11-row*2.35,y=row*.32
-        b(side*10.2,y+.045,z,.82,.09,.16,'#b88b73')
-        b(side*10.2,y+.095,z,.84,.025,.055,goldTrim)
-      }
-      for(const z of [-10.2,11.1])b(side*10.2,1.46,z,.9,.16,.12,wood)
-    }
-  })
+  // No side stair aisles: the visible terrace risers are the only way up.
+  // room.js permits ascent only when crossing a front riser toward the rear.
   // The cinema is one collision region; keep its doorway and centre aisle clear.
   for(const side of [-1,1])solid(c.x+side*11-offset,c.z,.32,37)
   for(const side of [-1,1])solid(c.x+side*7.9-offset,c.z-18.5,6.8,.32)
