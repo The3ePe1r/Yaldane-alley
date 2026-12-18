@@ -1,4 +1,3 @@
-import {uploadCinemaFile,cancelCinemaUpload} from './cinema-upload.js'
 // Administrative UI. Each mutation is independently authorized by the server.
 export function mayorPanel({api,cinemaApi,eligible,teleport,refreshState,unlock,lock,titles,notify,callTaxi}){
   const panel=document.querySelector('#mayorPanel'),q=s=>panel.querySelector(s)
@@ -38,7 +37,7 @@ export function mayorPanel({api,cinemaApi,eligible,teleport,refreshState,unlock,
     <div class="mayor-actions"><button type="button" data-go="20,8">میدان</button><button type="button" data-go="-40,20.8">کمپ</button><button type="button" data-go="31.7,9.1">شهرداری</button></div>
     <div class="mayor-coordinates"><label class="mayor-field">X<input id="mpX" inputmode="decimal" type="number" step=".1" value="20"></label><label class="mayor-field">Z<input id="mpZ" inputmode="decimal" type="number" step=".1" value="8"></label></div><button type="button" id="mpGoCoord">تلپورت به مختصات عمومی</button>
   </section><section data-page="cinema" hidden><h3>مدیریت سینما مهتاب</h3>
-    <p class="mayor-muted">ویدیو مستقیماً در Storage خصوصی ذخیره می‌شود. سقف هر فایل: ۵۰ مگابایت.</p><p id="mpCinemaStorageUsage" class="mayor-muted">در حال بررسی فضای ذخیره‌سازی…</p>
+    <p class="mayor-muted">ویدیو را در آپارات بارگذاری کن و لینک مستقیم MP4 از CDN را اینجا ثبت کن.</p><p id="mpCinemaStorageUsage" class="mayor-muted">فیلم‌ها در Supabase فقط به‌صورت اطلاعات و لینک ذخیره می‌شوند.</p>
     <div class="mayor-cinema">
       <label class="mayor-field">عنوان فیلم<input id="mpCinemaTitle" maxlength="120" placeholder="عنوان اکران"></label>
       <label class="mayor-field">انتخاب ویدیو (MP4 / WebM)<input id="mpCinemaFile" type="file" accept="video/mp4,video/webm"></label>
@@ -191,40 +190,19 @@ export function mayorPanel({api,cinemaApi,eligible,teleport,refreshState,unlock,
       v.src=url
     })
   }
-  q('#mpCinemaFile').onchange=async()=>{
-    const file=q('#mpCinemaFile').files?.[0]
-    if(!file){q('#mpCinemaFileInfo').textContent='هنوز فایلی انتخاب نشده.';return}
-    q('#mpCinemaFileInfo').textContent=file.name+' · '+cinemaBytes(file.size)+' · در حال بررسی مدت‌زمان…'
-    try{const duration=await probeDuration(file);if(q('#mpCinemaFile').files?.[0]===file)q('#mpCinemaFileInfo').textContent=file.name+' · '+cinemaBytes(file.size)+' · '+cinemaTime(duration)}catch(e){q('#mpCinemaFileInfo').textContent=file.name+' · '+cinemaBytes(file.size)+' · '+e.message}
-  }
-  q('#mpCinemaUpload').onclick=async()=>{
-    const file=q('#mpCinemaFile').files?.[0],title=q('#mpCinemaTitle').value.trim()
-    if(!file||!title)return status('عنوان و فایل ویدیو را انتخاب کن.')
-    if(!['video/mp4','video/webm'].includes(file.type))return status('فقط MP4 و WebM پشتیبانی می‌شوند.')
-    if(file.size<1||file.size>50*1024*1024)return status('حجم فایل باید حداکثر ۵۰ مگابایت باشد.')
-    const button=q('#mpCinemaUpload'),progress=q('#mpCinemaProgress'),bar=q('#mpCinemaProgressBar'),label=q('#mpCinemaProgressText')
-    button.disabled=true;q('#mpCinemaCancel').disabled=false;progress.hidden=false;bar.style.width='0%';label.textContent='۰٪'
+  q('#mpCinemaRegister').onclick=async()=>{
+    const title=q('#mpCinemaTitle').value.trim(),playUrl=q('#mpCinemaUrl').value.trim(),durationSeconds=Number(q('#mpCinemaDuration').value)
+    if(!title||!playUrl||!Number.isFinite(durationSeconds)||durationSeconds<=0)return status('عنوان، لینک CDN و مدت‌زمان فیلم را وارد کن.')
+    const button=q('#mpCinemaRegister');button.disabled=true
     try{
-      const duration=await probeDuration(file)
-      const signed=await cinemaApi('uploadUrl',{title,mimeType:file.type,sizeBytes:file.size,durationSeconds:duration})
-      cinemaUploadId=signed.id
-      await uploadCinemaFile(file,signed,{
-        onProgress:loaded=>{const n=Math.min(100,Math.round(loaded/file.size*100));bar.style.width=n+'%';label.textContent=number(n)+'٪'},
-        onXhr:xhr=>{cinemaUpload=xhr}
-      })
-      await cinemaApi('complete',{id:signed.id})
-      await cinemaCommand('select',{movieId:signed.id})
-      status('فیلم با موفقیت در کتابخانه ذخیره شد.')
-      q('#mpCinemaFile').value='';q('#mpCinemaFileInfo').textContent='آپلود کامل شد.'
+      const data=await cinemaApi('registerAparat',{title,playUrl,durationSeconds})
       await refreshCinema()
-    }catch(e){
-      if(cinemaUploadId&&e.cancelled)await cinemaApi('delete',{id:cinemaUploadId}).catch(()=>{})
-      status(e.message);q('#mpCinemaStatus').textContent=e.message
-    }finally{
-      cinemaUpload=null;cinemaUploadId=null;button.disabled=false;q('#mpCinemaCancel').disabled=true;progress.hidden=true
-    }
+      await cinemaCommand('select',{movieId:data.movie?.id||data.id})
+      q('#mpCinemaUrl').value='';q('#mpCinemaDuration').value=''
+      status('فیلم آپارات به کتابخانه اضافه شد.')
+    }catch(e){status(e.message);q('#mpCinemaStatus').textContent=e.message}
+    finally{button.disabled=false}
   }
-  q('#mpCinemaCancel').onclick=()=>cancelCinemaUpload()
   q('#mpCinemaDelete').onclick=async()=>{
     const id=cinemaState?.movie_id
     if(!id)return status('فیلمی برای حذف انتخاب نشده.')
