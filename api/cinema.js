@@ -1,6 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto'
 import {get,cinemaStorage} from '../supabase-storage.js'
 import {isMayor,playerBlock} from '../mayor.js'
+import {cinemaWalkable} from '../street.js'
 
 const MAX_BYTES=50*1024*1024
 const reply=(res,status,body)=>res.status(status).json(body)
@@ -26,7 +27,14 @@ export default async function handler(req,res){
     const action=req.body?.action
     const mayor=isMayor(player)
     if(action==='state'){
-      const data=await cinemaStorage('cinema-state-get',{include_url:req.body?.includeUrl===true})
+      const includeUrl=req.body?.includeUrl===true
+      if(includeUrl){
+        const presenceFile=await get('street-presence-v1.json',{access:'private',useCache:false})
+        const rows=presenceFile?await new Response(presenceFile.stream).json():[]
+        const current=rows.find(p=>p.actor===player.actor&&p.home==null&&Number.isFinite(p.at)&&Date.now()-p.at<10000)
+        if(!current||!cinemaWalkable(current.x,current.z))return reply(res,403,{error:'برای دریافت ویدیو باید داخل سالن سینما باشی.'})
+      }
+      const data=await cinemaStorage('cinema-state-get',{include_url:includeUrl})
       return res.status(200).json({...data,serverTime:Date.now()})
     }
     if(!mayor)return reply(res,403,{error:'فقط شهردار اجازه مدیریت سینما را دارد.'})
