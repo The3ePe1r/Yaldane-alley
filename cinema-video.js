@@ -1,4 +1,5 @@
 import * as T from './three.module.js'
+import {updateYoutubeCinema,hideYoutubeCinema} from './cinema-youtube.js'
 
 let video=null,texture=null
 const screens=new Set()
@@ -51,6 +52,7 @@ export function cinemaPlaybackError(){return !video||video.error?video?.error?.m
 export function setCinemaInside(value){
   inside=!!value
   if(!inside){
+    hideYoutubeCinema()
     activeState=null
     if(video){video.pause();video.muted=true;video.playbackRate=1;video.removeAttribute('src');video.load()}
     lastUrl=''
@@ -67,6 +69,11 @@ for(const event of ['pointerdown','touchend','keydown'])document.addEventListene
 export function updateCinemaPlayback(payload,{inCinema=false,sound=true,muted=false}={}){
   setCinemaInside(inCinema)
   if(!inCinema||!payload?.state)return
+  if(updateYoutubeCinema(payload,{inCinema,sound,muted})){
+    activeState=payload.state
+    for(const s of screens)s.visible=false
+    return
+  }
   const state=payload.state,movie=payload.movie
   activeState=state
   soundEnabled=!!sound

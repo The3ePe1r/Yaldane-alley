@@ -68,7 +68,7 @@ export default async function handler(req,res){
     if(action==='control'){
       const now=Date.now(),stateData=await cinemaStorage('cinema-state-get'),old=stateData.state||{}
       const command=req.body?.command
-      let movieId=old.movie_id??null,status=old.status||'stopped'
+      let movieId=old.movie_id??null,youtubeVideoId=old.youtube_video_id??null,youtubeTitle=old.youtube_title??null,youtubeDuration=old.youtube_duration_seconds??null,status=old.status||'stopped'
       let position=currentPosition(old,now),anchor=status==='playing'?old.anchor_server_ms:null
       let volume=Number.isInteger(old.volume)?old.volume:70
       if(command==='select'){
@@ -76,9 +76,13 @@ export default async function handler(req,res){
         if(!validId(id))return reply(res,400,{error:'فیلم انتخاب‌شده معتبر نیست.'})
         const list=await cinemaStorage('cinema-list')
         if(!list.movies?.some(m=>m.id===id))return reply(res,404,{error:'فیلم در کتابخانه پیدا نشد.'})
-        movieId=id;status='stopped';position=0;anchor=null
+        movieId=id;youtubeVideoId=null;youtubeTitle=null;youtubeDuration=null;status='stopped';position=0;anchor=null
+      }else if(command==='selectYoutube'){
+        const id=req.body?.videoId,title=req.body?.title,duration=Number(req.body?.durationSeconds);
+        if(typeof id!=='string'||!/^[A-Za-z0-9_-]{11}$/.test(id)||typeof title!=='string'||!title.trim()||title.trim().length>120||!Number.isFinite(duration)||duration<=0||duration>86400)return reply(res,400,{error:'اطلاعات ویدیوی یوتیوب معتبر نیست.'});
+        movieId=null;youtubeVideoId=id;youtubeTitle=title.trim();youtubeDuration=duration;status='stopped';position=0;anchor=null;
       }else if(command==='play'||command==='resume'){
-        if(!movieId)return reply(res,409,{error:'ابتدا یک فیلم انتخاب کن.'})
+        if(!movieId&&!youtubeVideoId)return reply(res,409,{error:'ابتدا یک فیلم انتخاب کن.'})
         status='playing';anchor=Math.round(now-position*1000)
       }else if(command==='pause'){
         status='paused';anchor=null
@@ -98,9 +102,9 @@ export default async function handler(req,res){
       }else if(command==='screenOff'){
         status='screen_off';anchor=null
       }else if(command==='screenOn'){
-        status=movieId?'paused':'stopped';anchor=null
+        status=(movieId||youtubeVideoId)?'paused':'stopped';anchor=null
       }else return reply(res,400,{error:'فرمان سینما شناخته نشد.'})
-      const data=await cinemaStorage('cinema-state-set',{movie_id:movieId,status,position_seconds:position,anchor_server_ms:anchor,volume})
+      const data=await cinemaStorage('cinema-state-set',{movie_id:movieId,youtube_video_id:youtubeVideoId,youtube_title:youtubeTitle,youtube_duration_seconds:youtubeDuration,status,position_seconds:position,anchor_server_ms:anchor,volume})
       return res.status(200).json({...data,serverTime:now})
     }
     return reply(res,400,{error:'درخواست سینما شناخته نشد.'})

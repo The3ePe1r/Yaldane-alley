@@ -1407,14 +1407,16 @@ if(hosted){
     if(cinemaBusy||Date.now()-cinemaLastPoll<2600)return
     cinemaBusy=true;cinemaLastPoll=Date.now()
     try{
-      let includeUrl=!cinemaState||cinemaState.state?.movie_id!==cinemaMovieId||Date.now()-cinemaUrlAt>10*60*1000
+      let activeMovieKey=cinemaState?.state?.youtube_video_id?'youtube:'+cinemaState.state.youtube_video_id:cinemaState?.state?.movie_id||null
+      let includeUrl=!cinemaState||activeMovieKey!==cinemaMovieId||Date.now()-cinemaUrlAt>10*60*1000
       const previousUrl=cinemaState?.playUrl||null
       let data=await cinemaApi('state',{includeUrl})
-      if(data.state?.movie_id&&data.state.movie_id!==cinemaMovieId&&!data.playUrl)data=await cinemaApi('state',{includeUrl:true})
+      const nextMovieKey=data.state?.youtube_video_id?'youtube:'+data.state.youtube_video_id:data.state?.movie_id||null
+      if(data.state?.movie_id&&nextMovieKey!==cinemaMovieId&&!data.playUrl)data=await cinemaApi('state',{includeUrl:true})
       const freshUrl=!!data.playUrl
       if(!data.playUrl&&previousUrl&&data.state?.movie_id===cinemaMovieId)data.playUrl=previousUrl
       if(freshUrl)cinemaUrlAt=Date.now()
-      cinemaMovieId=data.state?.movie_id||null
+      cinemaMovieId=data.state?.youtube_video_id?'youtube:'+data.state.youtube_video_id:data.state?.movie_id||null
       cinemaState=data
       updateCinemaPlayback(data,{inCinema:true,sound:!!prefs.sound})
     }catch(error){

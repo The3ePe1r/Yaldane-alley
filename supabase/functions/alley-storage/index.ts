@@ -69,6 +69,7 @@ async function cinema(input:any){
   const r=await rest("alley_cinema_state?select=*&id=eq.1");
   if(!r.ok)return reply({error:"state unavailable"},503);
   const state=(await r.json())[0]||null;
+  if(state?.youtube_video_id)return reply({state,movie:{id:"youtube:"+state.youtube_video_id,title:state.youtube_title||"YouTube",duration_seconds:state.youtube_duration_seconds||0,source_type:"youtube",youtube_video_id:state.youtube_video_id},playUrl:null,serverTime:Date.now()});
   if(!state||!state.movie_id)return reply({state,movie:null,playUrl:null});
   const m=await rest("alley_cinema_movies?select=id,title,object_path,mime_type,size_bytes,duration_seconds,status&id=eq."+state.movie_id+"&status=eq.ready");
   if(!m.ok)return reply({error:"movie unavailable"},503);
@@ -82,16 +83,17 @@ async function cinema(input:any){
   return reply({state,movie,playUrl:signedPath?.startsWith("http")?signedPath:url+"/storage/v1"+signedPath,serverTime:Date.now()});
  }
  if(op==="cinema-state-set"){
-  const {movie_id,status,position_seconds,anchor_server_ms,volume}=input;
+  const {movie_id,youtube_video_id=null,youtube_title=null,youtube_duration_seconds=null,status,position_seconds,anchor_server_ms,volume}=input;
   if(!["stopped","playing","paused","screen_off"].includes(status)||
     !Number.isFinite(position_seconds)||position_seconds<0||position_seconds>86400||
     !(anchor_server_ms===null||Number.isSafeInteger(anchor_server_ms))||
     !Number.isInteger(volume)||volume<0||volume>100)return reply({error:"invalid state"},400);
   if(movie_id!==null&&!/^[0-9a-f-]{36}$/i.test(movie_id||""))return reply({error:"invalid movie"},400);
+  if(youtube_video_id!==null&&(!/^[A-Za-z0-9_-]{11}$/.test(youtube_video_id)||typeof youtube_title!=="string"||!youtube_title.trim()||youtube_title.length>120||!Number.isFinite(youtube_duration_seconds)||youtube_duration_seconds<=0||youtube_duration_seconds>86400))return reply({error:"invalid YouTube movie"},400);
   const current=await rest("alley_cinema_state?select=revision&id=eq.1");
   if(!current.ok)return reply({error:"state unavailable"},503);
   const revision=Number((await current.json())[0]?.revision||0)+1;
-  const updated=await rest("alley_cinema_state?id=eq.1",{method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({movie_id,status,position_seconds,anchor_server_ms,volume,revision,updated_at:new Date().toISOString()})});
+  const updated=await rest("alley_cinema_state?id=eq.1",{method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({movie_id,youtube_video_id,youtube_title,youtube_duration_seconds,status,position_seconds,anchor_server_ms,volume,revision,updated_at:new Date().toISOString()})});
   if(!updated.ok)return reply({error:"state update failed"},503);
   return reply({state:(await updated.json())[0]||null});
  }
