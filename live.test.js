@@ -870,7 +870,8 @@ test('camp supports multiplayer seating and snowballs well beyond the old street
   const p={x:-32,z:34,yaw:0}
   const a=updatePresence([],{actor:101,name:'A'},p,1000)
   assert.ok(a)
-  assert.equal(updatePresence([], {actor:101,name:'A'},{x:-20,z:34,yaw:0},1000),undefined)
+  assert.ok(updatePresence([], {actor:101,name:'A'},{x:-20,z:34,yaw:0},1000))
+  assert.equal(updatePresence([], {actor:101,name:'A'},{x:-60,z:34,yaw:0},1000),undefined)
   const path=snowballPath(-32,34,0,0)
   assert.ok(path.endZ<31&&path.endZ>=20)
 })
