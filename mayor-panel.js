@@ -1,3 +1,4 @@
+import {uploadCinemaFile,cancelCinemaUpload} from './cinema-upload.js'
 // Administrative UI. Each mutation is independently authorized by the server.
 export function mayorPanel({api,cinemaApi,eligible,teleport,refreshState,unlock,lock,titles,notify,callTaxi}){
   const panel=document.querySelector('#mayorPanel'),q=s=>panel.querySelector(s)
@@ -204,17 +205,9 @@ export function mayorPanel({api,cinemaApi,eligible,teleport,refreshState,unlock,
       const duration=await probeDuration(file)
       const signed=await cinemaApi('uploadUrl',{title,mimeType:file.type,sizeBytes:file.size,durationSeconds:duration})
       cinemaUploadId=signed.id
-      const base='https://wbubycplwlrynveptjwp.storage.supabase.co/storage/v1'
-      const path=signed.url||('/object/upload/sign/cinema-videos/'+signed.path)
-      const target=(path.startsWith('http')?path:base+(path.startsWith('/storage/v1')?path.slice(11):path.startsWith('/')?path:'/'+path))+(path.includes('?')?'&':'?')+'token='+encodeURIComponent(signed.token)
-      await new Promise((resolve,reject)=>{
-        const xhr=new XMLHttpRequest();cinemaUpload=xhr
-        xhr.open('PUT',target);xhr.setRequestHeader('Content-Type',file.type)
-        xhr.upload.onprogress=e=>{if(e.lengthComputable){const n=Math.round(e.loaded/e.total*100);bar.style.width=n+'%';label.textContent=number(n)+'٪'}}
-        xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve():reject(Error('Storage آپلود را نپذیرفت ('+xhr.status+').'))
-        xhr.onerror=()=>reject(Error('اتصال هنگام آپلود قطع شد.'))
-        xhr.onabort=()=>reject(Object.assign(Error('آپلود لغو شد.'),{cancelled:true}))
-        xhr.send(file)
+      await uploadCinemaFile(file,signed,{
+        onProgress:loaded=>{const n=Math.min(100,Math.round(loaded/file.size*100));bar.style.width=n+'%';label.textContent=number(n)+'٪'},
+        onXhr:xhr=>{cinemaUpload=xhr}
       })
       await cinemaApi('complete',{id:signed.id})
       await cinemaCommand('select',{movieId:signed.id})
@@ -228,7 +221,7 @@ export function mayorPanel({api,cinemaApi,eligible,teleport,refreshState,unlock,
       cinemaUpload=null;cinemaUploadId=null;button.disabled=false;q('#mpCinemaCancel').disabled=true;progress.hidden=true
     }
   }
-  q('#mpCinemaCancel').onclick=()=>{if(cinemaUpload)cinemaUpload.abort()}
+  q('#mpCinemaCancel').onclick=()=>{cancelCinemaUpload();if(cinemaUpload)cinemaUpload.abort()}
   q('#mpCinemaDelete').onclick=async()=>{
     const id=cinemaState?.movie_id
     if(!id)return status('فیلمی برای حذف انتخاب نشده.')
