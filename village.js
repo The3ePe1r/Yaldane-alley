@@ -650,7 +650,7 @@ function cinemaHall(land,offset,solid){
     b(0,.11,-.3,1.48,.018,22.4,goldTrim)
     // Seven stepped seating terraces, split left/right to keep the aisle clear.
     for(let row=0;row<7;row++){
-      const z=-3+row*2.3,y=row*.18
+      const z=6-row*2.3,y=row*.18
       for(const side of [-1,1]){
         b(side*5.95,y/2,z,10.05,Math.max(.06,y),1.96,'#684a53')
         b(side*5.95,y+.035,z,10.02,.07,1.92,'#a27b68')
