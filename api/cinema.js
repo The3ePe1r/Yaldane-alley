@@ -61,8 +61,8 @@ export default async function handler(req,res){
       if(!Number.isFinite(durationSeconds)||durationSeconds<=0||durationSeconds>86400)
         return reply(res,400,{error:'مدت‌زمان فایل معتبر نیست.'})
       const id=randomUUID(),ext=mimeType==='video/mp4'?'mp4':'webm'
-      const data=await cinemaStorage('cinema-upload-url',{id,path:id+'.'+ext,title:title.trim(),mime_type:mimeType,size_bytes:sizeBytes,duration_seconds:durationSeconds})
       const {client,bucket}=r2()
+      const data=await cinemaStorage('cinema-upload-url',{id,path:id+'.'+ext,title:title.trim(),mime_type:mimeType,size_bytes:sizeBytes,duration_seconds:durationSeconds})
       const command=new PutObjectCommand({Bucket:bucket,Key:data.path,ContentType:mimeType})
       const url=await getSignedUrl(client,command,{expiresIn:900})
       return res.status(200).json({id:data.id,path:data.path,url,headers:{'Content-Type':mimeType},expiresIn:900})
