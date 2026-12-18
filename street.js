@@ -9,8 +9,11 @@ export function campWalkable(x,z){
 }
 export function cinemaElevation(x,z){
   const c=CINEMA_AREA
-  const side=Math.abs(Math.abs(x-c.x)-10.2)<=.58
-  if(!Number.isFinite(x)||!Number.isFinite(z)||!side||z<c.z-10.9||z>c.z+11.2)return 0
+  if(!Number.isFinite(x)||!Number.isFinite(z)||z<c.z-10.9||z>c.z+11.2)return 0
+  const localX=Math.abs(x-c.x)
+  // The side stair lanes and their matching seating terraces share one
+  // continuous elevation profile; the centre aisle remains at ground level.
+  if(localX<.98||localX>10.82)return 0
   const row=Math.max(0,Math.min(9,(c.z+11-z)/2.35))
   return row*.32
 }
