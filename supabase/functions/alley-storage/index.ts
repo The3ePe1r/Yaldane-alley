@@ -12,6 +12,15 @@ async function storageUsage(){
 }
 async function cinema(input:any){
  const op=input.op;
+ if(op==="cinema-aparat-register"){
+  const {id,title,play_url,duration_seconds}=input;
+  let parsed:URL;
+  try{parsed=new URL(play_url)}catch{return reply({error:"invalid CDN URL"},400)}
+  if(!/^[0-9a-f-]{36}$/i.test(id||"")||typeof title!=="string"||!title.trim()||title.trim().length>120||parsed.protocol!=="https:"||!parsed.hostname.endsWith(".asset.aparat.com")||!/^\/aparat-video\/[a-f0-9-]+-\d+p\.mp4$/i.test(parsed.pathname)||!parsed.searchParams.has("wmsAuthSign")||typeof duration_seconds!=="number"||!Number.isFinite(duration_seconds)||duration_seconds<=0||duration_seconds>86400)return reply({error:"invalid Aparat movie"},400);
+  const ins=await rest("alley_cinema_movies",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({id,title:title.trim(),object_path:"aparat-url:"+parsed.href,mime_type:"video/mp4",size_bytes:0,duration_seconds,status:"ready",uploaded_by:101})});
+  if(!ins.ok)return reply({error:"movie record unavailable"},503);
+  return reply({movie:(await ins.json())[0]});
+ }
  if(op==="cinema-upload-url"){
   const {id,path,title,mime_type,size_bytes,duration_seconds}=input;
   const ext=mime_type==="video/mp4"?"mp4":mime_type==="video/webm"?"webm":"";
@@ -47,7 +56,7 @@ async function cinema(input:any){
   return reply({movie:(await done.json())[0]});
  }
  if(op==="cinema-list"){
-  const r=await rest("alley_cinema_movies?select=id,title,mime_type,size_bytes,duration_seconds,created_at,status&status=eq.ready&order=created_at.desc");
+  const r=await rest("alley_cinema_movies?select=id,title,object_path,mime_type,size_bytes,duration_seconds,created_at,status&status=eq.ready&order=created_at.desc");
   if(!r.ok)return reply({error:"movie list unavailable"},503);
   return reply({movies:await r.json(),storageUsedBytes:await storageUsage(),storageLimitBytes:1000000000});
  }
@@ -58,8 +67,10 @@ async function cinema(input:any){
   if(!found.ok)return reply({error:"movie lookup failed"},503);
   const movie=(await found.json())[0];
   if(!movie)return reply({error:"movie not found"},404);
-  const del=await storage("object/cinema-videos",{method:"DELETE",body:JSON.stringify({prefixes:[movie.object_path]})});
-  if(!del.ok)return reply({error:"storage delete failed"},503);
+  if(!String(movie.object_path||"").startsWith("aparat-url:")){
+   const del=await storage("object/cinema-videos",{method:"DELETE",body:JSON.stringify({prefixes:[movie.object_path]})});
+   if(!del.ok)return reply({error:"storage delete failed"},503);
+  }
   await rest("alley_cinema_state?id=eq.1&movie_id=eq."+id,{method:"PATCH",body:JSON.stringify({movie_id:null,status:"stopped",position_seconds:0,anchor_server_ms:null,revision:Date.now(),updated_at:new Date().toISOString()})});
   const row=await rest("alley_cinema_movies?id=eq."+id,{method:"DELETE"});
   if(!row.ok)return reply({error:"movie record delete failed"},503);
@@ -75,6 +86,7 @@ async function cinema(input:any){
   const movie=(await m.json())[0];
   if(!movie)return reply({state:{...state,movie_id:null,status:"stopped"},movie:null,playUrl:null});
   if(input.include_url!==true)return reply({state,movie,playUrl:null,serverTime:Date.now()});
+  if(String(movie.object_path||"").startsWith("aparat-url:"))return reply({state,movie,playUrl:String(movie.object_path).slice("aparat-url:".length),serverTime:Date.now()});
   const signed=await storage("object/sign/cinema-videos/"+encoded(movie.object_path),{method:"POST",body:JSON.stringify({expiresIn:900})});
   if(!signed.ok)return reply({error:"play URL unavailable"},503);
   const data=await signed.json();
