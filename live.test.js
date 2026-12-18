@@ -1635,7 +1635,7 @@ test('cinema video uses the existing 70-seat hall, private uploads and server-au
   assert.match(panel,/mpCinemaRegister/)
   assert.match(build,/'cinema-video'/)
   assert.match(build,/'cinema-video'/)
-  assert.match(api,/cdn\\.asset\\.aparat\\.com/)
+  assert.match(api,/cdn\.asset\.aparat\.com/)
 })
 
 test('cinema screen is mounted and seating tiers only climb over front risers',async()=>{
