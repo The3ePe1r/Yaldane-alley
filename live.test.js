@@ -1651,6 +1651,7 @@ test('cinema screen is mounted and all ten seating tiers have walkable side stai
   assert.match(street,/export function cinemaElevation/)
   assert.match(controls,/elevation=\(\)=>0/)
   assert.match(room,/cinemaElevation\(camera\.position\.x\+offset/)
+  assert.match(room,/camera\.position\.y>1\.8&&!id\.startsWith\('cinema-'\)/)
   assert.match(presence,/const stairs=cinemaElevation\(x,z\)/)
   assert.match(people,/p\.elevation=Number\.isFinite\(info\.elevation\)/)
   assert.match(people,/p\.elevation\|\|0/)
