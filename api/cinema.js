@@ -21,7 +21,7 @@ function playbackToken(playbackId){
   if(!keyId||!privateKey)throw Error('Mux playback signing key missing')
   const now=Math.floor(Date.now()/1000)
   const header={alg:'RS256',typ:'JWT',kid:keyId}
-  const payload={sub:playbackId,aud:'v',exp:now+86400}
+  const payload={sub:playbackId,aud:'v',exp:now+604800}
   const unsigned=b64url(JSON.stringify(header))+'.'+b64url(JSON.stringify(payload))
   const signer=createSign('RSA-SHA256');signer.update(unsigned);signer.end()
   const pem=Buffer.from(privateKey,'base64').toString('utf8')
