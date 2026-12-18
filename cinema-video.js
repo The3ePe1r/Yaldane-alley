@@ -82,9 +82,10 @@ export function updateCinemaPlayback(payload,{inCinema=false,sound=true,muted=fa
     const backing=s.parent?.children?.find(x=>x.userData?.cinemaVideoScreen&&x!==s)
     if(backing)backing.visible=showBacking
   }
-  if(!movie||state.status==='screen_off'||state.status==='stopped'){
-    v.pause();return
+  if(!movie||state.status==='stopped'){
+    v.pause();v.removeAttribute('src');v.load();lastUrl='';delete v.dataset.movieId;return
   }
+  if(state.status==='screen_off'){v.pause();return}
   const nextUrl=payload.playUrl
   if(nextUrl&&(!v.src||movie.id!==v.dataset.movieId)){
     v.pause();v.dataset.movieId=movie.id;v.src=nextUrl;lastUrl=nextUrl;v.load()
