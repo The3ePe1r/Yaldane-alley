@@ -75,11 +75,12 @@ export function updateCinemaPlayback(payload,{inCinema=false,sound=true,muted=fa
   const v=element()
   v.volume=globalVolume/100
   v.muted=!soundEnabled||localMuted
-  const show=!!movie&&state.status!=='screen_off'&&state.status!=='stopped'
+  const showBacking=!!movie&&state.status!=='stopped'
+  const showVideo=showBacking&&state.status!=='screen_off'
   for(const s of screens){
-    s.visible=show
+    s.visible=showVideo
     const backing=s.parent?.children?.find(x=>x.userData?.cinemaVideoScreen&&x!==s)
-    if(backing)backing.visible=show
+    if(backing)backing.visible=showBacking
   }
   if(!movie||state.status==='screen_off'||state.status==='stopped'){
     v.pause();return
