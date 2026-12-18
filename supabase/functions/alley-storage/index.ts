@@ -24,6 +24,14 @@ async function cinema(input:any){
   if(!ins.ok)return reply({error:"movie record unavailable"},503);
   return reply({id,path,expiresIn:900});
  }
+ if(op==="cinema-pending"){
+  const id=input.id;
+  if(!/^[0-9a-f-]{36}$/i.test(id||""))return reply({error:"invalid id"},400);
+  const found=await rest("alley_cinema_movies?select=id,object_path,mime_type,size_bytes,status&id=eq."+id+"&status=eq.pending");
+  if(!found.ok)return reply({error:"movie lookup failed"},503);
+  const movie=(await found.json())[0];
+  return movie?reply({movie}):reply({error:"pending movie not found"},404);
+ }
  if(op==="cinema-complete"){
   const id=input.id;
   if(!/^[0-9a-f-]{36}$/i.test(id||""))return reply({error:"invalid id"},400);
