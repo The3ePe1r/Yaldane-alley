@@ -42,7 +42,7 @@ export function mayorPanel({api,cinemaApi,eligible,teleport,refreshState,unlock,
     <div class="mayor-cinema">
       <label class="mayor-field">عنوان فیلم<input id="mpCinemaTitle" maxlength="120" placeholder="عنوان اکران"></label>
       <label class="mayor-field">انتخاب ویدیو (MP4 / WebM)<input id="mpCinemaFile" type="file" accept="video/mp4,video/webm"></label>
-      <label class="mayor-field">یا شناسه / لینک ویدیوی YouTube<input id="mpCinemaYoutube" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=..."></label>
+      <label class="mayor-field">یا شناسه / لینک ویدیوی YouTube<input id="mpCinemaYoutube" type="url" inputmode="url" value="https://www.youtube.com/watch?v=fJKI-A2xMH0" placeholder="https://www.youtube.com/watch?v=..."></label>
       <button type="button" id="mpCinemaYoutubeAdd">ثبت ویدیوی YouTube</button>
       <p id="mpCinemaFileInfo" class="mayor-muted">هنوز فایلی انتخاب نشده.</p>
       <div class="mayor-progress" id="mpCinemaProgress" hidden><div><span id="mpCinemaProgressBar"></span></div><small id="mpCinemaProgressText">۰٪</small></div>
