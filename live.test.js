@@ -1645,3 +1645,13 @@ test('cinema signed playback links are only issued for live players inside the a
   assert.match(video,/showBacking=!!movie&&state\.status!=='stopped'/)
   assert.match(video,/showVideo=showBacking&&state\.status!=='screen_off'/)
 })
+
+test('cinema browser and server modules pass Node syntax validation',async()=>{
+  const {spawnSync}=await import('node:child_process')
+  const {fileURLToPath}=await import('node:url')
+  for(const path of ['./api/cinema.js','./cinema-video.js','./mayor-panel.js','./ui.js','./village.js','./supabase-storage.js']){
+    const file=fileURLToPath(new URL(path,import.meta.url))
+    const result=spawnSync(process.execPath,['--check',file],{encoding:'utf8'})
+    assert.equal(result.status,0,path+' '+result.stderr)
+  }
+})
