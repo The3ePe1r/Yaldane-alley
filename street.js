@@ -1,3 +1,4 @@
+export const CINEMA_AREA=Object.freeze({id:'cinema',name:'سینما مهتاب',x:-12,z:31,entryX:-12,entryZ:12.24,minX:-24,maxX:0,minZ:12.2,maxZ:50})
 // One public recreation complex off the original street. No housing coordinates change.
 export const CAMP_AREA=Object.freeze({id:'yalda',name:'کمپ شب‌نشینی',x:-40,z:28,entryX:-40,entryZ:12.24,minX:-54,maxX:-26,minZ:20,maxZ:40})
 export function campWalkable(x,z){
@@ -7,7 +8,7 @@ export function campWalkable(x,z){
     x>=c.minX&&x<=c.maxX&&z>=c.minZ&&z<=c.maxZ)
 }
 export function cinemaWalkable(x,z){
-  const c={minX:-32,maxX:-8,minZ:12.2,maxZ:38,entryX:-20}
+  const c=CINEMA_AREA
   return Number.isFinite(x)&&Number.isFinite(z)&&(
     x>=c.minX&&x<=c.maxX&&z>=c.minZ&&z<=c.maxZ||
     Math.abs(x-c.entryX)<=3.4&&z>=11.5&&z<c.minZ)

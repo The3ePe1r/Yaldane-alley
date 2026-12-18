@@ -624,12 +624,12 @@ function cinemaHall(land,offset,solid){
   const wall='#28243a',velvet='#7f263e',goldTrim='!#f3c477'
   build(root,b=>{
     // A standalone enclosed auditorium: the entrance opens toward the street.
-    b(0,-.08,0,22.4,.22,25.4,'#51404e')
-    b(0,.045,0,21.8,.035,24.9,'#80616a')
-    b(0,7.18,0,22.5,.28,25.5,wall)
-    b(0,7.34,0,22.7,.12,25.7,snow)
+    b(0,-.08,0,22.4,.22,37.4,'#51404e')
+    b(0,.045,0,21.8,.035,36.9,'#80616a')
+    b(0,7.18,0,22.5,.28,37.5,wall)
+    b(0,7.34,0,22.7,.12,37.7,snow)
     for(const side of [-1,1]){
-      b(side*11.05,3.55,0,.32,7.1,25.2,wall)
+      b(side*11.05,3.55,0,.32,7.1,37.2,wall)
       for(let i=0;i<8;i++){
         const z=-10.4+i*2.85
         b(side*10.83,3.55,z,.10,5.8,2.1,velvet)
@@ -640,46 +640,46 @@ function cinemaHall(land,offset,solid){
     }
     // Rear wall is split around a wide, unobstructed entrance.
     for(const side of [-1,1]){
-      b(side*7.9,3.55,-12.45,6.8,7.1,.35,wall)
-      b(side*7.9,4.15,-12.22,6.3,5.9,.10,velvet)
-      b(side*7.9,4.15,-12.12,6.0,5.6,.06,'#51283e')
-      for(let i=0;i<5;i++)b(side*(5.2+i*.9),3.7,-12.02,.08,6.2,.12,goldTrim)
+      b(side*7.9,3.55,-18.45,6.8,7.1,.35,wall)
+      b(side*7.9,4.15,-18.22,6.3,5.9,.10,velvet)
+      b(side*7.9,4.15,-18.12,6.0,5.6,.06,'#51283e')
+      for(let i=0;i<5;i++)b(side*(5.2+i*.9),3.7,-18.02,.08,6.2,.12,goldTrim)
     }
     // A wide, continuous central carpet aisle from entrance to front stage.
-    b(0,.075,-.3,1.72,.06,22.6,'#7f2942')
-    b(0,.11,-.3,1.48,.018,22.4,goldTrim)
+    b(0,.075,-.3,1.72,.06,35.6,'#7f2942')
+    b(0,.11,-.3,1.48,.018,35.4,goldTrim)
     // Seven stepped seating terraces, split left/right to keep the aisle clear.
-    for(let row=0;row<7;row++){
-      const z=6-row*2.3,y=row*.18
+    for(let row=0;row<10;row++){
+      const z=11-row*2.35,y=row*.32
       for(const side of [-1,1]){
-        b(side*5.95,y/2,z,10.05,Math.max(.06,y),1.96,'#684a53')
-        b(side*5.95,y+.035,z,10.02,.07,1.92,'#a27b68')
-        b(side*5.95,y+.075,z,10,.025,1.88,goldTrim)
+        b(side*5.95,y/2,z,10.05,Math.max(.06,y),2.35,'#684a53')
+        b(side*5.95,y+.035,z,10.02,.07,2.32,'#a27b68')
+        b(side*5.95,y+.075,z,10,.025,2.30,goldTrim)
       }
     }
     // Screen, stage lip and heavy curtains at the front of the room.
-    b(0,.38,12.0,16.8,.76,1.2,velvet)
-    b(0,.81,12.0,16.5,.10,1.24,goldTrim)
-    b(0,4.12,12.25,15.4,7.1,.40,wall)
-    b(0,4.12,12.02,14.7,6.55,.10,'#e8edf5')
+    b(0,.38,18.0,16.8,.76,1.2,velvet)
+    b(0,.81,18.0,16.5,.10,1.24,goldTrim)
+    b(0,4.12,18.25,15.4,7.1,.40,wall)
+    b(0,4.12,18.02,14.7,6.55,.10,'#e8edf5')
     for(const side of [-1,1]){
-      b(side*7.72,3.95,12.05,.44,7.0,.38,velvet)
-      for(let i=0;i<9;i++)b(side*(7.5+i*.12),3.95,11.86,.13,6.8,.18,i%2?velvet:'#b33b50')
-      lamp(b,side*8.15,6.4,10.9,.25)
+      b(side*7.72,3.95,18.05,.44,7.0,.38,velvet)
+      for(let i=0;i<9;i++)b(side*(7.5+i*.12),3.95,17.86,.13,6.8,.18,i%2?velvet:'#b33b50')
+      lamp(b,side*8.15,6.4,16.9,.25)
     }
-    for(const x of [-8,-4,0,4,8])lamp(b,x,6.7,10.3,.17)
+    for(const x of [-8,-4,0,4,8])lamp(b,x,6.7,16.3,.17)
     // Entry portal frames the outside path but does not close the doorway.
     for(const side of [-1,1]){
-      b(side*8.6,2.2,-12.0,.32,4.4,.34,wood)
-      b(side*8.6,4.43,-12.0,.55,.18,.55,gold)
-      lamp(b,side*8.6,3.25,-11.8,.42)
+      b(side*8.6,2.2,-18.0,.32,4.4,.34,wood)
+      b(side*8.6,4.43,-18.0,.55,.18,.55,gold)
+      lamp(b,side*8.6,3.25,-17.8,.42)
     }
-    b(0,4.45,-12.0,17.6,.25,.38,velvet)
-    b(0,4.60,-12.0,17.8,.08,.42,snow)
+    b(0,4.45,-18.0,17.6,.25,.38,velvet)
+    b(0,4.60,-18.0,17.8,.08,.42,snow)
   })
   // Seventy independently reservable chairs, exactly ten per row.
   for(const seat of CINEMA_SEATS){
-    const g=group(root,seat.x-c.x,seat.elevation,seat.z-c.z,seat.yaw)
+    const g=group(root,seat.x-c.x,seat.elevation,seat.z-c.z,0)
     g.userData.action='campSeat:'+seat.id
     build(g,b=>{
       const fabric='#a52f4b'
@@ -700,8 +700,9 @@ function cinemaHall(land,offset,solid){
     solid(seat.x-offset,seat.z,.76,.82)
   }
   // The cinema is one collision region; keep its doorway and centre aisle clear.
-  for(const side of [-1,1])solid(c.x+side*11-offset,c.z,.32,25)
-  solid(c.x-offset,c.z-12.5,14,.32)
+  for(const side of [-1,1])solid(c.x+side*11-offset,c.z,.32,37)
+  for(const side of [-1,1])solid(c.x+side*7.9-offset,c.z-18.5,6.8,.32)
+  solid(c.x-offset,c.z+18.5,22,.32)
   return root
 }
 
@@ -730,7 +731,7 @@ export function landscape(scene,offset,solid,vents){
     }
     for(let j=0;j<32;j++){
       const x=rnd()*148-74,z=(j%2?1:-1)*(37+rnd()*25),h=z<0?4+rnd()*5:8+rnd()*11
-      if(z>0&&z<52&&(Math.abs(x-CAMP_AREA.x)<26||Math.abs(x-CINEMA_AREA.x)<14&&z>10&&z<52))continue
+      if(z>0&&(Math.abs(x-CAMP_AREA.x)<26&&z<52||Math.abs(x-CINEMA_AREA.x)<30&&z<66))continue
       for(let i=0;i<12;i++){
         const w=(13-i)*1.61
         b(x+i*.18,h*(i+.5)/12,z,w,h/12+.05,w,i>8?snow:'#475587',0,.78)
@@ -738,7 +739,7 @@ export function landscape(scene,offset,solid,vents){
     }
     for(let j=0;j<90;j++){
       const x=rnd()*123-61,z=j%2?-13-rnd()*23:24+rnd()*14,h=z<0?1.3+rnd()*.85+Math.abs(z)*.04:2+rnd()*4+Math.abs(z)*.08
-      if(z<0 && z>-23 || z>0 && Math.abs(x-20)<19 || z>0&&z<45&&Math.abs(x-CAMP_AREA.x)<19 || z>10&&z<45&&Math.abs(x-CINEMA_AREA.x)<14)continue
+      if(z<0 && z>-23 || z>0 && Math.abs(x-20)<19 || z>0&&z<45&&Math.abs(x-CAMP_AREA.x)<19 || z>8&&z<55&&Math.abs(x-CINEMA_AREA.x)<16)continue
       b(x,h/2,z,4,h,4,plaster[j%5])
       b(x,h,z,4.19,.25,4.27,snow)
       for(const a of [-1,1])b(x+a,h-1.3,z+(j%2?2:-2),.48,.76,.14,'!#ffba61')
@@ -747,7 +748,7 @@ export function landscape(scene,offset,solid,vents){
     for(let i=-7;i<=7;i++){
       const x=i*10+5
       for(const s of [-1,1]){
-        if(s===1 && x>10 && x<30)continue
+        if(s===1 && (x>10 && x<30||Math.abs(x-CINEMA_AREA.x)<15))continue
         const z=s===1?11.8:4.26
         pine(b,x,z,3+rnd()*3.4);solid(x-offset,z,1,1)
         if(i%2===0){
@@ -767,7 +768,7 @@ export function landscape(scene,offset,solid,vents){
     // The street continues into streamed lots beyond the original boundaries.
   })
   for(let i=-7;i<=7;i++){
-    if(i>=1&&i<=3||i*10===CAMP_AREA.entryX)continue
+    if(i>=1&&i<=3||i*10===CAMP_AREA.entryX||Math.abs(i*10-CINEMA_AREA.x)<16)continue
     frontage(group(land,i*10,0,13,Math.PI),i+13,false)
   }
   fruitShop(group(land,29.74,0,12.36,Math.PI))
