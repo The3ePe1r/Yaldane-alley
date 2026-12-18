@@ -1640,8 +1640,8 @@ test('cinema video uses the existing 70-seat hall, private uploads and server-au
   assert.match(panel,/mpCinemaCancel/)
   assert.match(build,/'cinema-video'/)
   assert.match(build,/'cinema-upload'/)
-  assert.match(upload,/Tus-Resumable/)
-  assert.match(upload,/x-signature/)
+  assert.match(upload,/xhr\.open\('PUT',signed\.url\)/)
+  assert.doesNotMatch(upload,/Tus-Resumable|x-signature/)
 })
 
 test('cinema screen is mounted and seating tiers only climb over front risers',async()=>{
