@@ -1408,8 +1408,10 @@ if(hosted){
     cinemaBusy=true;cinemaLastPoll=Date.now()
     try{
       let includeUrl=!cinemaState||cinemaState.state?.movie_id!==cinemaMovieId||Date.now()-cinemaUrlAt>60*60*1000
+      const previousUrl=cinemaState?.playUrl||null
       let data=await cinemaApi('state',{includeUrl})
       if(data.state?.movie_id&&data.state.movie_id!==cinemaMovieId&&!data.playUrl)data=await cinemaApi('state',{includeUrl:true})
+      if(!data.playUrl&&previousUrl&&data.state?.movie_id===cinemaMovieId)data.playUrl=previousUrl
       if(data.playUrl)cinemaUrlAt=Date.now()
       cinemaMovieId=data.state?.movie_id||null
       cinemaState=data
