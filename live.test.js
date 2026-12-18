@@ -1646,7 +1646,7 @@ test('cinema screen is mounted and seating tiers only climb over front risers',a
   const room=read('./room.js'),presence=read('./presence.js'),people=read('./people.js')
   assert.ok(village.includes('\\n  cinemaScreen(root)\\n')===false)
   assert.ok(village.includes('\n  cinemaScreen(root)\n'))
-  assert.match(village,/visible terrace risers are the only way up/)
+  assert.doesNotMatch(village,/side\\*10\\.2/)
   assert.match(village,/8\.6,Math\.max/)
   assert.match(street,/export function cinemaElevation/)
   assert.match(street,/export function cinemaCanClimb/)
