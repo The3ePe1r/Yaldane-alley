@@ -46,7 +46,7 @@ export default async function handler(req,res){
       const {title,playUrl,durationSeconds}=req.body||{}
       let parsed
       try{parsed=new URL(playUrl)}catch{return reply(res,400,{error:'لینک CDN معتبر نیست.'})}
-      if(parsed.protocol!=='https:'||!parsed.hostname.endsWith('.cdn.asset.aparat.com')||!/^\/aparat-video\/[a-f0-9-]+-\d+p\.mp4$/i.test(parsed.pathname)||!parsed.searchParams.has('wmsAuthSign'))return reply(res,400,{error:'فقط لینک مستقیم و امضاشدهٔ MP4 از CDN آپارات پذیرفته می‌شود.'})
+      if(parsed.protocol!=='https:'||!parsed.hostname.endsWith('.asset.aparat.com')||!/^\/aparat-video\/[a-f0-9-]+-\d+p\.mp4$/i.test(parsed.pathname)||!parsed.searchParams.has('wmsAuthSign'))return reply(res,400,{error:'فقط لینک مستقیم و امضاشدهٔ MP4 از CDN آپارات پذیرفته می‌شود.'})
       if(typeof title!=='string'||!title.trim()||title.trim().length>120)return reply(res,400,{error:'عنوان فیلم باید بین ۱ تا ۱۲۰ نویسه باشد.'})
       if(!Number.isFinite(durationSeconds)||durationSeconds<=0||durationSeconds>86400)return reply(res,400,{error:'مدت‌زمان فیلم معتبر نیست.'})
       const id=randomUUID()
