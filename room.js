@@ -10,7 +10,7 @@ import {mail,heavens} from './magic.js'
 import * as T from './three.module.js'
 import {plaza,ownHomeX,build,wood,dark,gold,red,blue,cream,parcel,present,envelope,jewel} from './models.js'
 import {furnish} from './house.js'
-import {street,nearby,rebaseX,nearDoor,snowballPath,scenerySlots,campWalkable,outdoorWalkable,CAMP_AREA} from './street.js'
+import {street,nearby,rebaseX,nearDoor,snowballPath,scenerySlots,campWalkable,cinemaWalkable,outdoorWalkable,CAMP_AREA} from './street.js'
 import {frontage,landscape,extension,grove,vacantPlot,scenery} from './village.js'
 import {campSeat,CAMPS,taxiPreview} from './city.js'
 import {taxiController,remoteTaxis} from './taxi.js'
@@ -761,7 +761,7 @@ function free(x,z,mayorMove=false){
   const post=Math.round(worldX/10)
   if(post!==2&&(post-2)%3===0&&Math.abs(worldX-post*10-2.2)<.26&&Math.abs(z-4.52)<.26)return false
   if(layout&&(x<woods[0].root.position.x+.5||x>woods[1].root.position.x-.5))return false
-  if(z>12.24&&campWalkable(worldX,z))return !obstacles.some(([a,b,w,d])=>Math.abs(x-a)<w&&Math.abs(z-b)<d)
+  if(z>12.24&&(campWalkable(worldX,z)||cinemaWalkable(worldX,z)))return !obstacles.some(([a,b,w,d])=>Math.abs(x-a)<w&&Math.abs(z-b)<d)
   if(Math.abs(worldX)>75&&Math.abs(Math.abs(worldX)%10-5)<.65&&(Math.abs(z-4.24)<.45||z>11.1))return false
   if(z>(Math.abs(x-market)<9.36?19.39:12.24))return false
   const passage=doorOpen||guestExitDoor()

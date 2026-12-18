@@ -631,7 +631,7 @@ function cinemaHall(land,offset,solid){
     for(const side of [-1,1]){
       b(side*11.05,3.55,0,.32,7.1,37.2,wall)
       for(let i=0;i<8;i++){
-        const z=-10.4+i*2.85
+        const z=-15.4+i*4.4
         b(side*10.83,3.55,z,.10,5.8,2.1,velvet)
         b(side*10.75,3.55,z,.08,5.35,1.8,'#49273a')
         b(side*10.66,3.55,z,.07,5.9,.09,goldTrim)
@@ -647,7 +647,18 @@ function cinemaHall(land,offset,solid){
     }
     // A wide, continuous central carpet aisle from entrance to front stage.
     b(0,.075,-.3,1.72,.06,35.6,'#7f2942')
-    b(0,.11,-.3,1.48,.018,35.4,goldTrim)
+    b(0,.11,-.3,1.48,.018,35.4,'#63243b')
+    for(const side of [-1,1]){
+      b(side*.79,.12,0,.06,.025,35.4,goldTrim)
+      for(let j=0;j<15;j++)b(side*.86,.13,-16+j*2.25,.12,.04,.22,'!#f0a85e')
+      b(side*10.8,1.0,-18.7,.45,2,.5,'#4d3449')
+      for(const x of [3.8,8.5]){b(side*x,2.4,-18.8,.48,4.8,.65,'#774456');b(side*x,4.85,-18.8,.78,.22,.85,goldTrim)}
+    }
+    b(0,5.25,-18.85,9.4,1.1,.38,'#4d253c')
+    b(0,5.88,-18.85,9.8,.13,.48,goldTrim)
+    b(0,4.65,-19.05,10.4,.15,1.3,'#9b4356')
+    for(let j=0;j<11;j++)b(-4.5+j*.9,4.5,-19.7,.16,.16,.15,'!#ffce87')
+    for(let j=0;j<6;j++){b(0,6.85,-13+j*5.2,21,.18,.24,'#49394e');for(const x of [-7,7])lamp(b,x,6.65,-13+j*5.2,.18)}
     // Seven stepped seating terraces, split left/right to keep the aisle clear.
     for(let row=0;row<10;row++){
       const z=11-row*2.35,y=row*.32
@@ -679,7 +690,7 @@ function cinemaHall(land,offset,solid){
   })
   // Seventy independently reservable chairs, exactly ten per row.
   for(const seat of CINEMA_SEATS){
-    const g=group(root,seat.x-c.x,seat.elevation,seat.z-c.z,0)
+    const g=group(root,seat.x-c.x,seat.elevation,seat.z-c.z,seat.yaw)
     g.userData.action='campSeat:'+seat.id
     build(g,b=>{
       const fabric='#a52f4b'
