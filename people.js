@@ -115,7 +115,7 @@ export function crowd(scene,camera,discard,taxiPose=()=>null,currentOffset=()=>0
       p.angle=info.yaw+Math.PI
       p.seated=info.seated
       p.actor=info.actor;p.taxi=info.taxi??null
-      p.elevation=info.mayor&&Number.isFinite(info.elevation)?Math.max(0,Math.min(5.41,info.elevation)):0
+      p.elevation=Number.isFinite(info.elevation)?Math.max(0,Math.min(5.41,info.elevation)):0
       const shot=info.snowballs?.at(-1)
       if(shot&&p.snowId!==shot.id){p.snowId=shot.id;if(!fresh)p.throwTime=.65}
       if(info.emote&&info.emote.at!==p.emoteAt){
@@ -133,7 +133,7 @@ export function crowd(scene,camera,discard,taxiPose=()=>null,currentOffset=()=>0
       if(passenger)root.position.set(passenger.x-currentOffset(),0,passenger.z)
       else root.position.lerp(goal,still?1:1-Math.exp(-dt*2.7))
       p.air=Math.max(0,(p.air||0)-dt)
-      root.position.y=passenger?0:p.seated?0:(p.elevation||0)+6*p.air*(.66-p.air)
+      root.position.y=passenger?0:(p.elevation||0)+(p.seated?0:6*p.air*(.66-p.air))
       const dist=root.position.distanceTo(camera.position)
       root.visible=p.home==null
         ?camera.position.z>=3.35&&dist>1.65
