@@ -1,10 +1,12 @@
 const storageBase='https://wbubycplwlrynveptjwp.storage.supabase.co/storage/v1'
 const tusEndpoint=storageBase+'/upload/resumable'
 const chunkSize=6*1024*1024
+let activeXhr=null,cancelRequested=false
+export function cancelCinemaUpload(){cancelRequested=true;activeXhr?.abort()}
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 function request(method,url,headers,body,onProgress,onXhr){
   return new Promise((resolve,reject)=>{
-    const xhr=new XMLHttpRequest();onXhr?.(xhr);xhr.open(method,url)
+    if(cancelRequested)return reject(Object.assign(Error('آپلود لغو شد.'),{cancelled:true}))\n    const xhr=new XMLHttpRequest();activeXhr=xhr;onXhr?.(xhr);xhr.open(method,url)
     for(const [name,value] of Object.entries(headers||{}))xhr.setRequestHeader(name,value)
     if(onProgress&&xhr.upload)xhr.upload.onprogress=e=>{if(e.lengthComputable)onProgress(e.loaded)}
     xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve(xhr):reject(Object.assign(Error('Storage request failed ('+xhr.status+').'),{status:xhr.status}))
@@ -14,7 +16,7 @@ function request(method,url,headers,body,onProgress,onXhr){
   })
 }
 const b64=value=>btoa(value)
-export async function uploadCinemaFile(file,signed,{onProgress=()=>{},onXhr=()=>{}}={}){
+export async function uploadCinemaFile(file,signed,{onProgress=()=>{},onXhr=()=>{}}={}){\n  cancelRequested=false
   if(file.size<=6*1024*1024){
     const raw=signed.url||('/object/upload/sign/cinema-videos/'+signed.path)
     const path=raw.startsWith('http')?raw:storageBase+(raw.startsWith('/storage/v1')?raw.slice(11):raw.startsWith('/')?raw:'/'+raw)
@@ -38,7 +40,7 @@ export async function uploadCinemaFile(file,signed,{onProgress=()=>{},onXhr=()=>
   if(!location)throw Error('Storage شناسهٔ آپلود ادامه‌پذیر را برنگرداند.')
   const target=new URL(location,tusEndpoint).href
   let offset=0,retries=0
-  while(offset<file.size){
+  while(offset<file.size){\n    if(cancelRequested)throw Object.assign(Error('آپلود لغو شد.'),{cancelled:true})
     const end=Math.min(file.size,offset+chunkSize),start=offset
     try{
       const response=await request('PATCH',target,{
