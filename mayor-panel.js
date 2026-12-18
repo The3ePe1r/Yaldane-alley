@@ -190,9 +190,11 @@ export function mayorPanel({api,cinemaApi,eligible,teleport,refreshState,unlock,
       v.src=url
     })
   }
-  q('#mpCinemaFile').onchange=()=>{
+  q('#mpCinemaFile').onchange=async()=>{
     const file=q('#mpCinemaFile').files?.[0]
-    q('#mpCinemaFileInfo').textContent=file?file.name+' · '+cinemaBytes(file.size):'هنوز فایلی انتخاب نشده.'
+    if(!file){q('#mpCinemaFileInfo').textContent='هنوز فایلی انتخاب نشده.';return}
+    q('#mpCinemaFileInfo').textContent=file.name+' · '+cinemaBytes(file.size)+' · در حال بررسی مدت‌زمان…'
+    try{const duration=await probeDuration(file);if(q('#mpCinemaFile').files?.[0]===file)q('#mpCinemaFileInfo').textContent=file.name+' · '+cinemaBytes(file.size)+' · '+cinemaTime(duration)}catch(e){q('#mpCinemaFileInfo').textContent=file.name+' · '+cinemaBytes(file.size)+' · '+e.message}
   }
   q('#mpCinemaUpload').onclick=async()=>{
     const file=q('#mpCinemaFile').files?.[0],title=q('#mpCinemaTitle').value.trim()
