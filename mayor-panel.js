@@ -163,8 +163,9 @@ export function mayorPanel({api,cinemaApi,eligible,teleport,refreshState,unlock,
     const status=cinemaState?.status||'stopped'
     q('#mpCinemaStatus').textContent=(current?'اکران: '+current.title:'فیلمی انتخاب نشده')+' · '+({playing:'در حال پخش',paused:'متوقف موقت',stopped:'متوقف',screen_off:'پرده خاموش'}[status]||status)
     const duration=Number(current?.duration_seconds)||0
-    q('#mpCinemaSeek').max=String(duration);q('#mpCinemaSeek').value=String(Math.min(duration,Number(cinemaState?.position_seconds)||0))
-    q('#mpCinemaTime').textContent=cinemaTime(cinemaState?.position_seconds)+' / '+cinemaTime(duration)
+    const position=status==='playing'&&Number.isFinite(Number(cinemaState?.anchor_server_ms))?Math.max(0,(Date.now()+cinemaServerOffset-Number(cinemaState.anchor_server_ms))/1000):Number(cinemaState?.position_seconds)||0
+    q('#mpCinemaSeek').max=String(duration);if(document.activeElement!==q('#mpCinemaSeek'))q('#mpCinemaSeek').value=String(Math.min(duration,position))
+    q('#mpCinemaTime').textContent=cinemaTime(position)+' / '+cinemaTime(duration)+' · '+cinemaTime(Math.max(0,duration-position))+' باقی
     q('#mpCinemaVolume').value=String(cinemaState?.volume??70)
     q('#mpCinemaVolumeValue').textContent=number(cinemaState?.volume??70)+'٪'
   }
