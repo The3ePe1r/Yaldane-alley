@@ -40,10 +40,9 @@ export function mayorPanel({api,cinemaApi,eligible,teleport,refreshState,unlock,
     <p class="mayor-muted">ویدیو را در آپارات بارگذاری کن و لینک مستقیم MP4 از CDN را اینجا ثبت کن.</p><p id="mpCinemaStorageUsage" class="mayor-muted">فیلم‌ها در Supabase فقط به‌صورت اطلاعات و لینک ذخیره می‌شوند.</p>
     <div class="mayor-cinema">
       <label class="mayor-field">عنوان فیلم<input id="mpCinemaTitle" maxlength="120" placeholder="عنوان اکران"></label>
-      <label class="mayor-field">انتخاب ویدیو (MP4 / WebM)<input id="mpCinemaFile" type="file" accept="video/mp4,video/webm"></label>
-      <p id="mpCinemaFileInfo" class="mayor-muted">هنوز فایلی انتخاب نشده.</p>
-      <div class="mayor-progress" id="mpCinemaProgress" hidden><div><span id="mpCinemaProgressBar"></span></div><small id="mpCinemaProgressText">۰٪</small></div>
-      <div class="mayor-actions"><button type="button" class="primary" id="mpCinemaUpload">آپلود / جایگزینی فیلم</button><button type="button" id="mpCinemaCancel" disabled>لغو آپلود</button></div>
+      <label class="mayor-field">لینک مستقیم CDN آپارات<input id="mpCinemaUrl" type="url" inputmode="url" placeholder="https://…cdn.asset.aparat.com/aparat-video/…mp4?wmsAuthSign=…"></label>
+      <label class="mayor-field">مدت‌زمان فیلم (ثانیه)<input id="mpCinemaDuration" type="number" min="1" max="86400" step="1" placeholder="مثلاً 3600"></label>
+      <div class="mayor-actions"><button type="button" class="primary" id="mpCinemaRegister">ثبت فیلم در کتابخانه</button></div>
       <h4>کتابخانهٔ فیلم‌ها</h4><div id="mpCinemaMovies" class="mayor-cinema-movies"></div>
       <div class="mayor-cinema-player">
         <p id="mpCinemaStatus" role="status">در حال دریافت وضعیت اکران…</p>
