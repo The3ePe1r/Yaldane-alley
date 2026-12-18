@@ -10,7 +10,13 @@ function request(method,url,headers,body,onProgress,onXhr){
     const xhr=new XMLHttpRequest();activeXhr=xhr;onXhr?.(xhr);xhr.open(method,url)
     for(const [name,value] of Object.entries(headers||{}))xhr.setRequestHeader(name,value)
     if(onProgress&&xhr.upload)xhr.upload.onprogress=e=>{if(e.lengthComputable)onProgress(e.loaded)}
-    xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve(xhr):reject(Object.assign(Error('Storage request failed ('+xhr.status+').'),{status:xhr.status}))
+    xhr.onload=()=>{
+      if(xhr.status>=200&&xhr.status<300)return resolve(xhr)
+      let detail=''
+      try{const data=JSON.parse(xhr.responseText||'{}');detail=data.message||data.error||data.msg||''}catch{}
+      const message=detail?('Storage '+xhr.status+': '+detail):('Storage request failed ('+xhr.status+').')
+      reject(Object.assign(Error(message),{status:xhr.status,responseText:xhr.responseText||''}))
+    }
     xhr.onerror=()=>reject(Error('اتصال به Storage قطع شد.'))
     xhr.onabort=()=>reject(Object.assign(Error('آپلود لغو شد.'),{cancelled:true}))
     xhr.send(body??null)
@@ -19,13 +25,6 @@ function request(method,url,headers,body,onProgress,onXhr){
 const b64=value=>btoa(value)
 export async function uploadCinemaFile(file,signed,{onProgress=()=>{},onXhr=()=>{}}={}){
   cancelRequested=false
-  if(file.size<=6*1024*1024){
-    const raw=signed.url||('/object/upload/sign/cinema-videos/'+signed.path)
-    const path=raw.startsWith('http')?raw:storageBase+(raw.startsWith('/storage/v1')?raw.slice(11):raw.startsWith('/')?raw:'/'+raw)
-    const target=path+(path.includes('?')?'&':'?')+'token='+encodeURIComponent(signed.token)
-    await request('PUT',target,{'Content-Type':file.type},file,onProgress,onXhr)
-    return {resumable:false}
-  }
   const metadata=[
     'bucketName '+b64('cinema-videos'),
     'objectName '+b64(signed.path),
