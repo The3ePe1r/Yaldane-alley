@@ -6,9 +6,15 @@ export function campWalkable(x,z){
     Math.abs(x-c.entryX)<=3.4&&z>=11.5&&z<=c.minZ+.5||
     x>=c.minX&&x<=c.maxX&&z>=c.minZ&&z<=c.maxZ)
 }
+export function cinemaWalkable(x,z){
+  const c={minX:-32,maxX:-8,minZ:12.2,maxZ:38,entryX:-20}
+  return Number.isFinite(x)&&Number.isFinite(z)&&(
+    x>=c.minX&&x<=c.maxX&&z>=c.minZ&&z<=c.maxZ||
+    Math.abs(x-c.entryX)<=3.4&&z>=11.5&&z<c.minZ)
+}
 export function outdoorWalkable(x,z){
   return Number.isFinite(x)&&Number.isFinite(z)&&Math.abs(x)<=1e7&&(
-    z>=3.35&&z<=(Math.abs(x-20)<9.36?19.39:12.24)||campWalkable(x,z))
+    z>=3.35&&z<=(Math.abs(x-20)<9.36?19.39:12.24)||campWalkable(x,z)||cinemaWalkable(x,z))
 }
 // Alternate left and right from the first lot, without moving existing homes.
 export function lot(index){
