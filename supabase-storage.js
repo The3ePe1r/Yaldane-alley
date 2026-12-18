@@ -7,4 +7,4 @@ async function storage(op,name,extra={}){
  return res.json()
 }
 export async function get(name){const {row}=await storage('get',name);return row?{stream:new Response(JSON.stringify(row.body)).body,blob:{etag:row.version}}:null}
-export async function put(name,body,options){return storage('put',name,{body:JSON.parse(body),version:options.ifMatch??null})}
+export async function put(name,body,options){return storage('put',name,{body:JSON.parse(body),version:options.ifMatch??null})}\nexport async function cinemaStorage(op,extra={}){return storage(op,'cinema-videos',extra)}
