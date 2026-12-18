@@ -1639,6 +1639,25 @@ test('cinema video uses the existing 70-seat hall, private uploads and server-au
   assert.match(upload,/x-signature/)
 })
 
+test('cinema screen is mounted and all ten seating tiers have walkable side stairs',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
+  const village=read('./village.js'),street=read('./street.js'),controls=read('./controls.js')
+  const room=read('./room.js'),presence=read('./presence.js'),people=read('./people.js')
+  assert.match(village,/\\n  cinemaScreen\\(root\\)/) // escaped-newline regression guard
+  assert.match(village,/\\n  cinemaScreen\\(root\\)/)===false
+  assert.match(village,/\\n/)===false
+  assert.match(village,/cinemaScreen\\(root\\)\\s*\\n/)
+  assert.match(village,/side\\*10\\.2/)
+  assert.match(village,/8\\.6,Math\\.max/)
+  assert.match(street,/export function cinemaElevation/)
+  assert.match(controls,/elevation=\\(\\)=>0/)
+  assert.match(room,/cinemaElevation\\(camera\\.position\\.x\\+offset/)
+  assert.match(presence,/const stairs=cinemaElevation\\(x,z\\)/)
+  assert.match(people,/p\\.elevation=Number\\.isFinite\\(info\\.elevation\\)/)
+  assert.match(people,/p\\.elevation\\|\\|0/)
+})
+
 test('cinema signed playback links are only issued for live players inside the auditorium',async()=>{
   const {readFileSync}=await import('node:fs')
   const api=readFileSync(new URL('./api/cinema.js',import.meta.url),'utf8')
@@ -1654,7 +1673,7 @@ test('cinema signed playback links are only issued for live players inside the a
 test('cinema browser and server modules pass Node syntax validation',async()=>{
   const {spawnSync}=await import('node:child_process')
   const {fileURLToPath}=await import('node:url')
-  for(const path of ['./api/cinema.js','./cinema-video.js','./mayor-panel.js','./ui.js','./village.js','./supabase-storage.js','./cinema-upload.js']){
+  for(const path of ['./api/cinema.js','./cinema-video.js','./mayor-panel.js','./ui.js','./village.js','./supabase-storage.js' ,'./cinema-upload.js','./controls.js','./presence.js','./people.js','./room.js','./street.js']){
     const file=fileURLToPath(new URL(path,import.meta.url))
     const result=spawnSync(process.execPath,['--check',file],{encoding:'utf8'})
     assert.equal(result.status,0,path+' '+result.stderr)
