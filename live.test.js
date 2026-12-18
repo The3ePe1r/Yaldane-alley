@@ -541,8 +541,10 @@ test('receive-only WebRTC never requests microphone and answers a speaking peer'
     constructor(){this.iceGatheringState='complete';this.connectionState='new';this.tracks=[];this.transceivers=[];pcs.push(this)}
     addTrack(track){this.tracks.push(track)}
     addTransceiver(kind,opts){this.transceivers.push({kind,...opts})}
-    async createOffer(){return {type:'offer',sdp:'v=0\\r\\na=candidate:1'}}
-    async createAnswer(){return {type:'answer',sdp:'v=0\\r\\na=candidate:1'}}
+    async createOffer(){return {type:'offer',sdp:'v=0\\r\
+a=candidate:1'}}
+    async createAnswer(){return {type:'answer',sdp:'v=0\\r\
+a=candidate:1'}}
     async setLocalDescription(d){this.localDescription=d;this.signalingState=d.type==='offer'?'have-local-offer':'stable'}
     async setRemoteDescription(d){this.remoteDescription=d;this.signalingState=d.type==='offer'?'have-remote-offer':'stable'}
     close(){this.connectionState='closed'}
@@ -627,7 +629,8 @@ test('streamed village produces detailed deterministic geometry on both sides',a
   const noop=()=>{}
   const colors=Object.fromEntries(['wood','dark','blue','gold','cream','red','snow'].map(k=>[k,k]))
   const context={...colors,roadSamples,ROAD_STEP,group,build,jewel:noop,lamp:noop,arch:noop,vase:noop,present:noop,parcel:noop,envelope:noop}
-  runInNewContext(source.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'\nthis.generate={extension,scenery}',context)
+  runInNewContext(source.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'
+this.generate={extension,scenery}',context)
   function generate(kind,slot){
     draws.length=0
     context.generate[kind]({},slot)
@@ -1211,7 +1214,8 @@ test('campfire flames, embers and smoke have stable finite bounded motion with g
   const {runInNewContext}=await import('node:vm')
   const source=readFileSync(new URL('./village.js',import.meta.url),'utf8')
   const ctx={}
-  runInNewContext(source.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'\nthis.motion={campfireParticle,campfireFlicker}',ctx)
+  runInNewContext(source.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'
+this.motion={campfireParticle,campfireFlicker}',ctx)
   const {campfireParticle:particle,campfireFlicker:flicker}=ctx.motion
   for(const seed of [-40,16.45,23.55]){
     for(const t of [0,.001,1,100,10000]){
@@ -1251,7 +1255,8 @@ test('asphalt is batched, world-locked and continuous through streamed road tile
   const {roadSamples,ROAD_STEP}=await import('./street.js')
   const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
   const context={roadSamples,ROAD_STEP,snow:'#dce7ff'}
-  runInNewContext(read('./village.js').replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'\nthis.road=road',context)
+  runInNewContext(read('./village.js').replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'
+this.road=road',context)
   function draw(origin,left,right){
     const rows=[]
     context.road((...a)=>rows.push([Math.round((a[0]+origin)*1e9)/1e9,...a.slice(1)]),origin,left,right)
@@ -1282,7 +1287,8 @@ test('winter snowfall remains bounded, varied and stable across world rebases',a
   const s=readFileSync(new URL('./village.js',import.meta.url),'utf8')
   // Imports are stripped from the isolated VM, so provide the exact world constant.
   const ctx={CINEMA_AREA:{x:-12,z:31}}
-  runInNewContext(s.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'\nthis.pose=snowflakePose',ctx)
+  runInNewContext(s.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'
+this.pose=snowflakePose',ctx)
   const sizes=new Set()
   for(const px of [-10000000,-1000,0,1000,10000000])for(const time of [0,1.3,1e7]){
     for(let i=0;i<150;i++){
@@ -1306,7 +1312,8 @@ test('snow coverage is visibly increased without changing road width or hiding a
   const {roadSamples,ROAD_STEP}=await import('./street.js')
   const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
   const s=read('./village.js'),ctx={roadSamples,ROAD_STEP,snow:'#dce7ff'}
-  runInNewContext(s.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'\nthis.road=road',ctx)
+  runInNewContext(s.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'
+this.road=road',ctx)
   const rows=[]
   ctx.road((...a)=>rows.push(a),0,-75,75)
   const area=rows.filter(a=>a[1]>.044&&a[1]<.10&&['#dce7ff','#b9c9e5'].includes(a[6])).reduce((sum,a)=>sum+a[3]*a[5],0)
@@ -1631,7 +1638,10 @@ test('cinema video uses the existing 70-seat hall, private uploads and server-au
   assert.match(api,/cinemaStorage\('cinema-upload-url'/)
   assert.match(panel,/data-tab="cinema"/)
   assert.match(panel,/mpCinemaCancel/)
-  assert.match(build,/'cinema-video'/)\n  assert.match(build,/'cinema-upload'/)\n  assert.match(upload,/Tus-Resumable/)\n  assert.match(upload,/x-signature/)
+  assert.match(build,/'cinema-video'/)
+  assert.match(build,/'cinema-upload'/)
+  assert.match(upload,/Tus-Resumable/)
+  assert.match(upload,/x-signature/)
 })
 
 test('cinema signed playback links are only issued for live players inside the auditorium',async()=>{
