@@ -1633,3 +1633,15 @@ test('cinema video uses the existing 70-seat hall, private uploads and server-au
   assert.match(panel,/mpCinemaCancel/)
   assert.match(build,/'cinema-video'/)
 })
+
+test('cinema signed playback links are only issued for live players inside the auditorium',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const api=readFileSync(new URL('./api/cinema.js',import.meta.url),'utf8')
+  const video=readFileSync(new URL('./cinema-video.js',import.meta.url),'utf8')
+  assert.match(api,/includeUrl===true/)
+  assert.match(api,/cinemaWalkable\(current\.x,current\.z\)/)
+  assert.match(api,/p\.home==null/)
+  assert.match(api,/Date\.now\(\)-p\.at<10000/)
+  assert.match(video,/showBacking=!!movie&&state\.status!=='stopped'/)
+  assert.match(video,/showVideo=showBacking&&state\.status!=='screen_off'/)
+})
