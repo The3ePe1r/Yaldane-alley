@@ -98,7 +98,7 @@ export default async function handler(req,res){
       }else if(command==='screenOff'){
         status='screen_off';anchor=null
       }else if(command==='screenOn'){
-        status=movieId?'paused':'stopped';anchor=null
+        status=(movieId||youtubeVideoId)?'paused':'stopped';anchor=null
       }else return reply(res,400,{error:'فرمان سینما شناخته نشد.'})
       const data=await cinemaStorage('cinema-state-set',{movie_id:movieId,status,position_seconds:position,anchor_server_ms:anchor,volume})
       return res.status(200).json({...data,serverTime:now})
