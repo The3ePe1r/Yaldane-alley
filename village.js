@@ -1,6 +1,6 @@
 import {mist} from './effects.js'
 import {roadSamples,ROAD_STEP,CAMP_AREA} from './street.js'
-import {SQUARE_FIRES,COMPLEX} from './city.js'
+import {SQUARE_FIRES,COMPLEX,CINEMA_SEATS,CINEMA_AREA} from './city.js'
 import {courtyard,boutique} from './winter.js'
 import * as T from './three.module.js'
 import {group,build,wood,dark,blue,gold,cream,red,snow,jewel,lamp,arch,vase,present,parcel,envelope,campLights} from './models.js'
@@ -618,6 +618,93 @@ export function snowflakePose(i,t,px,pz,offset,out){
   return out
 }
 
+
+function cinemaHall(land,offset,solid){
+  const c=CINEMA_AREA,root=group(land,c.x,0,c.z)
+  const wall='#28243a',velvet='#7f263e',goldTrim='!#f3c477'
+  build(root,b=>{
+    // A standalone enclosed auditorium: the entrance opens toward the street.
+    b(0,-.08,0,22.4,.22,25.4,'#51404e')
+    b(0,.045,0,21.8,.035,24.9,'#80616a')
+    b(0,7.18,0,22.5,.28,25.5,wall)
+    b(0,7.34,0,22.7,.12,25.7,snow)
+    for(const side of [-1,1]){
+      b(side*11.05,3.55,0,.32,7.1,25.2,wall)
+      for(let i=0;i<8;i++){
+        const z=-10.4+i*2.85
+        b(side*10.83,3.55,z,.10,5.8,2.1,velvet)
+        b(side*10.75,3.55,z,.08,5.35,1.8,'#49273a')
+        b(side*10.66,3.55,z,.07,5.9,.09,goldTrim)
+        lamp(b,side*10.57,5.85,z,.22)
+      }
+    }
+    // Rear wall is split around a wide, unobstructed entrance.
+    for(const side of [-1,1]){
+      b(side*7.9,3.55,-12.45,6.8,7.1,.35,wall)
+      b(side*7.9,4.15,-12.22,6.3,5.9,.10,velvet)
+      b(side*7.9,4.15,-12.12,6.0,5.6,.06,'#51283e')
+      for(let i=0;i<5;i++)b(side*(5.2+i*.9),3.7,-12.02,.08,6.2,.12,goldTrim)
+    }
+    // A wide, continuous central carpet aisle from entrance to front stage.
+    b(0,.075,-.3,1.72,.06,22.6,'#7f2942')
+    b(0,.11,-.3,1.48,.018,22.4,goldTrim)
+    // Seven stepped seating terraces, split left/right to keep the aisle clear.
+    for(let row=0;row<7;row++){
+      const z=6-row*2.3,y=row*.18
+      for(const side of [-1,1]){
+        b(side*5.95,y/2,z,10.05,Math.max(.06,y),1.96,'#684a53')
+        b(side*5.95,y+.035,z,10.02,.07,1.92,'#a27b68')
+        b(side*5.95,y+.075,z,10,.025,1.88,goldTrim)
+      }
+    }
+    // Screen, stage lip and heavy curtains at the front of the room.
+    b(0,.38,12.0,16.8,.76,1.2,velvet)
+    b(0,.81,12.0,16.5,.10,1.24,goldTrim)
+    b(0,4.12,12.25,15.4,7.1,.40,wall)
+    b(0,4.12,12.02,14.7,6.55,.10,'#e8edf5')
+    for(const side of [-1,1]){
+      b(side*7.72,3.95,12.05,.44,7.0,.38,velvet)
+      for(let i=0;i<9;i++)b(side*(7.5+i*.12),3.95,11.86,.13,6.8,.18,i%2?velvet:'#b33b50')
+      lamp(b,side*8.15,6.4,10.9,.25)
+    }
+    for(const x of [-8,-4,0,4,8])lamp(b,x,6.7,10.3,.17)
+    // Entry portal frames the outside path but does not close the doorway.
+    for(const side of [-1,1]){
+      b(side*8.6,2.2,-12.0,.32,4.4,.34,wood)
+      b(side*8.6,4.43,-12.0,.55,.18,.55,gold)
+      lamp(b,side*8.6,3.25,-11.8,.42)
+    }
+    b(0,4.45,-12.0,17.6,.25,.38,velvet)
+    b(0,4.60,-12.0,17.8,.08,.42,snow)
+  })
+  // Seventy independently reservable chairs, exactly ten per row.
+  for(const seat of CINEMA_SEATS){
+    const g=group(root,seat.x-c.x,seat.elevation,seat.z-c.z,seat.yaw)
+    g.userData.action='campSeat:'+seat.id
+    build(g,b=>{
+      const fabric='#a52f4b'
+      for(const x of [-.29,.29])for(const z of [-.27,.27]){
+        b(x,.22,z,.09,.44,.09,wood)
+        b(x,.045,z,.13,.09,.13,goldTrim)
+      }
+      b(0,.43,0,.82,.16,.78,wall)
+      b(0,.54,0,.76,.14,.72,fabric)
+      b(0,1.03,.30,.82,1.0,.15,velvet)
+      b(0,1.02,.39,.68,.82,.045,fabric)
+      b(0,1.47,.39,.84,.09,.19,goldTrim)
+      for(const side of [-1,1]){
+        b(side*.39,.69,0,.12,.42,.76,wood)
+        b(side*.39,.91,0,.15,.08,.80,goldTrim)
+      }
+    })
+    solid(seat.x-offset,seat.z,.76,.82)
+  }
+  // The cinema is one collision region; keep its doorway and centre aisle clear.
+  for(const side of [-1,1])solid(c.x+side*11-offset,c.z,.32,25)
+  solid(c.x-offset,c.z-12.5,14,.32)
+  return root
+}
+
 export function landscape(scene,offset,solid,vents){
   const rnd=random(451)
   scene.background=new T.Color('#14204e')
@@ -643,7 +730,7 @@ export function landscape(scene,offset,solid,vents){
     }
     for(let j=0;j<32;j++){
       const x=rnd()*148-74,z=(j%2?1:-1)*(37+rnd()*25),h=z<0?4+rnd()*5:8+rnd()*11
-      if(z>0&&z<52&&Math.abs(x-CAMP_AREA.x)<26)continue
+      if(z>0&&z<52&&(Math.abs(x-CAMP_AREA.x)<26||Math.abs(x-CINEMA_AREA.x)<14&&z>10&&z<52))continue
       for(let i=0;i<12;i++){
         const w=(13-i)*1.61
         b(x+i*.18,h*(i+.5)/12,z,w,h/12+.05,w,i>8?snow:'#475587',0,.78)
@@ -651,7 +738,7 @@ export function landscape(scene,offset,solid,vents){
     }
     for(let j=0;j<90;j++){
       const x=rnd()*123-61,z=j%2?-13-rnd()*23:24+rnd()*14,h=z<0?1.3+rnd()*.85+Math.abs(z)*.04:2+rnd()*4+Math.abs(z)*.08
-      if(z<0 && z>-23 || z>0 && Math.abs(x-20)<19 || z>0&&z<45&&Math.abs(x-CAMP_AREA.x)<19)continue
+      if(z<0 && z>-23 || z>0 && Math.abs(x-20)<19 || z>0&&z<45&&Math.abs(x-CAMP_AREA.x)<19 || z>10&&z<45&&Math.abs(x-CINEMA_AREA.x)<14)continue
       b(x,h/2,z,4,h,4,plaster[j%5])
       b(x,h,z,4.19,.25,4.27,snow)
       for(const a of [-1,1])b(x+a,h-1.3,z+(j%2?2:-2),.48,.76,.14,'!#ffba61')
@@ -691,6 +778,7 @@ export function landscape(scene,offset,solid,vents){
   const campAnimations=SQUARE_FIRES.map(camp=>campScene(land,camp,offset,solid))
   const complex=complexCamp(land,offset,solid)
   campAnimations.push(complex)
+  cinemaHall(land,offset,solid)
   solid(20-offset,14,3.54,3.54)
   for(const s of [-1,1]){
     cornerShop(group(land,20+s*10,0,16.56,-s*Math.PI/2),s)

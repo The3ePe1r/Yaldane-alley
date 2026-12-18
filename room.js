@@ -315,7 +315,7 @@ export function requestCampSeat(id){
   if(seat.zone){
     if(snowPeers.some(p=>p.campSeat===id))return false
     const origin=camera.position.clone()
-    const target=new T.Vector3(seat.x-offset,1.39,seat.z)
+    const target=new T.Vector3(seat.x-offset,1.39+(seat.elevation||0),seat.z)
     camera.userData.seat={origin,target,campSeat:seat.id,optimistic:true}
     camera.position.copy(target)
     camera.rotation.set(-.09,seat.yaw,0,'YXZ')
@@ -336,7 +336,7 @@ export function confirmCampSeat(requested,granted){
   pendingCampSeat=null
   const seat=campSeat(granted),pos=outsidePosition()
   if(granted!==requested||!seat||!pos||seated()||Math.hypot(pos.x-seat.x,pos.z-seat.z)>2.2)return false
-  camera.userData.seat={origin:camera.position.clone(),target:new T.Vector3(seat.x-offset,1.39,seat.z),campSeat:seat.id}
+  camera.userData.seat={origin:camera.position.clone(),target:new T.Vector3(seat.x-offset,1.39+(seat.elevation||0),seat.z),campSeat:seat.id}
   camera.rotation.set(-.09,seat.yaw,0,'YXZ')
   return true
 }

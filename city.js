@@ -66,7 +66,15 @@ const snowSeats=[-33.7,-31.9].map((x,i)=>seat('snow',i,x,38,-32,34,'logs'))
 export const COMPLEX=Object.freeze({...CAMP_AREA,seats:Object.freeze([...ring,...teaSeats,...roofSeats,...musicSeats,...snowSeats])})
 // Only one destination. The old fires remain ordinary square seating.
 export const CAMPS=Object.freeze([COMPLEX])
-export const CAMP_SEATS=Object.freeze([...SQUARE_FIRES.flatMap(c=>c.seats),...COMPLEX.seats])
+// Dedicated 70-seat auditorium. Ten seats per row, split around a clear centre aisle.
+export const CINEMA_AREA=Object.freeze({id:'cinema',name:'سینمای کوچهٔ انار',x:-20,z:25,entryX:-20,entryZ:12.24,minX:-32,maxX:-8,minZ:12.2,maxZ:38})
+export const CINEMA_SEATS=Object.freeze(Array.from({length:7},(_,row)=>
+  [-1,1].flatMap(side=>Array.from({length:5},(_,col)=>{
+    const x=-20+side*(2.15+col*1.82),z=31-row*2.3
+    return Object.freeze({id:`cinema-${row+1}-${side<0?'L':'R'}-${col+1}`,x,z,yaw:0,elevation:row*.18,row:row+1})
+  }))
+).flat())
+export const CAMP_SEATS=Object.freeze([...SQUARE_FIRES.flatMap(c=>c.seats),...COMPLEX.seats,...CINEMA_SEATS])
 export function campSeat(id){return CAMP_SEATS.find(s=>s.id===id)}
 // Called inside the existing compare-and-swap presence write. A lease is
 // inherited from the active presence row and disappears on leave/expiry.
