@@ -67,7 +67,8 @@ export function mayorPanel({api,cinemaApi,eligible,teleport,refreshState,unlock,
     for(const b of panel.querySelectorAll('[data-tab]'))b.setAttribute('aria-pressed',String(b.dataset.tab===name))
     for(const page of panel.querySelectorAll('[data-page]'))page.hidden=page.dataset.page!==name
     q('.mayor-content').scrollTop=0
-    if(name==='map')refresh(true)\n    if(name==='cinema')refreshCinema()
+    if(name==='map')refresh(true)
+    if(name==='cinema')refreshCinema()
   }
   for(const b of panel.querySelectorAll('[data-tab]'))b.onclick=()=>selectTab(b.dataset.tab)
   function ranges(){for(const id of ['Speed','Jump','Altitude'])q('#mp'+id+'Value').textContent=number(q('#mp'+id).value)}
