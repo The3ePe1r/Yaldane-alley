@@ -1685,7 +1685,7 @@ test('cinema terraces can only be climbed over their front risers',async()=>{
   const {cinemaElevation,cinemaCanClimb}=await import('./street.js')
   const x=CINEMA_AREA.x+4
   const screenSide=CINEMA_AREA.z+12.4
-  const rearSide=CINEMA_AREA.z+10
+  const rearSide=CINEMA_AREA.z+9.7
   assert.equal(cinemaElevation(x,screenSide),0)
   assert.equal(cinemaElevation(x,rearSide),.32)
   assert.equal(cinemaCanClimb(x,screenSide,x,rearSide),true)
