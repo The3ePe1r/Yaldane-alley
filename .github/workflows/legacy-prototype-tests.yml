@@ -1,0 +1,29 @@
+name: Legacy prototype tests
+on:
+  push:
+    branches: [migration/restore-legacy-wardrobe]
+    paths:
+      - 'prototype/**'
+      - '.github/workflows/legacy-prototype-tests.yml'
+  pull_request:
+    paths:
+      - 'prototype/**'
+      - '.github/workflows/legacy-prototype-tests.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: prototype/package-lock.json
+      - run: npm ci
+        working-directory: prototype
+      - run: npm test
+        working-directory: prototype
+      - run: node build-live.js
+        working-directory: prototype
