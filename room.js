@@ -139,6 +139,28 @@ function renderCopy(source){
   return copy
 }
 const roomTemplate=renderCopy(interior),decorTemplate=renderCopy(roomDecor)
+// Private decorative display only. Not cloned into the public house template.
+let privateDisplay=null
+function updatePrivateDisplay(data){
+  const allowed=(data.actor===101||data.actor===111)&&data.home===data.actor
+  if(allowed&&!privateDisplay){
+    privateDisplay=group(3,1.31,-2.79)
+    const piece=new T.Group()
+    privateDisplay.add(piece)
+    const paper=new T.MeshStandardMaterial({color:0xffedd2})
+    const wine=new T.MeshStandardMaterial({color:0x862337})
+    const brass=new T.MeshStandardMaterial({color:0xe6b066})
+    for(const [length,position,radius,material] of [[.146,.113,.0095,paper],[.04,.02,.0096,wine],[.0015,.035,.0098,brass],[.0015,.039,.0098,brass]]){
+      const mesh=new T.Mesh(new T.CylinderGeometry(radius,radius,length,10),material)
+      mesh.position.y=position
+      piece.add(mesh)
+    }
+    piece.rotation.z=Math.PI/2
+    piece.position.set(.093,.012,0)
+    privateDisplay.traverse(o=>{o.raycast=()=>{}})
+  }
+  if(privateDisplay)privateDisplay.visible=allowed
+}
 let guestEntered=false,publicDecor={},publicLayouts={}
 export function canEditHome(){return !!layout&&layout.homeAt===layout.origin&&Math.abs(camera.position.x)<4.09&&camera.position.z>=-2.26&&camera.position.z<2.72&&!seated()&&!table.busy&&!tea.busy&&!delivery.placing&&!camera.userData.taxiRide&&!paused()&&!document.hidden}
 export function previewHomeDecor(items){draftDecor=items;renderHomeDecor(customDecor,items??committedDecor);painted=false}
@@ -680,6 +702,7 @@ export function update(data){
   setMayorState(data)
   neighborhood(data)
   applyHomeDecor(data)
+  updatePrivateDisplay(data)
   delivery.update(data.home===data.actor?data:{...data,inbox:[],mine:null,hidePrivate:true})
 }
 export function setDoorOpen(open){doorOpen=!!open;return doorOpen}
