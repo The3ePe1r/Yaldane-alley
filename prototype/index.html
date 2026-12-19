@@ -1,0 +1,340 @@
+<!doctype html>
+<!-- Lucide v0.468.0 (ISC), see source notice in ui.js. -->
+<html lang="fa" dir="rtl">
+<meta charset="utf-8">
+<meta name="yaldane-revision" content="__YALDANE_REVISION__">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#16182c">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="icon" href="/logo.svg"><title>یلدانه • کوچهٔ انار</title>
+<style>
+@font-face{font-family:body;src:url(/font.woff2)}
+@font-face{font-family:title;src:url(/title.woff2)}
+*{box-sizing:border-box}
+body{margin:0;background:#241329;color:#ffe4aa;font:15px body}
+canvas{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;touch-action:none}
+header,footer,nav,aside{position:fixed;display:flex;align-items:center;gap:6px;max-width:96vw}
+header{top:12px;right:2%;left:2%;justify-content:space-between}
+footer,nav{bottom:14px;left:50%;transform:translateX(-50%);width:max-content}
+nav{bottom:68px}
+aside{left:2%;top:75px;flex-direction:column;align-items:start}
+button,span,dialog{font:inherit;background:#311929ec;color:inherit;border:2px solid #aa6643;box-shadow:0 3px #160f22;padding:7px 13px;border-radius:7px}
+button{cursor:pointer;touch-action:none}
+button:hover,button:focus-visible,button.primary{background:#176061;border-color:#ffc06d}
+dialog{background:#321928;color:#ffe3ad;width:min(410px,94vw);padding:22px;border:3px double #ffbe70}
+dialog::backdrop{background:#120c21aa}
+h2,b{font:24px title;margin:0;color:#ffd380}
+label,textarea,select,input{display:block;width:100%;font:inherit;margin:7px 0}
+textarea,select,input{background:#ffebbe;color:#391424;border:0;border-radius:4px;padding:8px}
+textarea{height:110px}
+p{white-space:pre-wrap;overflow-wrap:any}
+#note{position:fixed;bottom:122px;left:50%;transform:translateX(-50%);text-align:center;width:max-content;max-width:94vw;pointer-events:none}
+#note:empty,aside:empty{display:none}
+#grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0;direction:ltr}
+i{position:fixed;left:50%;top:50%;width:5px;height:5px;background:#ffeac1;box-shadow:0 0 2px black;pointer-events:none}
+.photo>:not(canvas,dialog){display:none}
+@media(pointer:fine){nav{display:none}#note{bottom:72px}}
+header{gap:8px;justify-content:flex-start}
+#time{margin-left:auto}
+header span:first-child{max-width:38vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:650px){body{font-size:12px}button,span{padding:7px}b{font-size:18px}aside{top:60px}}
+</style><link rel="stylesheet" href="/style.css">
+<canvas></canvas><i></i>
+<header><span><img src="/logo.svg" alt="یلدانه" width="36" height="36"><strong id="name"></strong><small id="plate"></small></span><span id="time"></span><small id="connectionBadge" hidden dir="ltr" role="status"></small><button id="bag" aria-label="کیف و صندوق" title="کیف · I">کیف</button><button id="taxiPhoneButton" aria-label="گوشی تاکسی" title="گوشی تاکسی · M"><svg aria-hidden="true" focusable="false"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m21 8-2 2-1.5-3.7A2 2 0 0 0 15.646 5H8.4a2 2 0 0 0-1.903 1.257L5 10 3 8" />
+  <path d="M7 14h.01" />
+  <path d="M17 14h.01" />
+  <rect width="18" height="8" x="3" y="10" rx="2" />
+  <path d="M5 18v2" />
+  <path d="M19 18v2" />
+</svg><span class="taxi-label">تاکسی</span></button><button id="mayorOpen" type="button" hidden aria-label="پنل شهرداری" title="پنل شهرداری">♛ <b>شهردار</b></button><button id="pause" aria-label="مکث" title="مکث · Esc">مکث</button></header>
+<aside></aside>
+<div id="social" hidden><button type="button" id="cycleView" aria-label="تغییر دید" title="تغییر دید · F2"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span>۱</span></button><button id="chat" aria-label="باز کردن گفت‌وگو" title="گفت‌وگو · T"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-4A8.5 8.5 0 1 1 21 11.5Z"/><path d="M9 10h7M9 14h5"/></svg> چت <small id="chatUnread" hidden>۰</small></button><button id="voice" aria-pressed="false">میکروفن · V</button><progress id="micLevel" max="1" value="0" hidden aria-label="شدت صدای ورودی میکروفون"></progress></div><button id="emote" hidden aria-label="حرکات نمایشی" title="حرکات نمایشی · B"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.8 3.9a8.5 8.5 0 1 0 4.3 7.5"/><path d="M7.6 13.2c1 1.8 2.5 2.7 4.3 2.7 1.7 0 3.2-.9 4.2-2.7"/><path d="M8.5 9.5h.01m6.7 0h.01" stroke-width="2.4"/><path d="M19 2.5v6m-3-3h6"/></svg></button><button id="snowball" hidden aria-pressed="false" aria-label="برداشتن برف" title="برف‌بازی · F"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4.5l3 3 3-3M9 19.5l3-3 3 3M4.4 10.5l4.1-1.1-1.1-4.1M19.6 13.5l-4.1 1.1 1.1 4.1M4.4 13.5l4.1 1.1-1.1 4.1M19.6 10.5l-4.1-1.1 1.1-4.1"/></svg></button><div id="feed" aria-live="polite"></div><div id="pairPrompt" hidden role="status"><span id="pairPromptText"></span><button type="button" id="pairAccept">پذیرش · Y</button><button type="button" id="pairDecline">رد · N</button></div><section id="photoMode" hidden aria-label="دوربین عکس گروهی">
+  <div id="photoView" tabindex="0" aria-label="برای چرخاندن دوربین روی تصویر بکش"></div>
+  <div class="photo-frame" aria-hidden="true"><div class="photo-grid"></div><i></i><i></i><i></i><i></i></div>
+  <div class="photo-top"><div><strong>دوربین یلدانه</strong><small>عکس یادگاری</small></div><button id="photoExit" type="button" aria-label="خروج از دوربین">×</button></div>
+  <div class="photo-bottom"><div class="photo-directions"><button id="photoLeft" type="button" aria-label="چرخش چپ">‹</button><button id="photoUp" type="button" aria-label="زاویه بالاتر">⌃</button><button id="photoDown" type="button" aria-label="زاویه پایین‌تر">⌄</button><button id="photoRight" type="button" aria-label="چرخش راست">›</button></div><div class="photo-zoom"><label for="photoZoom">فاصلهٔ دوربین</label><input id="photoZoom" type="range" min="1.35" max="6.5" step=".05" value="3.6"></div><button id="photoShutter" type="button" aria-label="عکس گرفتن" title="عکس گرفتن · Space"><span></span></button><span id="photoStatus" role="status">زاویهٔ دوربین را تنظیم کن و شاتر را بزن.</span></div>
+</section><button id="jump" aria-label="پرش" title="Space">↥</button>
+<button id="communityLibraryButton" type="button" hidden aria-label="فهرست کتاب‌های هزار و یک شب"> <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 6v15M3 4h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5v15h-5a4 4 0 0 0-4 2 4 4 0 0 0-4-2H3z"/></svg> کتابخانه · انتخاب داستان</button>
+<div id="communityHallHint" hidden role="status"></div><button id="communityLiftButton" type="button" hidden aria-label="باز کردن آسانسور"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m7 10 3-3 3 3m-2 4 3 3 3-3M10 7v6m4 4v-6"/></svg> آسانسور · انتخاب طبقه</button>
+<button id="ownDoorButton" type="button" hidden aria-label="باز یا بسته کردن در خانهٔ من">باز کردن در خانه‌ام</button>
+<span id="note" role="status"></span>
+<div id="taxiStatus" hidden role="region" aria-label="وضعیت تاکسی"><div class="taxi-status-top"><strong id="taxiStatusLabel"></strong><small id="taxiRemaining"></small></div><progress id="taxiProgress" max="1" value="0" aria-label="پیشرفت تاکسی"></progress><div class="taxi-actions"><button type="button" id="taxiBoard" title="سوار شدن · K" hidden>سوار شدن</button><button type="button" id="taxiExit" title="پیاده شدن · J" hidden>پیاده شدن</button><button type="button" id="taxiCancel" title="لغو سفر · X" hidden>لغو</button></div></div>
+<div id="pad" aria-label="حرکت"><div id="stick"></div></div>
+<footer><button class="primary" id="act">گذاشتن هدیه</button></footer>
+<button id="homeEdit" type="button" title="چیدمان خانه · Z" hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z"/><path d="m17 3 4 4"/></svg> چیدمان خانه</button>
+<div id="rotate" role="status">برای بازی گوشی رو افقی کن</div>
+<section id="installGate" hidden aria-labelledby="gateTitle">
+  <article class="install-card">
+    <img src="/logo.svg" width="100" height="100" alt="یلدانه">
+    <div class="crest">کـوچـهٔ انـار</div>
+    <h1 id="gateTitle">یلدانه رو نصب کن</h1>
+    <p>برای تجربهٔ بهتر، بازی را نصب کن و از آیکون یلدانه وارد شو. اگر برنامه باز نمی‌شود، می‌توانی از همین مرورگر ادامه بدهی.</p>
+    <button class="primary" type="button" id="gateInstall">نصب یلدانه</button>
+    <button type="button" id="gateContinue">ادامه در مرورگر</button>
+    <a href="/install.html" style="color:#a7e8d8">باز کردن صفحهٔ اختصاصی نصب</a>
+    <p class="install-hint">اندروید و رایانه: منوی Chrome یا Edge ← نصب برنامه<br>آیفون: Safari ← اشتراک‌گذاری ← افزودن به صفحهٔ اصلی</p>
+    <button type="button" id="gateBackup" hidden>کپی کلید خصوصی خانهٔ قبلی</button>
+    <p class="install-hint">اگر قبلاً خانه داشتی، قبل از نصب کلید خصوصی‌ات را در جای امن ذخیره کن. در بعضی دستگاه‌ها نسخهٔ نصب‌شده به ورود با کلید نیاز دارد.</p>
+    <p id="gateStatus" role="status" aria-live="polite"></p>
+  </article>
+</section>
+<div id="townNotice" role="status" hidden><div id="townNoticeText"></div><button id="townNoticeClose" type="button" aria-label="بستن اعلان">×</button></div>
+<button id="squareMusicListen" type="button" hidden>موسیقی میدان</button>
+<main id="menu">
+  <article>
+    <div class="brand"><img src="/logo.svg" alt="" width="90" height="90"><div><div class="crest">کـوچـهٔ انـار</div>
+    <h1 id="headline">یلدانه</h1></div></div><div class="weave"></div>
+    <div id="releaseLabel" dir="ltr">YALDANE · __YALDANE_RELEASE__</div><div id="welcome">برف می‌باره، کرسی گرمه و آسمون منتظر نامه‌هاست.</div><p id="townWelcome" hidden></p><p id="townBlock" role="alert" hidden></p>
+    <div id="account" hidden>
+      <div class="modes">
+        <button id="newHome" aria-pressed="true" aria-controls="createPane">خانهٔ من</button>
+        <button id="oldHome" aria-pressed="false" aria-controls="restore">ورود با کلید</button>
+      </div>
+      <div id="createPane">
+        <label for="nickname">نام نمایشی</label>
+        <input id="nickname" placeholder="نام یا لقب تو" maxlength="20" autocomplete="nickname">
+        <button class="primary" id="register">خانه‌ام رو بساز</button>
+      </div>
+      <div id="restore" hidden>
+        <label for="privateKey">کلید خصوصی خانه</label>
+        <input type="password" dir="ltr" id="privateKey" placeholder="کلیدت رو اینجا وارد کن" autocomplete="off">
+        <button class="primary" id="recover">ورود به خانهٔ قبلی</button>
+      </div>
+      <p id="accountError" role="alert"></p>
+    </div>
+    <button class="primary" id="start" disabled>ورود به خانه</button>
+    <p id="connectionHint" style="grid-column:1;font-size:12px;line-height:1.75;color:#ecd5cb;margin:2px 0 8px;overflow-wrap:anywhere">اگه نتونستی وارد کوچه بشی، وی‌پی‌ان رو روشن کن و دوباره امتحان کن. 🍉</p>
+    <button id="copyPlate" disabled>کپی آدرس عمومی خانه</button>
+    <details id="routes" hidden><summary>مقصد و پلاک‌ها</summary>
+      <button type="button" id="homeRoute">جلوی خانهٔ من</button>
+      <button type="button" id="insideHomeRoute">بازگشت به داخل خانهٔ من</button>
+      <button type="button" id="squareRoute">میدان انار</button>
+      <button type="button" id="communityRoute">خانهٔ انار · خانهٔ همگانی</button>
+      <input id="routePlate" inputmode="numeric" placeholder="شمارهٔ پلاک دوستت" aria-label="پلاک مقصد">
+      <button type="button" id="goRoute">رفتن به پلاک</button>
+      <div id="visitLinks"></div>
+      <button type="button" id="leaveVisit" hidden>خروج از خانهٔ مهمان</button>
+      <p id="routeNote" role="status"></p>
+    </details>
+    <details id="playersMenu" hidden><summary><span class="players-menu-title"><svg aria-hidden="true" focusable="false"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M18 21a8 8 0 0 0-16 0" />
+  <circle cx="10" cy="8" r="5" />
+  <path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3" />
+</svg> بازیکنان کوچه</span></summary>
+      <div class="players-overview"><div><strong id="playersOnline">—</strong><small>در حال بازی</small></div><div><strong id="playersTotal">—</strong><small>کل بازیکنان</small></div></div>
+      <div class="players-tools"><button type="button" id="playersAll" aria-pressed="true">همه</button><button type="button" id="playersOnlyOnline" aria-pressed="false">آنلاین</button><button type="button" id="playersRefresh" aria-label="به‌روزرسانی فهرست" title="به‌روزرسانی فهرست"><svg aria-hidden="true" focusable="false"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+  <path d="M21 3v5h-5" />
+  <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+  <path d="M8 16H3v5" />
+</svg></button></div>
+      <label class="players-search-wrap" for="playersSearch"><svg aria-hidden="true" focusable="false"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <circle cx="11" cy="11" r="8" />
+  <path d="m21 21-4.3-4.3" />
+</svg><input id="playersSearch" type="search" autocomplete="off" placeholder="نام یا پلاک"></label>
+      <div id="playersList" class="players-list"></div>
+      <p id="playersStatus" role="status">در حال دریافت فهرست…</p>
+      <small class="players-hint">آنلاین یعنی در حال بازی؛ بازیکنانی که در منوی مکث هستند بعد از خروج از صحنه آنلاین محسوب نمی‌شوند.</small>
+    </details>
+    <button id="wardrobe" type="button" hidden>تغییر کاراکتر</button>
+    <details id="settings"><summary>تنظیمات بازی</summary><button id="mayorMenuOpen" type="button" hidden>♛ پنل شهرداری</button><p id="mayorShortcut" hidden>میانبر اختصاصی شهردار: <kbd>C</kbd></p>
+      <button type="button" id="fullscreen" hidden>تمام‌صفحه</button>
+      <p id="screenHelp" role="status" hidden></p>
+      <button type="button" id="installPwa" hidden>نصب یلدانه روی دستگاه</button>
+      <a href="/install.html" style="color:#a7e8d8">صفحهٔ اختصاصی نصب</a>
+      <p id="installHelp" hidden>از منوی مرورگر «نصب برنامه» یا «افزودن به صفحهٔ اصلی» را انتخاب کن. در آیفون از Safari و منوی اشتراک‌گذاری استفاده کن.</p>
+      <button type="button" id="updatePwa" hidden>به‌روزرسانی نسخهٔ جدید</button>
+      <p id="pwaStatus" role="status"></p>
+      <label for="viewMode">دید بازی · F2</label>
+      <select id="viewMode"><option value="1">اول‌شخص</option><option value="2">دوم‌شخص · از نگاه همسایه</option><option value="3">سوم‌شخص · پشت سر</option></select>
+      <p>در دید دوم‌شخص اگر همسایه‌ای در دیدرس نباشه، خودت رو از روبه‌رو می‌بینی.</p>
+      <label>حساسیت نگاه <output id="sensitivity"></output><input type="range" min=".35" max="2" step=".05" name="speed"></label>
+      <label>کیفیت تصویر <output id="qualityName"></output><input type="range" min=".45" max="1" step=".05" name="quality"></label>
+      <label>موسیقی و صدای محیط<input type="checkbox" name="sound"></label><label>صدای قدم دیگران<input type="checkbox" name="remoteSteps"></label><small>بقیهٔ افکت‌های صوتی موقتاً غیرفعال‌اند.</small>
+      <label>حرکت‌های تزئینی<input type="checkbox" name="motion"></label>
+    </details>
+      <details id="identity" hidden><summary>حساب و کلید خصوصی</summary>
+        <p>کلید خصوصی برای ورود از دستگاه دیگه‌ست. هر کسی این کلید رو داشته باشه به نامه‌هات دسترسی داره.</p>
+        <button id="backup">کپی کلید خصوصی</button>
+        <button id="logout">خروج از حساب</button>
+      </details>
+    <details id="helpMenu"><summary>راهنمای کوچه</summary>
+      <p>خانهٔ انار در سمت راست میدان، مقابل مسیر کمپ است. از ورودی مرکزی وارد سالن شو؛ آسانسور انتهای سالن به کتابخانه، دفتر اختصاصی شهردار و تراس بام می‌رسد. تاکسی هم به این مقصد می‌رود.</p>
+      <p>سینما مهتاب انتهای غربی کوچه، بعد از کمپ است. در تاکسی مقصد «سینما مهتاب» را انتخاب کن و داخل سالن روی پرده بزن.</p>
+      <p>کمپ شب‌نشینی: در امتداد کوچه به سمت چپ میدان برو و از تابلوی کمپ وارد شو؛ یا با M تاکسی بگیر. کنار چایخانه، آلاچیق و آتش مرکزی بنشین، با E رادیو، چای و خوراکی‌های روی میز را امتحان کن و در زمین برف‌بازی با F بازی کن. تاکسی در خیابان اصلی توقف می‌کند.</p>
+      <p>در کوچه و میدان، بازیکن‌های نزدیک نام، پلاک و حرکتت رو می‌بینن. برای خارج شدن از دید بقیه وارد خانهٔ خودت شو.</p>
+      <p>برای شخصی‌سازی، داخل خانهٔ خودت دکمهٔ «چیدمان خانه» یا کلید Z را بزن. وسیله را از فروشگاه چیدمان انتخاب کن، جای سبز روی نمای سه‌بعدی را لمس کن و ذخیره بزن. برای جابه‌جایی، وسیلهٔ چیده‌شده و سپس جای جدیدش را انتخاب کن.</p>
+      <p>با شست چپ راه برو و با کشیدن روی تصویر نگاه کن. برای تعامل به خود وسیله بزن.</p>
+      <p>کنترل‌های کامپیوتر — موس هنگام باز شدن پنجره‌ها خودکار آزاد می‌شود. بعد از بستن پنجره، نگاه با موس برمی‌گردد؛ اگر مرورگر اجازه نداد یک بار روی صحنه کلیک کن.</p>
+      <dl id="keyboardGuide" class="key-guide">
+        <dt><kbd>W A S D</kbd></dt><dd>حرکت</dd>
+        <dt><kbd>Mouse / ↑ ↓ ← →</kbd></dt><dd>نگاه کردن</dd>
+        <dt><kbd>E / Click</kbd></dt><dd>تعامل با وسیلهٔ روبه‌رو</dd>
+        <dt><kbd>Space</kbd></dt><dd>پرش</dd>
+        <dt><kbd>I</kbd></dt><dd>کیف و هدیه‌ها</dd>
+        <dt><kbd>Z</kbd></dt><dd>شخصی‌سازی و چیدمان (داخل خانهٔ خودت)</dd>
+        <dt><kbd>T</kbd></dt><dd>چت</dd>
+        <dt><kbd>V</kbd></dt><dd>میکروفن</dd>
+        <dt><kbd>B</kbd></dt><dd>حرکات نمایشی</dd>
+        <dt><kbd>F</kbd></dt><dd>برف‌بازی</dd>
+        <dt><kbd>M</kbd></dt><dd>گوشی و تاکسی</dd>
+        <dt><kbd>K</kbd></dt><dd>سوار شدن به تاکسی</dd>
+        <dt><kbd>J</kbd></dt><dd>پیاده شدن از تاکسی</dd>
+        <dt><kbd>X</kbd></dt><dd>لغو تاکسی</dd>
+        <dt><kbd>G</kbd></dt><dd>هدیه‌سرا (روبه‌رو و نزدیک)</dd>
+        <dt><kbd>L</kbd></dt><dd>ادارهٔ پست (روبه‌رو و نزدیک)</dd>
+        <dt><kbd>R</kbd></dt><dd>صندوق (روبه‌رو و نزدیک)</dd>
+        <dt><kbd>Q</kbd></dt><dd>طاقچه و چیدن هدیه (روبه‌رو و نزدیک)</dd>
+        <dt><kbd>O</kbd></dt><dd>در (روبه‌رو و نزدیک)</dd>
+        <dt><kbd>U</kbd></dt><dd>پنجره (روبه‌رو و نزدیک)</dd>
+        <dt><kbd>↑ ↓ ← → / Enter</kbd></dt><dd>انتخاب و ثبت جای هدیه هنگام چیدن</dd>
+        <dt><kbd>H</kbd></dt><dd>حالت عکس</dd>
+        <dt><kbd>Esc / P</kbd></dt><dd>مکث یا بستن پنجره</dd>
+      </dl>
+      <p>روی قند بزن تا توی چای بیفته، بعد استکان رو بردار. میوه و آجیل هم روی کرسیه. روی ظرف انار بزن تا پیاله پر بشه، بعد برای خوردن روی پیاله بزن. برای فال گرفتن دیوان سبز روی کرسی رو بردار. بخاری کنار در با لمس روشن و خاموش می‌شه.</p>
+      <p>از در بیرون برو و ریسه‌های میدان رو پیدا کن. هدیه‌سرا، پست و خانهٔ رنگ کنار حوض هستن. در خانهٔ رنگ می‌تونی از ۱۶ پالت رنگی برای خانه‌ات انتخاب کنی. بسته‌ها توی صندوق قرمز کنار در می‌رسن. برای چیدن هدیه به یکی از دو طاقچه نزدیک شو و روش بزن.</p>
+    </details>
+  </article>
+</main>
+<dialog id="homeEditor" aria-labelledby="homeEditTitle"><div class="home-editor">
+  <div class="home-editor-heading"><div><small>استودیوی خانهٔ من</small><h2 id="homeEditTitle">چیدمان سه‌بعدی</h2></div><div class="home-edit-actions"><button id="homeUndo" type="button" title="واگرد" aria-label="واگرد">↶</button><button id="homeRedo" type="button" title="بازانجام" aria-label="بازانجام">↷</button><button id="homeCancel" type="button" aria-label="خروج از چیدمان">خروج</button><button id="homeSave" type="button" class="primary">ذخیره</button></div></div>
+  <fieldset><div class="home-editor-body"><section class="home-stage"><div class="home-stage-top"><strong>نمای خانه</strong><small id="homeSelection">یک وسیله انتخاب کن</small></div>
+    <div id="homeViewport"><canvas id="homeCanvas" aria-label="پیش‌نمایش سه‌بعدی خانه"></canvas><div id="homeHotspots"></div><svg id="homePlan" viewBox="0 0 240 162" role="img" aria-label="نقشهٔ جایگزین خانه" hidden></svg></div>
+    <div class="home-view-actions"><button id="homeViewLeft" type="button" aria-label="چرخش نما به چپ">↶ نما</button><button id="homeViewRight" type="button" aria-label="چرخش نما به راست">نما ↷</button><button id="homeViewTop" type="button">نمای بالا</button><button id="homeZoomOut" type="button" aria-label="کوچک‌نمایی">−</button><button id="homeZoomIn" type="button" aria-label="بزرگ‌نمایی">+</button></div>
+    <div id="homeInstruction" class="home-instruction">۱. وسیله‌ای انتخاب کن. ۲. جای سبز روی خانه را بزن.</div>
+    <div class="home-edit-actions home-selected-actions"><button id="homeRotate" type="button">چرخش وسیله</button><button id="homeRemove" type="button">جمع کردن</button><button id="homeDeselect" type="button">افزودن وسیله</button><button id="homeReset" type="button">نسخهٔ ذخیره‌شده</button></div>
+  </section><section class="home-catalog"><div class="home-catalog-head"><h3>وسایل خانه</h3><small id="homeCount"></small></div><div id="homeCategories" aria-label="دسته‌بندی وسایل"></div><select id="homeFurniture" hidden aria-label="وسیله"></select><div id="homeCards"></div>
+    <details class="home-alternative"><summary>فهرست وسایل چیده‌شده و جایگاه‌ها</summary><div id="homeItems"></div><div id="homeSlots"></div></details>
+  </section></div></fieldset><p id="homeEditStatus" role="status" aria-live="polite"></p></div></dialog>
+<dialog id="gameDialog" aria-labelledby="gameDialogTitle"><form id="gameForm"><div class="dialog-heading"><img width="40" height="40" src="/logo.svg" alt=""><h2 id="gameDialogTitle"></h2></div><section id="gameDialogContent"></section><p role="alert"></p><div class="dialog-actions"><button class="primary" id="submit" type="submit">ثبت</button><button type="button" id="close" autofocus>برگشت</button></div></form></dialog>
+<dialog id="chatPanel" aria-labelledby="chatTitle" dir="rtl">
+  <div class="chat-shell">
+    <div class="chat-heading"><div><h2 id="chatTitle">گفت‌وگوی یلدانه</h2><small id="chatRoom">کوچه</small></div><button id="chatClose" type="button" aria-label="بستن چت" autofocus>×</button></div>
+    <div class="chat-toolbar"><button id="chatAll" type="button" aria-pressed="false">همهٔ پیام‌های من</button><small id="chatStorageNote">تا ۳۰۰ پیام روی همین مرورگر ذخیره می‌شن.</small></div>
+    <div id="chatList" role="log" aria-label="تاریخچهٔ گفتگو" aria-live="polite" tabindex="0"></div>
+    <form id="chatForm"><div class="chat-compose"><textarea id="chatInput" name="message" rows="1" maxlength="140" placeholder="یه پیام بنویس…" aria-label="متن پیام" autocomplete="off" dir="auto" enterkeyhint="send"></textarea><button id="chatSend" type="submit" class="primary" disabled>ارسال</button></div><div class="chat-composer-info"><small id="chatStatus" role="status">پیام رو فقط بازیکن‌های نزدیک می‌بینن.</small><small id="chatCount">۰ / ۱۴۰</small></div></form>
+  </div>
+</dialog>
+<dialog id="mayorPanel" aria-labelledby="mayorTitle" dir="rtl"></dialog>
+<dialog id="taxiPhone" aria-labelledby="taxiPhoneTitle">
+  <div class="taxi-shell">
+    <div class="phone-heading">
+      <div class="taxi-brand"><div class="taxi-emblem" aria-hidden="true"><svg aria-hidden="true" focusable="false"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m21 8-2 2-1.5-3.7A2 2 0 0 0 15.646 5H8.4a2 2 0 0 0-1.903 1.257L5 10 3 8" />
+  <path d="M7 14h.01" />
+  <path d="M17 14h.01" />
+  <rect width="18" height="8" x="3" y="10" rx="2" />
+  <path d="M5 18v2" />
+  <path d="M19 18v2" />
+</svg></div><div><small>خدمات کوچهٔ انار</small><h2 id="taxiPhoneTitle">تاکسی یلدانه</h2></div></div>
+      <button id="taxiPhoneClose" type="button" autofocus aria-label="بستن گوشی"><svg aria-hidden="true" focusable="false"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M18 6 6 18" />
+  <path d="m6 6 12 12" />
+</svg></button>
+    </div>
+    <div class="taxi-body">
+      <div class="taxi-route-panel">
+        <div class="taxi-map-title">مسیر سفر <small>نمای شماتیک کوچه</small></div>
+        <div class="phone-map"><svg id="taxiRouteMap" viewBox="0 0 320 112" role="img" aria-label="پیش‌نمایش مسیر تاکسی">
+          <defs><pattern id="taxiMapSnow" width="17" height="17" patternUnits="userSpaceOnUse"><rect width="17" height="17" fill="#222538"/><rect x="3" y="5" width="2" height="2" rx=".5" fill="#dce7ff" opacity=".14"/></pattern></defs>
+          <rect width="320" height="112" rx="8" fill="url(#taxiMapSnow)"/>
+          <path id="taxiMapRoad" d="M15 57H305" fill="none" stroke="#887681" stroke-width="15" stroke-linecap="round"/>
+          <path id="taxiMapLine" d="" fill="none" stroke="#e9b86b" stroke-width="4" stroke-linecap="round"/>
+          <circle id="taxiMapFrom" cx="30" cy="57" r="6" fill="#87dfce" stroke="#182233" stroke-width="2"/>
+          <circle id="taxiMapTo" cx="290" cy="57" r="7" fill="#ffcc82" stroke="#311929" stroke-width="2" hidden/>
+        </svg><div class="taxi-map-key"><small>● موقعیت تو</small><small>● مقصد</small></div></div>
+        <div class="taxi-summary"><div class="taxi-summary-label">مقصد انتخابی</div><strong id="taxiSelected">هنوز مقصدی انتخاب نشده</strong><div class="taxi-metrics"><div><small>فاصلهٔ مسیر</small><b id="taxiDistance">—</b></div><div><small>زمان تقریبی حرکت</small><b id="taxiDuration">—</b></div></div></div>
+      </div>
+      <div class="taxi-picker">
+        <label for="taxiSearch">کجا می‌خوای بری؟</label>
+        <div class="taxi-search-wrap"><svg aria-hidden="true" focusable="false"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <circle cx="11" cy="11" r="8" />
+  <path d="m21 21-4.3-4.3" />
+</svg><input id="taxiSearch" type="search" autocomplete="off" placeholder="نام یا شمارهٔ پلاک"></div>
+        <div class="taxi-list-label">مقصدهای پرکاربرد</div><div id="taxiQuick" class="taxi-quick"></div>
+        <div class="taxi-list-label">خانه‌های کوچه <small id="taxiResultCount"></small></div>
+        <div id="taxiDestinations" class="phone-destinations"></div>
+      </div>
+    </div>
+    <div class="taxi-footer"><p id="taxiPhoneNote" role="status"></p><button class="primary" id="taxiConfirm" type="button" disabled>انتخاب مقصد</button><small>زمان حرکت بدون احتساب انتظار برای تاکسی است.</small></div>
+  </div>
+</dialog>
+<script src="/pwa.js"></script>
+<script type="module" src="/ui.js"></script>
+<script src="/release-update.js"></script>
+</html>
