@@ -1,5 +1,6 @@
 import {groceries} from './pantry.js'
 import {ticker} from './tehran.js'
+import {smokingView} from './smoking-view.js'
 import {crowd} from './people.js'
 import {clock,finish} from './lighting.js'
 import {feast} from './feast.js'
@@ -20,6 +21,7 @@ const renderer=new T.WebGLRenderer({canvas})
 const scene=new T.Scene(), camera=new T.PerspectiveCamera(68,1,.03,80)
 camera.rotation.order='YXZ'
 const drawWorld=finish(renderer,scene,camera)
+export const handItems=smokingView(scene,camera)
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 let townView=null
 
@@ -830,6 +832,7 @@ renderer.setAnimationLoop(now=>{
   life.tick(ms*.001,still)
   table.tick(ms*.001,still)
   tea.tick(ms*.001,still)
+  handItems.tick(dt,tea.busy||table.busy||delivery.placing,still)
   const ease=(a,b)=>still?b:T.MathUtils.damp(a,b,9,dt)
   door.rotation.y=ease(door.rotation.y,doorOpen||guestExitDoor()?-Math.PI/2:0)
   for(const [at,house] of built)if(house.remoteDoor)house.remoteDoor.rotation.y=ease(house.remoteDoor.rotation.y,layout.homes.get(at)?.open?-Math.PI/2:0)
