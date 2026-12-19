@@ -1,0 +1,41 @@
+name: Verify Yaldane
+
+on:
+  push:
+    branches:
+      - feature/legacy-cigarette-display
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: Run automated tests
+        run: npm test
+      - name: Check JavaScript syntax
+        run: |
+          node --check ui.js
+          node --check room.js
+          node --check smoking.js
+          node --check smoking-view.js
+          node --check build-live.js
+      - name: Build production assets
+        run: node build-live.js
+      - name: Verify built legacy modules
+        run: |
+          test -f dist/smoking.js
+          test -f dist/smoking-view.js
+          grep -q "handActions" dist/ui.js
