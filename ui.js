@@ -70,7 +70,7 @@ for(const event of ['pointerdown','keydown','click'])document.addEventListener(e
 document.addEventListener('gameSound',e=>play(e.detail))
 document.addEventListener('itemSound',e=>audio.play(e.detail))
 document.addEventListener('quiet',()=>{audio.stop();music.stop();stopSquareMusic();cigaretteShown=false;handItems.display(false);refreshCigaretteButton()})
-document.addEventListener('visibilitychange',()=>{if(document.hidden){music.stop();stopSquareMusic()}})
+document.addEventListener('visibilitychange',()=>{if(document.hidden){music.stop();stopSquareMusic()}refreshCigaretteButton()})
 setInterval(()=>{if(music.current){const p=outsidePosition();if(!p||!campWalkable(p.x,p.z)||!prefs.sound)music.stop()}},500)
 dialog.addEventListener('close',()=>{if(!delivery.placing)lock()})
 $('#bag').onclick=()=>use('inventory')
