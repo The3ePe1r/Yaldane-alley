@@ -1,7 +1,29 @@
 import {changeFridge,emptyFridge} from '../pantry.js'
 import {canSmoke,kit,changeKit,publicKit} from '../smoking.js'
 import {updatePresence} from '../presence.js'
-import {get,put} from '@vercel/blob'
+const alleyStorageEndpoint='https://wbubycplwlrynveptjwp.supabase.co/functions/v1/alley-storage';
+async function storageCall(input){
+  const token=process.env.ALLEY_PROD_STORAGE_TOKEN;
+  if(!token)throw Error('Missing alley production storage configuration');
+  const response=await fetch(alleyStorageEndpoint,{
+    method:'POST',
+    headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+    body:JSON.stringify(input),
+    signal:AbortSignal.timeout(10000)
+  });
+  if(response.status===409){const error=Error('Storage version conflict');error.name='BlobPreconditionFailedError';throw error}
+  if(!response.ok)throw Error('Alley storage unavailable: '+response.status);
+  return response.json();
+}
+async function get(name){
+  const {row}=await storageCall({op:'get',name});
+  return row?{stream:new Response(JSON.stringify(row.body)).body,blob:{etag:'"'+row.version+'"'}}:null;
+}
+async function put(name,data,options={}){
+  const version=String(options.ifMatch??'').replace(/^W\\//,'').replaceAll('"','')||null;
+  const result=await storageCall({op:'put',name,body:JSON.parse(data),version});
+  return {etag:'"'+result.version+'"'};
+}
 import {createHash,randomUUID} from 'node:crypto'
 import {isMayor,normalizePowers,publicTown,playerBlock,mayorPrivate,mayorCommand,mayorPublicMap} from '../mayor.js'
 
