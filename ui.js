@@ -28,6 +28,12 @@ window.addEventListener('resize',fitVisibleViewport)
 const names={market:'رو به بازار',door:'در خانه',window:'پنجره',shop:'هدیه‌سرا',post:'ادارهٔ پست',shelf:'طاقچه'}
 const dialog=$('#gameDialog'),form=dialog.querySelector('#gameForm'),dialogContent=form.querySelector('#gameDialogContent'),dialogTitle=form.querySelector('#gameDialogTitle')
 let state, timer, busy=false, loading=false, held=false, activeHome=null, doorSaving=false, doorRevision=0, visitChanging=false, homeSaving=false
+
+// Store the latest server snapshot before rendering or handling transitions.
+function acceptState(next){
+  if(!next||typeof next!=='object')throw new TypeError('وضعیت دریافتی معتبر نیست.')
+  state=next
+}
 let cigaretteShown=false,cigaretteButton=null
 function refreshCigaretteButton(){
   const allowed=!!state&&canSmoke(Number(state.actor))&&$('#menu').hidden&&!document.hidden
