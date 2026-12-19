@@ -1,0 +1,13 @@
+{
+  "dependencies": {
+    "@vercel/blob": "^2.9.0",
+    "three": "0.180.0",
+    "ws": "8.23.2"
+  },
+  "type": "module",
+  "private": "true",
+  "scripts": {
+    "dev": "node server.js",
+    "test": "node --test delivery.test.js sounds.test.js live.test.js"
+  }
+}
