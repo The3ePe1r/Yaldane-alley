@@ -20,7 +20,7 @@ async function get(name){
   return row?{stream:new Response(JSON.stringify(row.body)).body,blob:{etag:'"'+row.version+'"'}}:null;
 }
 async function put(name,data,options={}){
-  const version=String(options.ifMatch??'').replace(/^W\\//,'').replaceAll('"','')||null;
+  const version=String(options.ifMatch??'').replace(/^W\//,'').replaceAll('"','')||null;
   const result=await storageCall({op:'put',name,body:JSON.parse(data),version});
   return {etag:'"'+result.version+'"'};
 }
