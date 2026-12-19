@@ -1,6 +1,7 @@
 import {changeFridge,emptyFridge} from '../pantry.js'
 import {canSmoke,kit,changeKit,publicKit} from '../smoking.js'
 import {updatePresence} from '../presence.js'
+import {readLayout,saveLayout} from '../home-layout.js'
 import {get,put} from '../supabase-storage.js'
 import {createHash,randomUUID} from 'node:crypto'
 import {isMayor,normalizePowers,publicTown,playerBlock,mayorPrivate,mayorCommand,mayorPublicMap} from '../mayor.js'
@@ -84,7 +85,7 @@ function expireDoors(world,now){
   return changed
 }
 
-export function change(world,hash,action,input,ready,now=Date.now()){
+export function change(world,hash,action,input,ready,now=Date.now(),context={}){
   let player=world.find(p=>p.hash===hash),fresh=false
   const blocked=playerBlock(player,now)
   if(blocked)return {save:false,data:blocked}
@@ -112,6 +113,11 @@ export function change(world,hash,action,input,ready,now=Date.now()){
   if(!player)return
   const {actor,inbox,sent,mine}=player
   const result=(data={ok:true},save=true)=>({data,save:save||expired})
+  if(action==='saveHomeLayout'){
+    const saved=saveLayout(player,input,context.insideOwn)
+    if(!saved)return
+    return result(saved,!saved.error)
+  }
   if(action==='groceries'){
     const fridge=changeFridge(player.fridge,input)
     if(!fridge)return
@@ -149,9 +155,10 @@ export function change(world,hash,action,input,ready,now=Date.now()){
         player.visitingHome=requestedHome
       }else if(player.visitingHome!==requestedHome)return
     }
-    const homes={},themes={},doors={},decor={}
+    const homes={},themes={},doors={},decor={},homeLayouts={}
     for(const p of world){
       homes[p.actor]=publicName(p);themes[p.actor]=p.theme;doors[p.actor]=!!p.doorOpen&&!prohibitedName(p.name)
+      if(doors[p.actor]){const l=readLayout(p.homeLayout);if(l.items.length)homeLayouts[p.actor]=l.items}
       // Only publicly visible, placed decoration models. Never share letters,
       // gift IDs, senders, or unplaced/ unopened packages.
       if(doors[p.actor]||p.actor===requestedHome)decor[p.actor]=(p.inbox||[])
@@ -172,7 +179,7 @@ export function change(world,hash,action,input,ready,now=Date.now()){
       ...(publicTown(world,now)?{town:publicTown(world,now)}:{}),
       ...(isMayor(player)?{mayor:true,mayorPowers:normalizePowers(player.townSettings?.powers)}:{}),
       mine:mine&&{id:mine.id,posted:0,gift:mine.gift,design:mine.design},
-      inbox:visible,outgoing,doors,decor,doorOpen:!!host.doorOpen
+      inbox:visible,outgoing,doors,decor,homeLayouts,homeLayout:readLayout(host.homeLayout),doorOpen:!!host.doorOpen
     },fresh||entered||!!renewed)
   }
   const {id,gift,body,design,to,slot,theme}=input
@@ -295,6 +302,19 @@ export function createHandler({read=get,write=put,wait=delay}={}){
         if(!allowed)return res.status(403).end()
       }
     }
+    let indoorActor=null
+    if(input.action==='saveHomeLayout'){
+      const accounts=await read(key,{access:'private',useCache:false})
+      const world=accounts?await new Response(accounts.stream).json():[]
+      const account=world.find(p=>p.hash===hash&&p.personal)
+      if(!account||account.actor!==input.home||account.visitingHome!=null)return res.status(403).json({code:'LAYOUT_FORBIDDEN'})
+      const f=await read('street-presence-v1.json',{access:'private',useCache:false})
+      const rows=f?await new Response(f.stream).json():[]
+      const now=Date.now()
+      const inside=rows.some(p=>p.actor===account.actor&&p.home===account.actor&&Number.isFinite(p.at)&&p.at<=now&&now-p.at<12000&&Math.abs(p.x)<4.1&&p.z>=-2.26&&p.z<2.72)
+      if(!inside)return res.status(403).json({code:'LAYOUT_FORBIDDEN'})
+      indoorActor=account.actor
+    }
     const path=player?'street-presence-v1.json':key
     for(let n=0;n<8;n++){
       const file=await read(path,{access:'private',useCache:false})
@@ -302,7 +322,7 @@ export function createHandler({read=get,write=put,wait=delay}={}){
       const now=Date.now()
       const nearby=player&&updatePresence(world,player,input,now)
       const result=player?(nearby&&{save:nearby.save,data:{players:nearby.players,taxis:nearby.taxis,...(nearby.chatAck?{chatAck:nearby.chatAck}:{}),...(input.campSeat!=null?{campSeat:nearby.campSeat}: {})}}):
-        change(world,hash,input.action,input,now>=release,now)
+        change(world,hash,input.action,input,now>=release,now,{insideOwn:indoorActor!==null&&indoorActor===input.home})
       if(!result)return res.status(input.action==='mayorStatus'||input.action==='mayorCommand'?403:409).json({})
       if(result.data.code==='TOWN_BLOCKED')return res.status(403).json(result.data)
       if(input.action==='mayorStatus'){

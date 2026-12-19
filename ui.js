@@ -13,6 +13,8 @@ import {titles} from './models.js'
 import {CAMPS} from './city.js'
 import {readChatHistory,saveChatHistory,mergeChatHistory} from './chat-history.js'
 import {mayorPanel} from './mayor-panel.js'
+import {canEditHome,previewHomeDecor} from './room.js'
+import {installHomeEditor} from './home-editor.js'
 const $=s=>document.querySelector(s)
 function fitVisibleViewport(){
   const viewport=window.visualViewport
@@ -25,7 +27,7 @@ window.visualViewport?.addEventListener('scroll',fitVisibleViewport)
 window.addEventListener('resize',fitVisibleViewport)
 const names={market:'رو به بازار',door:'در خانه',window:'پنجره',shop:'هدیه‌سرا',post:'ادارهٔ پست',shelf:'طاقچه'}
 const dialog=$('#gameDialog'),form=dialog.querySelector('#gameForm'),dialogContent=form.querySelector('#gameDialogContent'),dialogTitle=form.querySelector('#gameDialogTitle')
-let state, timer, busy=false, loading=false, held=false, activeHome=null, doorSaving=false, doorRevision=0, visitChanging=false
+let state, timer, busy=false, loading=false, held=false, activeHome=null, doorSaving=false, doorRevision=0, visitChanging=false, homeSaving=false
 function note(msg){
   clearTimeout(timer)
   $('#note').textContent=msg
@@ -576,7 +578,7 @@ async function updateSquareMusic(){
 $('#squareMusicListen').onclick=()=>{if(squareListen)stopSquareMusic();else squareListen=true;updateSquareMusic()}
 setInterval(updateSquareMusic,700)
 async function sync(){
-  if(loading||doorSaving||visitChanging)return
+  if(loading||doorSaving||visitChanging||homeSaving)return
   loading=true
   const revision=doorRevision
   try{
@@ -838,6 +840,7 @@ async function use(kind){
 $('canvas').addEventListener('use',e=>use(e.detail))
 $('#act').onclick=()=>use('slot')
 window.addEventListener('hashchange',()=>location.reload())
+installHomeEditor({getState:()=>state,allowed:()=>hosted&&!!state&&state.home===state.actor&&canEditHome(),preview:previewHomeDecor,save:async input=>{homeSaving=true;try{return await api('saveHomeLayout',input)}finally{homeSaving=false}},committed:layout=>{if(state&&state.home===state.actor){state={...state,homeLayout:layout};update(state)}},unlock:unlockForUI,lock,note})
 await sync()
 setInterval(()=>{if(!document.hidden&&!creating)sync()},hosted?6000:1100)
 if(hosted){

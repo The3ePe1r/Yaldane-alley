@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {change,createHandler,strongETag} from './api/game.js'
+import {validateItems,moveItem,removeItem,readLayout,floorBounds} from './home-layout.js'
 test('door lease closes after fifteen seconds, renews while active and never reopens automatically',()=>{
   let now=50000
   const world=[]
@@ -1693,4 +1694,80 @@ test('cinema terraces can only be climbed over their front risers',async()=>{
   assert.equal(cinemaCanClimb(x,rearSide,x,screenSide),false)
   assert.equal(cinemaCanClimb(x,screenSide,x+2, rearSide),false)
   assert.equal(cinemaCanClimb(CINEMA_AREA.x+10.2,screenSide,CINEMA_AREA.x+10.2,rearSide),false)
+})
+
+test('home customization is owner-only, persistent and visible to guests only through an open door',()=>{
+  const world=[],now=1000
+  const call=(hash,action,input={},insideOwn=false)=>change(world,hash,action,input,false,now,{insideOwn})?.data
+  const owner=call('layout-owner','join',{name:'آوا'}),guest=call('layout-guest','join',{name:'کیان'})
+  const items=[{id:'t',kind:'table',slot:'back-right',rotation:0},{id:'p',kind:'pomegranate',slot:'top-back-right',rotation:0}]
+  const request={home:owner.actor,revision:0,items}
+  assert.equal(call('layout-guest','saveHomeLayout',request,true),undefined)
+  assert.equal(call('layout-owner','saveHomeLayout',request,false),undefined)
+  const before=structuredClone(world[0])
+  assert.equal(call('layout-owner','saveHomeLayout',request,true).layout.revision,1)
+  const {homeLayout,...rest}=world[0];assert.deepEqual(rest,before)
+  assert.deepEqual(call('layout-owner','state').homeLayout.items,items)
+  assert.equal(call('layout-guest','state').homeLayout.items.length,0)
+  assert.equal(call('layout-guest','state',{home:owner.actor,enter:true}).error,'در خانه بسته است.')
+  call('layout-owner','doorState',{open:true})
+  const visit=call('layout-guest','state',{home:owner.actor,enter:true})
+  assert.deepEqual(visit.homeLayout.items,items)
+  assert.deepEqual(visit.homeLayouts[owner.actor],items)
+  assert.equal(call('layout-guest','saveHomeLayout',{...request,home:guest.actor},true),undefined)
+  const restored=JSON.parse(JSON.stringify(world))
+  assert.deepEqual(change(restored,'layout-owner','state',{},false,now).data.homeLayout.items,items)
+  assert.equal(call('layout-owner','saveHomeLayout',request,true).code,'LAYOUT_CONFLICT')
+  assert.equal(world[0].homeLayout.revision,1)
+})
+test('home placement rejects arbitrary coordinates, occupied or unsupported slots and preserves table dependencies',()=>{
+  const table={id:'t',kind:'table',slot:'back-right',rotation:0}
+  const decor={id:'d',kind:'lantern',slot:'top-back-right',rotation:0}
+  const frame={id:'f',kind:'frame',slot:'wall-left',rotation:0}
+  assert.equal(validateItems([{...table,slot:'outside'}]),null)
+  assert.equal(validateItems([{...table,rotation:9}]),null)
+  assert.equal(validateItems([table,{...table,id:'t2'}]),null)
+  assert.equal(validateItems([decor]),null)
+  assert.equal(validateItems([{...table,kind:'__proto__'}]),null)
+  assert.equal(validateItems([{...frame,rotation:1}]),null)
+  assert.deepEqual(validateItems([table,decor]),[table,decor])
+  const moved=moveItem([table,decor],'t','front-right')
+  assert.equal(moved[1].slot,'top-front-right')
+  assert.equal(removeItem(moved,'t').length,0)
+  assert.deepEqual(readLayout(null),{version:1,revision:0,items:[]})
+  assert.equal(floorBounds(moved).length,1)
+})
+test('layout HTTP save requires recent owner presence; concurrent revision cannot overwrite committed layout',async()=>{
+  const {createHash}=await import('node:crypto')
+  const key='00000000-0000-4000-8000-000000000023',auth='Bearer '+key
+  const hash=createHash('sha256').update(auth).digest('hex')
+  let world=[],version=1,writes=0,rows=[]
+  const actor=change(world,hash,'join',{name:'آوا'},false).data.actor
+  const item={id:'p',kind:'plant',slot:'back-right',rotation:0}
+  const other={id:'l',kind:'lamp',slot:'front-right',rotation:0}
+  const read=async path=>({blob:{etag:'"v'+version+'"'},stream:JSON.stringify(path==='street-presence-v1.json'?rows:world)})
+  const write=async(path,body,opt)=>{
+    assert.equal(path,'village-v1.json')
+    writes++
+    if(writes===1){
+      change(world,hash,'saveHomeLayout',{home:actor,revision:0,items:[other]},false,Date.now(),{insideOwn:true})
+      version++
+      const err=new Error('ETag mismatch');err.name='BlobPreconditionFailedError';throw err
+    }
+    assert.equal(opt.ifMatch,'"v'+version+'"')
+    world=JSON.parse(body);version++
+  }
+  const handle=createHandler({read,write,wait:async()=>{}})
+  const run=async body=>{const res={code:200,setHeader(){},status(c){this.code=c;return this},json(v){this.body=v;return this},end(){return this}};await handle({method:'POST',headers:{authorization:auth},body},res);return res}
+  const request={action:'saveHomeLayout',home:actor,revision:0,items:[item]}
+  assert.equal((await run(request)).code,403)
+  rows=[{actor,home:actor,x:0,z:1.5,at:Date.now()}]
+  const result=await run(request)
+  assert.equal(result.code,200)
+  assert.equal(result.body.code,'LAYOUT_CONFLICT')
+  assert.equal(writes,1)
+  assert.deepEqual(world[0].homeLayout.items,[other])
+  const saved=await run({...request,revision:1})
+  assert.equal(saved.body.layout.revision,2)
+  assert.deepEqual((await run({action:'state'})).body.homeLayout.items,[item])
 })

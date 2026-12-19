@@ -10,7 +10,7 @@ export const release = Date.parse('2026-12-21T18:00:00+03:30')
 
 const assets = {
   '/pantry.js':'pantry.js',
-  '/':'index.html', '/room.js':'room.js', '/ui.js':'ui.js', '/chat-history.js':'chat-history.js', '/mayor-panel.js':'mayor-panel.js',
+  '/':'index.html', '/room.js':'room.js', '/ui.js':'ui.js', '/home-layout.js':'home-layout.js', '/home-decor.js':'home-decor.js', '/home-editor.js':'home-editor.js', '/chat-history.js':'chat-history.js',
   '/app.webmanifest':'app.webmanifest',
   '/logo.svg':'logo.svg',
   '/tehran.js':'tehran.js',

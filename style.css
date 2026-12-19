@@ -782,3 +782,22 @@ body:has(#chatPanel[open]) #feed{display:none}
 .mayor-cinema-player .mayor-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
 .mayor-cinema-player #mpCinemaStatus{margin:0;color:#a6e5d0;font-size:13px;line-height:1.7}
 @media(max-width:420px){.mayor-cinema-movie{align-items:flex-start}.mayor-cinema-player .mayor-actions{grid-template-columns:1fr 1fr}.mayor-cinema-movie button{max-width:90px}}
+
+
+/* Home editor: responsive and consistent with the existing Yaldane palette. */
+#homeEdit{display:inline-flex;align-items:center;gap:6px}#homeEdit[hidden]{display:none}
+#homeEditor{width:min(650px,94vw);max-height:88dvh;overflow:auto}
+#homeEditor::backdrop{background:rgba(12,10,24,.28)}
+.home-editor{padding:14px}.home-editor h2,.home-editor h3{margin:0 0 8px}
+.home-editor fieldset{border:0;padding:0;margin:0;min-width:0}
+#homeFurniture{width:100%;padding:8px;background:#29192f;color:#ffe7c0;border:1px solid #d5a261;border-radius:9px;font:inherit;margin:6px 0 12px}
+.home-editor-body{display:grid;grid-template-columns:1.4fr 1fr;gap:12px}
+#homeSlots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#homeSlots button,#homeItems button,.home-edit-actions button{min-height:38px;font:inherit;padding:6px;white-space:normal}
+#homeSlots button{border-inline-start:4px solid var(--item-color,#cba66c)}
+#homeSlots button[data-valid=true]{outline:1px solid #82cdb2}
+#homeSlots button[aria-pressed=true],#homeItems button[aria-pressed=true]{background:#19635e;border-color:#ffe4aa}
+#homeItems,.home-edit-actions{display:flex;gap:5px;flex-wrap:wrap;margin:6px 0}
+#homeEditStatus{min-height:1.4em;margin:4px 0;color:#bde9db}
+#homePlan{display:block;width:100%;max-height:130px;margin:0 0 6px;border-radius:8px}
+@media(max-width:540px){.home-editor-body{grid-template-columns:1fr}.home-editor{padding:9px}}
