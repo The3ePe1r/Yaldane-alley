@@ -1,5 +1,4 @@
 import {changeFridge,emptyFridge} from '../pantry.js'
-import {canSmoke,kit,changeKit,publicKit} from '../smoking.js'
 import {updatePresence} from '../presence.js'
 import {readLayout,saveLayout} from '../home-layout.js'
 import {get,put} from '../supabase-storage.js'
@@ -124,13 +123,6 @@ export function change(world,hash,action,input,ready,now=Date.now(),context={}){
     player.fridge=fridge
     return result({fridge})
   }
-  if(action==='smoke'){
-    if(!canSmoke(actor))return
-    const next=changeKit(player.smoking,input,now)
-    if(!next)return
-    player.smoking=next
-    return result({smoking:{...next,now}})
-  }
   if(action==='doorHeartbeat'){
     const renewed=player.doorOpen&&input.visible===true
     if(renewed)player.doorUntil=now+doorLeaseMs
@@ -175,7 +167,7 @@ export function change(world,hash,action,input,ready,now=Date.now(),context={}){
     }
     const visible=inbox.map(({body,...item})=>item)
     return result({
-      live:true,fridge:player.fridge??emptyFridge(),...(canSmoke(actor)?{smoking:{...kit(player.smoking),now}}:{}),actor,home:requestedHome,homeName:publicName(host),homes,themes,ready,sent,
+      live:true,fridge:player.fridge??emptyFridge(),actor,home:requestedHome,homeName:publicName(host),homes,themes,ready,sent,
       ...(publicTown(world,now)?{town:publicTown(world,now)}:{}),
       ...(isMayor(player)?{mayor:true,mayorPowers:normalizePowers(player.townSettings?.powers)}:{}),
       mine:mine&&{id:mine.id,posted:0,gift:mine.gift,design:mine.design},
@@ -339,11 +331,7 @@ export function createHandler({read=get,write=put,wait=delay}={}){
         const allowedNames=new Map(accountsWorld.filter(p=>!prohibitedName(p.name)&&!playerBlock(p,now)).map(p=>[p.actor,p]))
         result.data.players=result.data.players.filter(p=>allowedNames.has(p.actor)&&!p.invisible).map(p=>{
           const account=allowedNames.get(p.actor)
-          const peer={...p,name:account.name,mayor:isMayor(account)}
-          delete peer.smoking
-          if(canSmoke(player.actor)&&canSmoke(account.actor))
-            peer.smoking=publicKit(account.smoking,now)
-          return peer
+          return {...p,name:account.name,mayor:isMayor(account)}
         })
         result.data.taxis=result.data.taxis.filter(t=>allowedNames.has(t.actor)).map(t=>({...t,mayor:isMayor(allowedNames.get(t.actor))&&t.mayor===true}))
       }

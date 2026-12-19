@@ -1,6 +1,5 @@
 import {groceries} from './pantry.js'
 import {ticker} from './tehran.js'
-import {smokingView} from './smoking-view.js'
 import {crowd} from './people.js'
 import {clock,finish} from './lighting.js'
 import {feast} from './feast.js'
@@ -313,7 +312,6 @@ function discard(root){
   })
 }
 const otherTaxis=remoteTaxis(scene,camera,()=>offset,discard)
-export const handItems=smokingView(scene,camera)
 const people=crowd(scene,camera,discard,(actor,id)=>otherTaxis.pose(actor,id),()=>offset)
 export function outsidePosition(){
   const {x,z}=camera.position
@@ -844,7 +842,6 @@ renderer.setAnimationLoop(now=>{
   if(time.ring&&!paused()&&!document.hidden)document.dispatchEvent(new CustomEvent('gameSound',{detail:'tower'}))
   weather?.(camera.position,still?0:ms*.001,time,table.fire.on,townView,realNow)
   clock.value=still?0:ms*.001
-  handItems.tick(dt,tea.busy||table.busy||delivery.placing||packedSnow,still)
   drawWorld(prefs.quality)
   if(!tea.busy&&!table.busy)delivery.overlay(renderer)
 })

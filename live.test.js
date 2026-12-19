@@ -1486,102 +1486,13 @@ test('invisible mayor is omitted from peers and cannot transmit chat, voice or s
   assert.equal(fake.rows[0].invisible,undefined)
 })
 
-test('smoking transitions consume exactly one per extraction, ignore spoofed state and reject stale retries',async()=>{
-  const {stage,choices,capacity,burnTime}=await import('./smoking.js')
+test('rejected cigarette inventory is not exposed or actionable',()=>{
   const world=[]
-  let now=100000
-  const run=(action,input={})=>change(world,'a',action,input,false,now)?.data.smoking
-  let s=run('join',{name:'کیان'})
-  const move=move=>run('smoke',{move,rev:s.rev,count:99,lit:1,lighter:true})
-  const step=name=>{
-    const next=move(name)
-    assert.ok(next,name)
-    assert.equal(move(name),undefined)
-    s=next
-    now+=3300
-  }
-  assert.equal(s.count,capacity)
-  assert.equal(move('take'),undefined)
-  for(let i=capacity;i>0;i--){
-    step('pack');step('open');step('take')
-    assert.equal(run('state').count,i-1)
-    assert.equal(move('pack'),undefined)
-    assert.equal(move('light'),undefined)
-    assert.deepEqual(choices({...s,lighter:false},now),['discard'])
-    if(i===capacity){
-      step('lighter')
-      s=move('light')
-      assert.equal(stage(s,now),'lighting')
-      now+=550
-      step('cancel')
-      assert.equal(stage(s,now),'lighter')
-      step('light')
-      assert.equal(stage(s,now),'lit')
-      s=move('puff')
-      assert.equal(stage(s,now),'puffing')
-      now+=1800
-      assert.equal(stage(s,now),'exhaling')
-      now+=1800
-      step('ash');step('out')
-      assert.equal(stage(s,now),'extinguished')
-    }else if(i===1){
-      step('lighter');step('light')
-      now+=burnTime
-      assert.equal(stage(s,now),'finished')
-      assert.equal(move('puff'),undefined)
-    }
-    step('discard')
-  }
-  step('pack');step('open')
-  assert.equal(move('take'),undefined)
-  assert.equal(run('state').count,0)
-  step('stow')
-})
-
-test('presence carries server-owned gestures without private inventory or client overrides',async()=>{
-  const {createHash}=await import('node:crypto')
-  const users=[crypto.randomUUID(),crypto.randomUUID(),crypto.randomUUID()]
-  const world=[]
-  for(const [i,key] of users.entries()){
-    const hash=createHash('sha256').update('Bearer '+key).digest('hex')
-    change(world,hash,'join',{name:i?'آوا':'کیان'},false)
-    world[i].actor=[101,111,112][i]
-    if(i<2)for(const [rev,move] of ['pack','open','take'].entries())
-      change(world,hash,'smoke',{rev,move},false,Date.now()-3500+rev*1500)
-  }
-  const files=new Map([['village-v1.json',JSON.stringify(world)]])
-  const handle=createHandler({
-    read:async key=>files.has(key)?{stream:files.get(key),blob:{etag:'v1'}}:null,
-    write:async(key,data)=>files.set(key,data)
-  })
-  for(const [i,key] of users.entries()){
-    const res={setHeader(){},status(code){throw Error(String(code))},json(body){this.body=body}}
-    await handle({headers:{authorization:'Bearer '+key},method:'POST',
-      body:{action:'presence',actor:101,x:0,z:5,yaw:0,smoking:{action:'puff',count:99}}},res)
-    if(i===2){
-      assert.deepEqual(res.body.players.map(p=>p.actor).sort(),[101,111])
-      assert.doesNotMatch(JSON.stringify(res.body),/"smoking"|"take"|"puff"/)
-    }else if(i===1){
-      const other=res.body.players[0].smoking
-      assert.equal(other.action,'take')
-      assert.deepEqual(other.history.map(e=>e.action),['pack','open'])
-      assert.doesNotMatch(JSON.stringify(other),/"count"|"lighter":/)
-    }
-  }
-})
-
-test('only authenticated plates 101 and 111 have smoking items even if another user copies their name or sends a forged plate',()=>{
-  const world=[]
-  for(let actor=101;actor<=112;actor++){
-    const hash=String(actor)
-    const account=change(world,hash,'join',{name:actor===101?'سپهر':'KAT'},false).data
-    assert.equal(account.actor,actor)
-    const allowed=actor===101||actor===111
-    assert.equal(!!account.smoking,allowed)
-    const forged={actor:111,move:'pack',rev:0}
-    assert.equal(!!change(world,hash,'smoke',forged,false),allowed)
-    assert.equal(!!change(world,hash,'state',forged,false).data.smoking,allowed)
-  }
+  const joined=change(world,'legacy-owner','join',{name:'سپهر'},false).data
+  assert.equal(Object.hasOwn(joined,'smoking'),false)
+  assert.equal(change(world,'legacy-owner','smoke',{move:'pack',rev:0},false),undefined)
+  const state=change(world,'legacy-owner','state',{},false).data
+  assert.equal(Object.hasOwn(state,'smoking'),false)
 })
 
 test('sender can recall drafts and undelivered mail, then replace once for the same recipient',()=>{

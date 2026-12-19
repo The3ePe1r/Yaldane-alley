@@ -1,5 +1,4 @@
 import {changeFridge,emptyFridge} from './pantry.js'
-import {canSmoke,kit,changeKit} from './smoking.js'
 import { DatabaseSync } from 'node:sqlite'
 import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
@@ -14,7 +13,6 @@ const assets = {
   '/app.webmanifest':'app.webmanifest',
   '/logo.svg':'logo.svg',
   '/tehran.js':'tehran.js',
-  '/smoking.js':'smoking.js','/smoking-view.js':'smoking-view.js',
   '/people.js':'people.js',
   '/street.js':'street.js',
   '/sounds.js':'sounds.js','/camp-music.js':'camp-music.js','/city.js':'city.js','/taxi.js':'taxi.js',
@@ -76,17 +74,6 @@ export function instance(file, now) {
         return fridge?{fridge}:undefined
       }catch(error){db.exec('ROLLBACK');throw error}
     }
-    const readKit=()=>kit(JSON.parse(db.prepare('SELECT data FROM smoking WHERE owner=?').get(actor)?.data??'null'))
-    if(action==='smoke'){
-      if(!canSmoke(actor))return
-      db.exec('BEGIN IMMEDIATE')
-      try{
-        const time=Date.now(),next=changeKit(readKit(),input,time)
-        if(next)db.prepare('INSERT OR REPLACE INTO smoking VALUES(?,?)').run(actor,JSON.stringify(next))
-        db.exec('COMMIT')
-        return next?{smoking:{...next,now:time}}:undefined
-      }catch(error){db.exec('ROLLBACK');throw error}
-    }
     if(action==='recall'&&!ready&&typeof input.id==='string'&&(input.recipient===null||Number.isSafeInteger(input.recipient))){
       const removed=db.prepare(`DELETE FROM deliveries WHERE sender=? AND id=? AND collected=0 AND opened=0 AND seen=0
         AND ((posted=0 AND ? IS NULL) OR (posted=1 AND recipient=?))`).run(actor,input.id,input.recipient,input.recipient)
@@ -104,7 +91,7 @@ export function instance(file, now) {
       const outgoing=ready?[]:db.prepare('SELECT id,recipient,gift FROM deliveries WHERE sender=? AND posted=1 AND collected=0 AND opened=0 AND seen=0').all(actor)
       const sent=db.prepare('SELECT DISTINCT recipient FROM deliveries WHERE sender=? AND posted=1 ORDER BY recipient').all(actor).map(row=>row.recipient)
       const doors=Object.fromEntries(Object.keys(homes).map(id=>[id,!!db.prepare('SELECT is_open FROM door_state WHERE owner=?').get(Number(id))?.is_open]))
-      return {fridge:readFridge(),...(canSmoke(actor)?{smoking:{...readKit(),now:Date.now()}}:{}),actor,home,homeName:homes[home],homes,themes,ready,sent,outgoing,mine,inbox,received:inbox[0],doors,doorOpen}
+      return {fridge:readFridge(),actor,home,homeName:homes[home],homes,themes,ready,sent,outgoing,mine,inbox,received:inbox[0],doors,doorOpen}
     }
     if(action==='doorState'&&typeof input.open==='boolean'){
       db.prepare('INSERT INTO door_state(owner,is_open) VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET is_open=excluded.is_open').run(actor,Number(input.open))

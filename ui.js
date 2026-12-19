@@ -6,8 +6,7 @@ import {voiceRoom} from "./voice.js"
 import {createPlayer} from './sounds.js'
 import {prefs,paused,lock,unlockForUI,touch} from './controls.js'
 import {colors} from './winter.js'
-import {burnTime,choices,stage} from './smoking.js'
-import {handItems,taxiRequest,taxiQuote,taxiAction,taxiInfo,campActivity,requestCampSeat,confirmCampSeat,cancelUnconfirmedCampSeat,setMayorState,mayorTeleport,syncTime,outsidePosition,presencePosition,setPackedSnow,throwSnowball,playSnowball,canWalkEntry,enterHouse,outsideDoor,showNeighbors,travel,table,seated,update,toggle,setDoorOpen,near,life,delivery} from './room.js'
+import {taxiRequest,taxiQuote,taxiAction,taxiInfo,campActivity,requestCampSeat,confirmCampSeat,cancelUnconfirmedCampSeat,setMayorState,mayorTeleport,syncTime,outsidePosition,presencePosition,setPackedSnow,throwSnowball,playSnowball,canWalkEntry,enterHouse,outsideDoor,showNeighbors,travel,table,seated,update,toggle,setDoorOpen,near,life,delivery} from './room.js'
 import {catalog} from './magic.js'
 import {titles} from './models.js'
 import {CAMPS} from './city.js'
@@ -135,7 +134,6 @@ $('#close').onclick=()=>{if(!dialogSaving)dialog.close()}
 dialog.addEventListener('cancel',e=>{if(dialogSaving)e.preventDefault()})
 let active
 function inventory(){
-  refreshQuickBar()
   $('#bag').textContent=held?'در دست':state.inbox.some(r=>!r.collected)?'صندوق ●':'کیف'
 }
 function renderVisitControls(){
@@ -184,155 +182,6 @@ async function leaveVisit(walking=false){
   finally{busy=false;visitChanging=false;doorRevision++}
 }
 $('#leaveVisit').onclick=()=>{if(state&&state.home!==state.actor){$('#start').click();note('از در خانه بیرون برو.')}}
-const smokeLabels={pack:'برداشتن پاکت',open:'باز کردن پاکت',stow:'بستن و گذاشتن در کیف',
-  take:'برداشتن یک نخ سیگار',lighter:'برداشتن فندک',light:'روشن کردن · ۱٫۲ ثانیه نگه دار',
-  puff:'پک زدن',ash:'تکاندن خاکستر',out:'خاموش کردن',discard:'دور انداختن'}
-const smokeStatus={unlit:'خاموش',lighter:'فندک در دست',lighting:'در حال روشن شدن',lit:'روشن',
-  puffing:'در حال پک زدن',exhaling:'بازدم',finished:'ته‌سیگار',extinguished:'خاموش‌شده'}
-let smokeClock=0,smokePending=false
-const smokeNow=()=>performance.now()+smokeClock
-function acceptKit(data){
-  if(!data)return
-  state.smoking=data
-  smokeClock=data.now-performance.now()
-  if(data.action)document.dispatchEvent(new Event('kitActive'))
-  handItems.set(data)
-  refreshQuickBar()
-}
-function acceptState(next){
-  if(next.actor===state?.actor&&next.fridge?.revision<state?.fridge?.revision)next.fridge=state.fridge
-  const older=next.actor===state?.actor&&next.smoking?.rev<=state?.smoking?.rev
-  if(older)next.smoking=state.smoking
-  state=next
-  if(!older)acceptKit(next.smoking)
-}
-function handsFull(){
-  const s=state?.smoking
-  return table.busy||smokePending||s&&(stage(s,smokeNow())!=='idle'||!choices(s,smokeNow()).length)
-}
-async function smokeAction(move){
-  if(smokePending||held||table.busy||busy||!choices(state.smoking,smokeNow()).includes(move))return
-  smokePending=true
-  refreshQuickBar()
-  try{
-    const result=await api('smoke',{move,rev:state.smoking.rev})
-    if(result.smoking.rev>=state.smoking.rev)acceptKit(result.smoking)
-    if(move==='take')note(state.smoking.count.toLocaleString('fa')+' نخ باقی مانده')
-  }catch{
-    await sync()
-    note('وضعیت کیف را دوباره بررسی کن.')
-  }finally{smokePending=false;refreshQuickBar()}
-}
-function strike(e){
-  if((!e.code&&e.button!==0)||busy||smokePending)return
-  e.preventDefault()
-  const started=e.timeStamp
-  if(dialog.open)dialog.close()
-  const request=smokeAction('light')
-  const listeners=new AbortController()
-  function release(event){
-    if(event.type==='keyup'&&event.code!==e.code)return
-    if(event.pointerId!=null&&event.pointerId!==e.pointerId)return
-    listeners.abort()
-    if(event.timeStamp-started<1150)request.then(()=>smokeAction('cancel'))
-  }
-  for(const name of e.code?['keyup','blur']:['pointerup','pointercancel','blur'])
-    window.addEventListener(name,release,{capture:name!=='blur',signal:listeners.signal})
-}
-// Reuse the inventory transitions and clock, including automatic burnout.
-const quickLabels={pack:'پاکت',open:'باز کردن',take:'برداشتن نخ',lighter:'فندک',
-  light:'روشن کردن · نگه دار',puff:'پک زدن',ash:'خاکستر',out:'خاموش',discard:'دور انداختن',stow:'بستن'}
-let quickBar,quickTimer
-function refreshQuickBar(){
-  clearTimeout(quickTimer)
-  const s=state?.smoking
-  if(!s||held||!$('#eatHeld').hidden){
-    quickBar?.remove()
-    quickBar=null
-    return
-  }
-  if(!quickBar){
-    quickBar=document.createElement('div')
-    quickBar.id='handActions'
-    quickBar.setAttribute('role','group')
-    quickBar.setAttribute('aria-label','کنترل سیگار')
-    document.body.append(quickBar)
-  }
-  const time=smokeNow()
-  const moves=smokePending?[]:choices(s,time).filter(move=>move!=='cancel')
-  const label=smokeStatus[stage(s,time)]||'…'
-  const signature=[s.rev,label,...moves].join('/')
-  if(quickBar.dataset.signature!==signature){
-    quickBar.dataset.signature=signature
-    quickBar.replaceChildren()
-    if(!moves.length){
-      const status=document.createElement('span')
-      status.textContent=label
-      quickBar.append(status)
-    }
-    for(const [index,move] of moves.entries()){
-      const button=document.createElement('button')
-      button.type='button'
-      button.dataset.move=move
-      button.title=smokeLabels[move]
-      button.setAttribute('aria-label',button.title)
-      button.setAttribute('aria-keyshortcuts',String(index+1))
-      const shortcut=document.createElement('kbd')
-      shortcut.textContent=index+1
-      button.append(shortcut,quickLabels[move]+(['pack','open','take'].includes(move)?' · '+s.count.toLocaleString('fa'):''))
-      if(move==='light'){
-        button.onpointerdown=strike
-        button.oncontextmenu=e=>e.preventDefault()
-      }
-      button.onclick=e=>{if(move!=='light'||e.detail===0)smokeAction(move)}
-      quickBar.append(button)
-    }
-  }
-  if(!smokePending){
-    if(!moves.length)quickTimer=setTimeout(refreshQuickBar,120)
-    else if(moves.includes('puff'))quickTimer=setTimeout(refreshQuickBar,Math.max(1,s.lit+burnTime-time+5))
-  }
-}
-window.addEventListener('keydown',e=>{
-  if(!quickBar||!/^Digit[1-4]$/.test(e.code)||e.repeat||e.ctrlKey||e.altKey||e.metaKey||
-    paused()||document.querySelector('dialog[open]')||quickBar.offsetWidth===0||
-    e.target.closest?.('input,textarea,select,[contenteditable]'))return
-  const button=quickBar.querySelectorAll('button')[Number(e.code[5])-1]
-  if(!button)return
-  e.preventDefault()
-  if(button.dataset.move==='light')strike(e)
-  else button.click()
-})
-function smokingCard(card,choice){
-  const s=state.smoking
-  if(!s||held)return
-  const actions=card('پاکت سیگار · یلدا','')
-  const caption=actions.previousElementSibling
-  let signature
-  function refresh(){
-    if(!actions.isConnected||!dialog.open)return
-    const item=state.smoking,time=smokeNow(),phase=stage(item,time)
-    const moves=smokePending?[]:choices(item,time).filter(m=>m!=='cancel')
-    const key=[item.rev,phase,...moves].join('/')
-    if(key!==signature){
-      signature=key
-      caption.textContent=[item.count?item.count.toLocaleString('fa')+' نخ':'پاکت خالی',smokeStatus[phase],
-        !item.lighter?'بدون فندک':phase==='idle'?'فندک':null,!moves.length?'کمی صبر کن…':null].filter(Boolean).join(' · ')
-      actions.replaceChildren()
-      for(const move of moves){
-        choice(actions,smokeLabels[move],()=>smokeAction(move))
-        if(move==='light'){
-          const button=actions.lastChild
-          button.style.touchAction='none'
-          button.onpointerdown=strike
-          button.oncontextmenu=e=>e.preventDefault()
-        }
-      }
-    }
-    setTimeout(refresh,180)
-  }
-  refresh()
-}
 function confirmRecall(id,recipient,title){
   show(title,'<p>نامه و هدیه با هم حذف شوند؟ این کار برگشت ندارد. بعد می‌توانی در هدیه‌سرا بستهٔ تازه بسازی.</p>','تأیید حذف',async()=>{
     try{await api('recall',{id,recipient})}
@@ -346,7 +195,6 @@ function confirmRecall(id,recipient,title){
 $('#eatHeld').onclick=()=>{
   if(table.eatHeld()){
     $('#eatHeld').hidden=true
-    refreshQuickBar()
   }
 }
 function foodMenu(kind){
@@ -365,14 +213,13 @@ function foodMenu(kind){
     const order=f.getAll('food')
     if(!order.length)throw Error('یک خوراکی انتخاب کن.')
     const stockUp=!fridge&&f.has('stockUp')
-    if(!stockUp&&(held||handsFull()||table.busy))throw Error('اول دستت رو خالی کن.')
+    if(!stockUp&&(held||table.busy))throw Error('اول دستت رو خالی کن.')
     // Free counter servings use no fridge stock or network request.
     if(!fridge&&!stockUp){
       const name=order[0]
       if(!table.serve(name,table.counter))throw Error('اول دستت رو خالی کن.')
       $('#eatHeld').textContent='خوردن '+groceries[name][0]+(touch?'':' · E')
       $('#eatHeld').hidden=false
-      refreshQuickBar()
       play('pick')
       return
     }
@@ -426,7 +273,6 @@ function bag(){
       choice(actions,'حذف نامه و هدیه',()=>confirmRecall(item.id,recipient,title))
     }
   }
-  smokingCard(card,choice)
   if(held){
     const actions=card('هدیه در دست','هدیه را روی طاقچه بگذار یا برگردان.')
     choice(actions,'گذاشتن روی طاقچه',()=>use(near()==='left'?'left':'shelf'))
@@ -531,7 +377,6 @@ if(hosted){
 function handleTownBlock(detail){
   if(!state&&$('#townBlock').dataset.until===String(detail.until))return
   state=null;activeHome=null;held=false
-  refreshQuickBar()
   setMayorState(null);showNeighbors([])
   document.dispatchEvent(new Event('quiet'))
   for(const d of document.querySelectorAll('dialog[open]'))d.close()
@@ -601,7 +446,6 @@ async function sync(){
       return
     }
     if(!activeHome)activeHome=next.home??next.actor
-    if(next.smoking&&next.smoking.rev===state?.smoking?.rev)next.smoking=state.smoking
     if(JSON.stringify(next)===JSON.stringify(state)){renderVisitControls();updateTownUI();return}
     if(!state){
       $('#account').hidden=true
@@ -825,7 +669,6 @@ async function use(kind){
       try{await api('open',{id:r.id});play('unwrap');await sync();return note(titles[r.gift]+' از طرف '+homes[r.sender])}
       catch{return note('بسته باز نشد')}
     }
-    if(handsFull())return note('اول دستت را خالی کن')
     play('pick');active=r.id;held=true;delivery.carry(r.id);inventory();note('به یکی از دو طاقچه نزدیک شو و روش بزن')
   }
   if(kind==='shelf'||kind==='left'){
@@ -1215,9 +1058,7 @@ if(hosted){
     snowButton.title=value?'پرتاب گلوله برفی · F':'برداشتن برف · F'
     snowButton.setAttribute('aria-label',snowButton.title)
   }
-  document.addEventListener('kitActive',()=>packSnow(false))
   function snowAction(){
-    if(handsFull())return note('اول دستت را خالی کن')
     if(!outsidePosition()||dialog.open||delivery.placing||seated())return
     if(pendingSnow||performance.now()-lastSnow<1100)return
     if(!packed){packSnow(true);play('snow');note('گلوله آماده‌ست؛ نشانه بگیر و دوباره بزن.');return}
@@ -1234,7 +1075,6 @@ if(hosted){
   const emotes={wave:'👋 دست تکون دادن',dance:'♫ رقصیدن',laugh:'😄 خندیدن',bow:'سلام کردن',sit:'نشستن'}
   const emoteLocation=()=>{const pos=state&&presencePosition(state.home);return pos?(pos.home??'street'):null}
   $('#emote').onclick=()=>{
-    if(handsFull())return note('اول دستت را خالی کن')
     if(dialog.open||delivery.placing||emoteLocation()==null)return
     show('حرکات نمایشی','<div class="emote-grid">'+Object.entries(emotes).map(([id,label])=>'<button type="button" data-emote="'+id+'">'+label+'</button>').join('')+'</div>','',null,'emotes')
     for(const button of dialog.querySelectorAll('[data-emote]'))button.onclick=()=>{
