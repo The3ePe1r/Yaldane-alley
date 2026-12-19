@@ -832,7 +832,7 @@ renderer.setAnimationLoop(now=>{
   life.tick(ms*.001,still)
   table.tick(ms*.001,still)
   tea.tick(ms*.001,still)
-  handItems.tick(dt,tea.busy||table.busy||delivery.placing,still)
+  handItems.tick(dt,tea.busy||table.busy||delivery.placing||packedSnow,still)
   const ease=(a,b)=>still?b:T.MathUtils.damp(a,b,9,dt)
   door.rotation.y=ease(door.rotation.y,doorOpen||guestExitDoor()?-Math.PI/2:0)
   for(const [at,house] of built)if(house.remoteDoor)house.remoteDoor.rotation.y=ease(house.remoteDoor.rotation.y,layout.homes.get(at)?.open?-Math.PI/2:0)
