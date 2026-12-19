@@ -6,7 +6,8 @@ import {voiceRoom} from "./voice.js"
 import {createPlayer} from './sounds.js'
 import {prefs,paused,lock,unlockForUI,touch} from './controls.js'
 import {colors} from './winter.js'
-import {taxiRequest,taxiQuote,taxiAction,taxiInfo,campActivity,requestCampSeat,confirmCampSeat,cancelUnconfirmedCampSeat,setMayorState,mayorTeleport,syncTime,outsidePosition,presencePosition,setPackedSnow,throwSnowball,playSnowball,canWalkEntry,enterHouse,outsideDoor,showNeighbors,travel,table,seated,update,toggle,setDoorOpen,near,life,delivery} from './room.js'
+import {canSmoke} from './smoking.js'
+import {taxiRequest,taxiQuote,taxiAction,taxiInfo,campActivity,requestCampSeat,confirmCampSeat,cancelUnconfirmedCampSeat,setMayorState,mayorTeleport,syncTime,outsidePosition,presencePosition,setPackedSnow,throwSnowball,playSnowball,canWalkEntry,enterHouse,outsideDoor,showNeighbors,travel,table,seated,update,toggle,setDoorOpen,near,life,delivery,handItems} from './room.js'
 import {catalog} from './magic.js'
 import {titles} from './models.js'
 import {CAMPS} from './city.js'
@@ -27,6 +28,32 @@ window.addEventListener('resize',fitVisibleViewport)
 const names={market:'رو به بازار',door:'در خانه',window:'پنجره',shop:'هدیه‌سرا',post:'ادارهٔ پست',shelf:'طاقچه'}
 const dialog=$('#gameDialog'),form=dialog.querySelector('#gameForm'),dialogContent=form.querySelector('#gameDialogContent'),dialogTitle=form.querySelector('#gameDialogTitle')
 let state, timer, busy=false, loading=false, held=false, activeHome=null, doorSaving=false, doorRevision=0, visitChanging=false, homeSaving=false
+let cigaretteShown=false,cigaretteButton=null
+function refreshCigaretteButton(){
+  const allowed=!!state&&canSmoke(Number(state.actor))&&$('#menu').hidden&&!document.hidden
+  if(!allowed){
+    cigaretteShown=false
+    handItems.display(false)
+    cigaretteButton?.remove()
+    cigaretteButton=null
+    return
+  }
+  if(!cigaretteButton){
+    cigaretteButton=document.createElement('button')
+    cigaretteButton.id='handActions'
+    cigaretteButton.type='button'
+    cigaretteButton.setAttribute('aria-label','نمایش یا پنهان کردن مدل سیگار')
+    cigaretteButton.onclick=()=>{
+      cigaretteShown=!cigaretteShown
+      handItems.display(cigaretteShown)
+      refreshCigaretteButton()
+    }
+    document.body.append(cigaretteButton)
+  }
+  cigaretteButton.textContent=cigaretteShown?'پنهان کردن سیگار':'نمایش سیگار'
+  cigaretteButton.setAttribute('aria-pressed',String(cigaretteShown))
+}
+$('#start').addEventListener('click',()=>queueMicrotask(refreshCigaretteButton))
 function note(msg){
   clearTimeout(timer)
   $('#note').textContent=msg
@@ -42,7 +69,7 @@ const play=()=>{}
 for(const event of ['pointerdown','keydown','click'])document.addEventListener(event,audio.unlock,true)
 document.addEventListener('gameSound',e=>play(e.detail))
 document.addEventListener('itemSound',e=>audio.play(e.detail))
-document.addEventListener('quiet',()=>{audio.stop();music.stop();stopSquareMusic()})
+document.addEventListener('quiet',()=>{audio.stop();music.stop();stopSquareMusic();cigaretteShown=false;handItems.display(false);refreshCigaretteButton()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden){music.stop();stopSquareMusic()}})
 setInterval(()=>{if(music.current){const p=outsidePosition();if(!p||!campWalkable(p.x,p.z)||!prefs.sound)music.stop()}},500)
 dialog.addEventListener('close',()=>{if(!delivery.placing)lock()})
@@ -158,6 +185,7 @@ async function enterVisit(host){
     if(next.error)throw Error(next.error)
     activeHome=host
     acceptState(next)
+    refreshCigaretteButton()
     update(state)
     if(!enterHouse())throw Error('ورود به خانه انجام نشد.')
     renderVisitControls()
@@ -174,6 +202,7 @@ async function leaveVisit(walking=false){
     const next=await api('state',{home:state.actor})
     activeHome=state.actor
     acceptState(next)
+    refreshCigaretteButton()
     update(state)
     if(!walking)outsideDoor(host)
     renderVisitControls()
@@ -377,6 +406,7 @@ if(hosted){
 function handleTownBlock(detail){
   if(!state&&$('#townBlock').dataset.until===String(detail.until))return
   state=null;activeHome=null;held=false
+  refreshCigaretteButton()
   setMayorState(null);showNeighbors([])
   document.dispatchEvent(new Event('quiet'))
   for(const d of document.querySelectorAll('dialog[open]'))d.close()
@@ -389,6 +419,7 @@ function handleTownBlock(detail){
   $('#welcome').textContent='بعد از پایان محدودیت می‌تونی دوباره وارد بشی.'
 }
 function updateTownUI(){
+  refreshCigaretteButton()
   if(!state)return
   const t=state.town,mayor=hosted&&state.mayor===true
   $('#mayorOpen').hidden=$('#mayorMenuOpen').hidden=!mayor
@@ -480,6 +511,7 @@ async function sync(){
       try{
         const home=await api('state',{home:activeHome})
         acceptState(home)
+        refreshCigaretteButton()
         update(state)
         travel('home')
         renderVisitControls()
