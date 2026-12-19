@@ -791,3 +791,19 @@ body:has(#chatPanel[open]) #feed{display:none}
 #homeEditStatus{min-height:1.4em;margin:4px 0;color:#bde9db}
 #homePlan{display:block;width:100%;max-height:130px;margin:0 0 6px;border-radius:8px}
 @media(max-width:540px){.home-editor-body{grid-template-columns:1fr}.home-editor{padding:9px}}
+
+
+/* Authorized legacy hand-item toggle. Kept independent from the rest of the HUD. */
+#handActions{
+  position:fixed;z-index:7;right:max(14px,env(safe-area-inset-right));
+  bottom:max(14px,env(safe-area-inset-bottom));min-height:44px;
+  max-width:min(42vw,190px);padding:9px 13px;border:1px solid #e8b56e;
+  border-radius:13px;background:linear-gradient(155deg,#6e263b,#351b31);
+  color:#ffe7c0;font:14px body;box-shadow:0 4px 16px #100a1d99;
+  touch-action:manipulation;white-space:normal
+}
+#handActions[aria-pressed=true]{background:linear-gradient(155deg,#8d243e,#4b1934);border-color:#ffcf87}
+body:has(#menu:not([hidden])) #handActions,body.photo #handActions,body.placing #handActions{display:none}
+@media(max-width:600px){
+  #handActions{right:max(10px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));font-size:12px;padding:8px 10px}
+}
