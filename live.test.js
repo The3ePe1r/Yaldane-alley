@@ -366,6 +366,20 @@ test('open-house shelf decor exposes only placed model and slot',()=>{
   assert.deepEqual(run('guest','state').decor[owner.actor],[{slot:3,gift:16}])
   assert.deepEqual(run('guest','state',{home:owner.actor,enter:true}).decor[owner.actor],[{slot:3,gift:16}])
 })
+test('a guest already inside keeps seeing the home layout after the host closes the door',()=>{
+  const world=[]
+  const run=(hash,action,input={})=>change(world,hash,action,input,false,100000)?.data
+  const owner=run('layout-host','join',{name:'آوا'}),guest=run('layout-visitor','join',{name:'کیان'})
+  world[0].homeLayout={version:1,revision:1,items:[{id:'p',kind:'plant',slot:'back-right',rotation:0}]}
+  run('layout-host','doorState',{open:true})
+  const entered=run('layout-visitor','state',{home:owner.actor,enter:true})
+  assert.deepEqual(entered.homeLayouts[owner.actor],world[0].homeLayout.items)
+  run('layout-host','doorState',{open:false})
+  const stillInside=run('layout-visitor','state',{home:owner.actor})
+  assert.equal(stillInside.doors[owner.actor],false)
+  assert.deepEqual(stillInside.homeLayout.items,world[0].homeLayout.items)
+  assert.deepEqual(stillInside.homeLayouts[owner.actor],world[0].homeLayout.items)
+})
 test('open doors admit guests without requests; closed doors reject new entry',()=>{
   const world=[]
   const run=(hash,action,input={})=>change(world,hash,action,input,false,100000)?.data

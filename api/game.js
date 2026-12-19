@@ -158,7 +158,7 @@ export function change(world,hash,action,input,ready,now=Date.now(),context={}){
     const homes={},themes={},doors={},decor={},homeLayouts={}
     for(const p of world){
       homes[p.actor]=publicName(p);themes[p.actor]=p.theme;doors[p.actor]=!!p.doorOpen&&!prohibitedName(p.name)
-      if(doors[p.actor]){const l=readLayout(p.homeLayout);if(l.items.length)homeLayouts[p.actor]=l.items}
+      if(doors[p.actor]||p.actor===requestedHome){const l=readLayout(p.homeLayout);if(l.items.length)homeLayouts[p.actor]=l.items}
       // Only publicly visible, placed decoration models. Never share letters,
       // gift IDs, senders, or unplaced/ unopened packages.
       if(doors[p.actor]||p.actor===requestedHome)decor[p.actor]=(p.inbox||[])
