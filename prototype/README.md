@@ -118,7 +118,7 @@ The sugar and fruit interactions are local demo choices with no inventory cost.
 
 ## Independent Vercel game
 
-Deploy this folder alone with Node 24 and a dedicated private Blob store.
+This folder is imported as an isolated prototype inside the main Yaldane-alley repository. Its hosted API uses the main project's Supabase `alley-storage` Edge Function through `supabase-storage.js`; it does not call Vercel Blob. Preview deployments use `ALLEY_STORAGE_TOKEN`, while production uses `ALLEY_PROD_STORAGE_TOKEN`. The state keys remain `village-v1.json` and `street-presence-v1.json`, so this code reads and writes the corresponding Supabase scope. Do not change the production root directory or attach public domains until the preview build and data compatibility have been verified.
 The live build accepts a random per-browser secret, never the public plate.
 Save the private key in settings before clearing site storage. Names and plates are public. The server
 uses the 2026 Yalda release instant. Local demo links and SQLite remain separate.
