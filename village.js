@@ -799,12 +799,17 @@ export function landscape(scene,offset,solid,vents){
   for(let i=0;i<96;i++)fireworks.setColorAt(i,flakeColor.set(['#ffcc6d','#ee7297','#79e2cd','#f4eaff'][i%4]))
   fireworks.instanceColor.needsUpdate=true
   scene.add(fireworks)
-  const animate=(pos,t,time,heating,town,realNow=Date.now())=>{
+  const animate=(pos,t,time,heating,town,realNow=Date.now(),night=1)=>{
     // The clock is viewed from negative Z.
     minute.rotation.z=time.minute
     hour.rotation.z=time.hour
     for(const update of campAnimations)update(pos,t)
     sky.position.copy(pos)
+    if(sky.userData.night!==night){
+      sky.visible=night>0
+      sky.traverse(o=>{if(o.isMesh)o.material.opacity=night})
+      sky.userData.night=night
+    }
     let count=0
     if(t>0)for(const [x,y,z,own] of vents){
       if((own&&!heating)||Math.abs(x-pos.x)>38)continue

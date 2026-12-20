@@ -1728,3 +1728,18 @@ test('ride reaches either destination within 35s even across stalled frames',asy
     assert.ok(Math.abs(taxiTripPose(trip).x-end)<.01)
   }
 })
+test('Tehran daylight follows the seasons and fades continuously into night',async()=>{
+  const {tehranSun,tehran}=await import('./tehran.js')
+  const winter=Date.UTC(2026,11,21),summer=Date.UTC(2026,5,21)
+  const at=(d,h)=>tehranSun(d+h*3600000)
+  assert.equal(tehran(winter+8.5*3600000).label,'۱۲:۰۰')
+  assert.equal(at(winter,8.5).day,1)
+  assert.equal(at(winter,20.5).night,1)
+  assert.ok(at(winter,13.4).dusk>.9)
+  assert.ok(at(winter,2.5).y<0&&at(summer,2.5).y>0)
+  for(const d of [winter,summer])for(let i=0;i<1440;i++){
+    const s=at(d,i/60),next=at(d,(i+1)/60)
+    assert.ok(Math.abs(Math.hypot(s.x,s.y,s.z)-1)<1e-6)
+    assert.ok(Math.abs(s.day-next.day)<.04&&Math.abs(s.night-next.night)<.04)
+  }
+})
