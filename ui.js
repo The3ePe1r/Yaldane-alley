@@ -40,6 +40,19 @@ function note(msg){
   timer=setTimeout(()=>$('#note').textContent='',4700)
 }
 // Keep unrelated foley muted while allowing the hand item cues.
+const views=['','اول‌شخص','دوم‌شخص','سوم‌شخص']
+function selectView(mode,announce=true){
+  prefs.view=[1,2,3].includes(mode)?mode:1
+  $('#viewMode').value=String(prefs.view)
+  $('#cycleView span').textContent=prefs.view.toLocaleString('fa')
+  $('#cycleView').setAttribute('aria-label','تغییر دید · '+views[prefs.view])
+  if(!announce)return
+  try{localStorage.setItem('winter-prefs',JSON.stringify(prefs))}catch{}
+  note('دید '+views[prefs.view])
+}
+selectView(prefs.view,false)
+$('#cycleView').onclick=()=>selectView(prefs.view%3+1)
+$('#viewMode').onchange=e=>selectView(Number(e.target.value))
 const audio=createPlayer(()=>prefs.sound&&!document.hidden)
 const remoteAudio=createPlayer(()=>prefs.remoteSteps&&prefs.sound&&!document.hidden)
 const music=createCampMusic()
