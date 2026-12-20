@@ -15,7 +15,7 @@ import {furnish} from './house.js'
 import {readLayout,floorBounds} from './home-layout.js'
 import {renderHomeDecor} from './home-decor.js'
 import {street,nearby,rebaseX,nearDoor,ownDoorNearby,doorwayPassage,ownInteriorSpawn,retreatFromClosedDoor,snowballPath,scenerySlots,campWalkable,CINEMA_X,cinemaWalkable,outdoorWalkable,roadCenter,CAMP_AREA} from './street.js'
-import {frontage,landscape,extension,grove,vacantPlot,scenery} from './village.js'
+import {frontage,landscape,extension,grove,vacantPlot,scenery,oppositeFacadeSlots,oppositeFacade} from './village.js'
 import {campSeat,homeSofaSeat,homeSofaSeats,CAMPS,taxiPreview} from './city.js'
 import {taxiController,remoteTaxis} from './taxi.js'
 const canvas=document.querySelector('canvas')
@@ -199,7 +199,7 @@ function moveWoods(dt,still){
     end.root.visible=Math.abs(camera.position.x-p.x)<82
   }
 }
-const tiles=new Map(),horizon=new Map()
+const tiles=new Map(),horizon=new Map(),oppositeHomes=new Map()
 let weather,offset=0,market=20,exteriorObstacleStart=0
 const exteriorMarkers=[]
 const built=new Map(),vents=[]
@@ -325,6 +325,8 @@ function neighborhood(data){
     tiles.clear()
     for(const tile of horizon.values())discard(tile)
     horizon.clear()
+    for(const root of oppositeHomes.values())discard(root)
+    oppositeHomes.clear()
     for(const old of built.values()){discard(old.house);if(old.inside)discard(old.inside)}
     built.clear()
     camera.position.x=rebaseX(camera.position.x,offset+delta,offset)
@@ -594,6 +596,14 @@ function stream(force=false){
     const skyline=scenery(tile,at)
     revealScenery(skyline,'skyline',at,2.4,.74)
     horizon.set(at,tile)
+  }
+  const facades=new Set(oppositeFacadeSlots(center,layout.left,layout.right))
+  for(const [at,root] of oppositeHomes)if(!facades.has(at)){discard(root);oppositeHomes.delete(at)}
+  for(const at of facades)if(!oppositeHomes.has(at)){
+    const root=group(at*10-offset,0,0)
+    const facade=oppositeFacade(root,at)
+    revealScenery(facade,'opposite-house',at,1.55,.68)
+    oppositeHomes.set(at,root)
   }
   const visible=new Set(nearby(layout,center))
   for(const [at,tile] of tiles)if(!visible.has(at)){discard(tile);tiles.delete(at)}

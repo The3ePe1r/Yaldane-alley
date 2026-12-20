@@ -665,10 +665,6 @@ export function landscape(scene,offset,solid,vents){
     }
     // The street continues into streamed lots beyond the original boundaries.
   })
-  for(let i=-7;i<=7;i++){
-    if(i*10===CINEMA_X||i>=1&&i<=3||i*10===CAMP_AREA.entryX||communityPlot(i))continue
-    frontage(group(land,i*10,0,13,Math.PI),i+13,false)
-  }
   cinema(land,offset,solid)
   communityBuilding(land)
   for(const s of [-1,1])stall(group(land,17.5+s*2.52,0,21,Math.PI),s)
@@ -814,7 +810,23 @@ export function extension(tile,slot){
       rearHome(b,slot*2+i,x,-14-rnd()*4.1,rnd)
     }
   })
-  frontage(group(tile,0,0,13,Math.PI),Math.abs(slot)+13,false)
+}
+
+// Opposite-side façades are visual only and stream independently of road tiles.
+export function oppositeFacadeSlots(center,left,right){
+  const result=[]
+  for(let at=center-9;at<=center+9;at++){
+    if(Math.abs(at)<=7){
+      if(at*10===CINEMA_X||at>=1&&at<=3||at*10===CAMP_AREA.entryX||communityPlot(at))continue
+    }else if(at<left||at>right)continue
+    result.push(at)
+  }
+  return result
+}
+export function oppositeFacade(parent,at){
+  const facade=group(parent,0,0,13,Math.PI)
+  frontage(facade,Math.abs(at)<=7?at+13:Math.abs(at)+13,false)
+  return facade
 }
 
 // The horizon is streamed independently of occupied lots, with a continuous
