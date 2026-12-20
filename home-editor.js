@@ -1,7 +1,9 @@
 import * as T from './three.module.js'
 import {build,group,korsi,sofa,dark,wood,gold,red,blue,cream} from './models.js'
 import {renderHomeDecor,createFurnitureModel} from './home-decor.js'
-import {FURNITURE,SLOTS,slotById,readLayout,validateItems,removeItem,moveItem} from './home-layout.js'
+import {FURNITURE,SLOTS,slotById,readLayout,validateItems,removeItem,moveItem,STUDIO_PLANS,planItems,duplicateItem} from './home-layout.js'
+import {HOME_THEMES,homeTheme,validHomeTheme} from './home-themes.js'
+import {paint} from './winter.js'
 const $=s=>document.querySelector(s)
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 
@@ -53,7 +55,7 @@ function createStudio({onSlot,onItem}){
   const getSize=()=>({w:Math.max(1,stage.clientWidth),h:Math.max(1,stage.clientHeight)})
   function draw(){
     if(!enabled)return
-    const {w,h}=getSize(),aspect=w/h,scale=Math.min(1.6,Math.max(1,5.6/aspect/4.5))*4.5/zoom
+    const {w,h}=getSize(),aspect=w/h,scale=Math.max(5.1,5.9/aspect)/zoom
     renderer.setSize(Math.min(w,1000),Math.max(1,Math.round(Math.min(w,1000)/aspect)),false)
     camera.left=-scale*aspect;camera.right=scale*aspect;camera.top=scale;camera.bottom=-scale
     const r=16,ce=Math.cos(elevation);camera.position.set(Math.sin(az)*r*ce,1.2+Math.sin(elevation)*r,-Math.cos(az)*r*ce)
@@ -83,7 +85,9 @@ function createStudio({onSlot,onItem}){
       b.onclick=()=>onSlot(s.id);markers.append(b)
     }
   }
-  function update(next,id,slots,zone){
+  let lastTheme
+  function update(next,id,slots,zone,theme){
+    if(theme!==lastTheme){paint(shell,theme);lastTheme=theme}
     items=next;selected=id;available=slots;activeZone=zone
     if(helper){helper.removeFromParent();helper.geometry.dispose();helper.material.dispose();helper=null}
     renderHomeDecor(decor,items,true);relight(decor)
@@ -114,6 +118,10 @@ function createStudio({onSlot,onItem}){
   $('#homeViewLeft').onclick=()=>turn(-.28);$('#homeViewRight').onclick=()=>turn(.28)
   $('#homeZoomIn').onclick=()=>zoomBy(1.15);$('#homeZoomOut').onclick=()=>zoomBy(1/1.15)
   $('#homeViewReset').onclick=()=>{az=-.53;elevation=.83;zoom=1;queue()}
+  const overhead=document.createElement('button')
+  overhead.type='button';overhead.textContent='⊞';overhead.setAttribute('aria-label','نمای بالا')
+  overhead.onclick=()=>{az=0;elevation=1.35;zoom=1;queue()}
+  $('#homeViewReset').after(overhead)
   canvas.addEventListener('pointerdown',e=>{if(e.button!==0)return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};canvas.setPointerCapture(e.pointerId)})
   canvas.addEventListener('pointermove',e=>{if(drag?.id!==e.pointerId)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.moved&&Math.hypot(dx,dy)<5)return;drag.moved=true;az=clamp(az-dx*.008,-1.2,1.2);elevation=clamp(elevation+dy*.007,.48,1.35);drag.x=e.clientX;drag.y=e.clientY;queue()})
   canvas.addEventListener('pointerup',e=>{
@@ -136,13 +144,63 @@ export function installHomeEditor({getState,allowed,preview,save,committed,unloc
   let draft=[],base=0,selected=null,kind='rug',history=[],future=[],saving=false,owner=null,studio=null,images={},studioFailed=false
   const clone=items=>items.map(p=>({...p}))
   const message=t=>status.textContent=t
+  const search=$('#homeSearch'),swatches=$('#homeSwatches'),plans=$('#homePlans'),discard=$('#homeDiscard')
+  let initial,theme,comparing=false,pinned=null
+  const snapshot=()=>({items:clone(draft),theme})
+  const changed=()=>theme!==initial.theme||JSON.stringify(draft)!==JSON.stringify(initial.items)
+  const pinKey=()=> 'yalda-studio-v1-'+owner
+  function reset(state){
+    const layout=readLayout(state.homeLayout)
+    base=layout.revision;draft=clone(layout.items);theme=homeTheme(state.themes?.[owner]).id
+    initial=snapshot();history=[];future=[];selected=null;comparing=false
+  }
+  function tab(id){
+    for(const button of $('#homeTabs').children){
+      const panel=document.getElementById(button.getAttribute('aria-controls'))
+      panel.hidden=panel.id!==id
+      button.setAttribute('aria-pressed',String(!panel.hidden))
+    }
+  }
+  for(const button of $('#homeTabs').children)button.onclick=()=>tab(button.getAttribute('aria-controls'))
+  function colorButton(parent,name,palette,choose){
+    const b=document.createElement('button'),strip=document.createElement('span')
+    b.type='button';b.onclick=choose;strip.className='home-strip'
+    for(const color of palette){const chip=document.createElement('i');chip.style.background=color;strip.append(chip)}
+    b.append(strip,name);parent.append(b)
+    return b
+  }
+  for(const t of HOME_THEMES)colorButton(swatches,t.name,t.palette,()=>apply(draft,t.id))
+  for(const plan of STUDIO_PLANS){
+    const b=colorButton(plans,plan.name,HOME_THEMES[plan.theme].palette,()=>apply(planItems(plan),plan.theme))
+    const count=document.createElement('small')
+    count.textContent=Object.keys(plan.slots).length.toLocaleString('fa')+' وسیله'
+    b.append(count)
+  }
+  $('#homePin').onclick=()=>{
+    try{
+      const next=snapshot()
+      localStorage.setItem(pinKey(),JSON.stringify(next));pinned=next
+      $('#homeRecall').disabled=false
+      message('طرح این خانه روی همین دستگاه نگه داشته شد.')
+    }catch{message('ذخیرهٔ محلی در دسترس نیست.')}
+  }
+  $('#homeRecall').onclick=()=>{if(pinned)apply(pinned.items,pinned.theme)}
+  $('#homeCompare').onclick=()=>{
+    comparing=!comparing;refresh()
+    message(comparing?'نمای قبل از تغییرات':'پیش‌نمایش تغییرات')
+  }
   const categories=['همهٔ وسایل',...new Set(Object.values(FURNITURE).map(f=>f.category))]
   for(const category of categories){const opt=document.createElement('option');opt.value=category;opt.textContent=category;filter.append(opt)}
-  function selectItem(id){if(saving)return;const p=draft.find(p=>p.id===id);if(!p)return;selected=id;message('وسیله انتخاب شد؛ جایگاه سبز را برای جابه‌جایی بزن.');refresh()}
-  function chooseKind(value){if(saving)return;kind=value;selected=null;message(FURNITURE[kind].zone==='surface'?'روی یک میز چوبی آزاد بزن.':'روی علامت + در خانه بزن.');refresh()}
-  function validAt(s){return selected?!!moveItem(draft,selected,s.id):!!validateItems([...draft,{id:'preview-new',kind,slot:s.id,rotation:0}])}
+  function selectItem(id){if(saving||comparing)return;const p=draft.find(p=>p.id===id);if(!p)return;selected=id;refresh();message(available.length?'برای جابه‌جایی، روی + بزن.':'جای آزاد دیگری برای جابه‌جایی نیست.')}
+  function chooseKind(value){
+    if(saving||comparing)return
+    kind=value;selected=null;refresh()
+    message(available.length?'روی علامت + در خانه بزن.':FURNITURE[kind].zone==='surface'?'اول یک میز چوبی با سطح خالی بگذار.':'جای سازگار خالی نیست. یک وسیله را بردار.')
+  }
+  let available=[]
+  function validAt(s){return selected?!draft.some(p=>p.slot===s.id)&&!!moveItem(draft,selected,s.id):!!validateItems([...draft,{id:'preview-new',kind,slot:s.id,rotation:0}])}
   function chooseSlot(id){
-    if(saving)return
+    if(saving||comparing)return
     const s=slotById(id),item=draft.find(p=>p.slot===id)
     if(!s)return
     if(item&&item.id!==selected){selectItem(item.id);return}
@@ -152,20 +210,34 @@ export function installHomeEditor({getState,allowed,preview,save,committed,unloc
   }
   function renderCatalog(){
     const category=filter.value||categories[0],scroll=cards.scrollTop
+    const normalize=s=>s.replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\s\u200c\u064b-\u065f]/g,'')
+    const query=normalize(search.value)
     cards.replaceChildren()
     for(const [key,f] of Object.entries(FURNITURE)){
       if(category!==categories[0]&&category!==f.category)continue
+      if(!normalize(f.label+' '+f.category).includes(query))continue
       const b=document.createElement('button');b.type='button';b.setAttribute('aria-pressed',String(!selected&&kind===key));b.disabled=saving
       if(images[key]){const img=document.createElement('img');img.src=images[key];img.alt='';b.append(img)}
       else{const icon=document.createElement('span');icon.className='home-model-placeholder';icon.style.setProperty('--model-color',f.color);icon.textContent='◆';b.append(icon)}
       const label=document.createElement('span');label.textContent=f.label;b.append(label);b.onclick=()=>chooseKind(key);cards.append(b)
     }
+    $('#homeEmpty').hidden=!!cards.childElementCount
     cards.scrollTop=scroll
   }
   function refresh(){
     let chosen=draft.find(p=>p.id===selected);if(!chosen)selected=null
-    const available=SLOTS.filter(s=>validAt(s)).map(s=>s.id)
-    $('#homeMode').textContent=chosen?'وسیلهٔ انتخاب‌شده':'در حال افزودن'
+    available=SLOTS.filter(s=>validAt(s)).map(s=>s.id)
+    const dirty=changed()
+    const compare=$('#homeCompare')
+    compare.disabled=!dirty||saving||!studio
+    compare.textContent=comparing?'بازگشت به طرح':'قبل از تغییر'
+    compare.setAttribute('aria-pressed',String(comparing))
+    dialog.querySelector('fieldset').disabled=saving||comparing||!discard.hidden
+    $('#homeDirty').textContent=dirty?'ذخیره نشده':'ذخیره شده'
+    $('#homeDirty').dataset.dirty=String(dirty)
+    for(const [id,b] of [...swatches.children].entries())b.setAttribute('aria-pressed',String(theme===id))
+    $('#homeRecall').disabled=!pinned
+    $('#homeMode').textContent=chosen?slotById(chosen.slot).label:available.length.toLocaleString('fa')+' جای آزاد'
     $('#homeSelectedName').textContent=chosen?FURNITURE[chosen.kind].label:FURNITURE[kind].label
     $('#homeCount').textContent=draft.length.toLocaleString('fa')
     list.replaceChildren();slots.replaceChildren()
@@ -177,34 +249,89 @@ export function installHomeEditor({getState,allowed,preview,save,committed,unloc
       b.disabled=saving||(!item&&!available.includes(s.id));b.onclick=()=>chooseSlot(s.id);slots.append(b)
     }
     $('#homeRotate').disabled=!chosen||saving;$('#homeRemove').disabled=!chosen||saving;$('#homeDeselect').disabled=!chosen||saving
-    $('#homeUndo').disabled=!history.length||saving;$('#homeRedo').disabled=!future.length||saving;$('#homeSave').disabled=saving;$('#homeReset').disabled=saving;$('#homeCancel').disabled=saving
-    renderCatalog();studio?.update(draft,selected,available,FURNITURE[chosen?.kind||kind].zone);preview(draft)
+    $('#homeDuplicate').disabled=!chosen||saving
+    $('#homeUndo').disabled=!history.length||saving;$('#homeRedo').disabled=!future.length||saving;$('#homeSave').disabled=saving||!dirty;$('#homeReset').disabled=saving;$('#homeCancel').disabled=saving
+    renderCatalog()
+    if(comparing)studio.update(initial.items,null,[],null,initial.theme)
+    else studio?.update(draft,selected,available,FURNITURE[chosen?.kind||kind].zone,theme)
+    preview(draft)
   }
-  function apply(next){history.push(clone(draft));if(history.length>40)history.shift();future=[];draft=clone(next);message('پیش‌نمایش؛ تغییرات هنوز ذخیره نشده.');refresh()}
+  function apply(next,color=theme){
+    if(!next||saving||comparing||theme===color&&JSON.stringify(next)===JSON.stringify(draft))return
+    history.push(snapshot());if(history.length>40)history.shift()
+    future=[];draft=clone(next);theme=color
+    refresh();message(changed()?'برای ثبت تغییرات، ذخیره را بزن.':'به طرح اولیه برگشتی.')
+  }
+  search.oninput=()=>{cards.scrollTop=0;renderCatalog()}
   filter.onchange=()=>{cards.scrollTop=0;renderCatalog()}
   trigger.onclick=()=>{
     const state=getState();if(!state||!allowed()||document.querySelector('dialog[open]'))return
-    const layout=readLayout(state.homeLayout)
-    owner=state.actor;base=layout.revision;draft=clone(layout.items);history=[];future=[];selected=null;kind='rug';filter.value=categories[0]
+    owner=state.actor;reset(state);kind='rug';filter.value=categories[0];search.value='';tab('homeObjects')
+    discard.hidden=true;pinned=null
+    try{
+      const saved=JSON.parse(localStorage.getItem(pinKey()))
+      const items=validateItems(saved?.items)
+      if(items&&validHomeTheme(saved.theme))pinned={items,theme:saved.theme}
+    }catch{}
     unlock();dialog.showModal()
     try{if(!studio&&!studioFailed)studio=createStudio({onSlot:chooseSlot,onItem:selectItem});if(studio)images=studio.open()}
     catch{studioFailed=true;studio=null}
     if(!studio){$('#homeStage').hidden=true;$('#homeAccessibleSlots').open=true}
     refresh();message(studio?'یک وسیله انتخاب کن و روی علامت + بزن.':'نمای سه‌بعدی در این دستگاه در دسترس نیست؛ از فهرست جایگاه‌ها استفاده کن.')
   }
-  $('#homeDeselect').onclick=()=>{selected=null;refresh();message('یک وسیله و سپس جایگاه آن را انتخاب کن.')}
+  $('#homeDeselect').onclick=()=>{tab('homeObjects');selected=null;refresh();message('یک وسیله و سپس جایگاه آن را انتخاب کن.')}
+  $('#homeDuplicate').onclick=()=>{
+    const next=duplicateItem(draft,selected,()=>crypto.randomUUID())
+    if(!next)return message('جای آزاد سازگار برای کپی نیست.')
+    selected=next[draft.length].id;apply(next)
+  }
   $('#homeRotate').onclick=()=>{const p=draft.find(p=>p.id===selected);if(!p)return;const step=['rug','wall'].includes(FURNITURE[p.kind].zone)?2:1;const next=validateItems(draft.map(q=>q.id===selected?{...q,rotation:(q.rotation+step)%4}:q));if(next)apply(next)}
   $('#homeRemove').onclick=()=>{if(selected){const next=removeItem(draft,selected);selected=null;apply(next)}}
-  $('#homeUndo').onclick=()=>{if(history.length){future.push(clone(draft));draft=history.pop();refresh();message('یک مرحله برگشت.')}}
-  $('#homeRedo').onclick=()=>{if(future.length){history.push(clone(draft));draft=future.pop();refresh()}}
-  $('#homeReset').onclick=()=>{const s=getState();if(s?.actor===owner){const l=readLayout(s.homeLayout);base=l.revision;draft=clone(l.items);history=[];future=[];selected=null;refresh();message('آخرین نسخهٔ ذخیره‌شده بازیابی شد.')}}
-  $('#homeCancel').onclick=()=>{if(!saving)dialog.close()}
-  dialog.addEventListener('cancel',e=>{if(saving)e.preventDefault()})
+  function step(from,to){
+    if(!from.length||saving||comparing)return
+    to.push(snapshot())
+    const previous=from.pop()
+    draft=previous.items;theme=previous.theme
+    refresh();message(from===history?'یک مرحله برگشت.':'دوباره انجام شد.')
+  }
+  $('#homeUndo').onclick=()=>step(history,future)
+  $('#homeRedo').onclick=()=>step(future,history)
+  dialog.addEventListener('keydown',e=>{
+    if(e.target===search||!discard.hidden||!(e.ctrlKey||e.metaKey))return
+    if(e.code==='KeyZ'||e.code==='KeyY'){
+      e.preventDefault()
+      $(e.shiftKey||e.code==='KeyY'?'#homeRedo':'#homeUndo').click()
+    }
+  })
+  $('#homeReset').onclick=()=>{
+    const state=getState()
+    if(state?.actor!==owner)return
+    const old=snapshot()
+    reset(state)
+    if(JSON.stringify(old)!==JSON.stringify(initial))history.push(old)
+    refresh();message('آخرین نسخهٔ ذخیره‌شده بازیابی شد.')
+  }
+  function cancel(){
+    if(saving)return
+    if(!changed())return dialog.close()
+    comparing=false;discard.hidden=!discard.hidden;refresh()
+    if(!discard.hidden)$('#homeKeep').focus()
+  }
+  $('#homeCancel').onclick=cancel
+  $('#homeKeep').onclick=cancel
+  $('#homeExit').onclick=()=>dialog.close()
+  dialog.addEventListener('cancel',e=>{e.preventDefault();cancel()})
   dialog.addEventListener('close',()=>{studio?.close();preview(null);owner=null;lock()})
   $('#homeSave').onclick=async()=>{
     if(saving||!allowed()||getState()?.actor!==owner)return
     saving=true;dialog.querySelector('fieldset').disabled=true;refresh();message('در حال ثبت…')
-    try{const result=await save({home:owner,revision:base,items:draft});if(result.error){message(result.error);if(result.layout)committed(result.layout);return}committed(result.layout);dialog.close();note('چیدمان خانه ذخیره شد.')}
+    try{
+      const color=theme===initial.theme?{}:{theme,baseTheme:initial.theme}
+      const result=await save({home:owner,revision:base,items:draft,...color})
+      if(result.layout)committed(result.layout,result.theme)
+      if(result.error){message(result.error);return}
+      dialog.close();note('چیدمان خانه ذخیره شد.')
+    }
     catch(e){message(e.status===403?'برای ذخیره داخل خانهٔ خودت بمان و اتصال را بررسی کن.':e.message)}
     finally{saving=false;dialog.querySelector('fieldset').disabled=false;if(dialog.open)refresh();else $('#homeCancel').disabled=false}
   }

@@ -5,8 +5,8 @@ export const prefs={view:1,speed:1,motion:!matchMedia('(prefers-reduced-motion: 
 try{Object.assign(prefs,JSON.parse(localStorage.getItem('winter-prefs')))}catch{}
 const panel=document.querySelector('#menu')
 const portrait=matchMedia('(pointer:coarse) and (orientation:portrait)')
-// The text-chat modal is usable in portrait; movement remains blocked by modal().
-export function paused(){return (portrait.matches&&!document.querySelector('#chatPanel[open]'))||!panel.hidden}
+// Chat and the home studio remain usable in portrait. modal() blocks walking.
+export function paused(){return (portrait.matches&&!document.querySelector('#chatPanel[open],#homeEditor[open]'))||!panel.hidden}
 // A fast dialog close can precede the browser's pointerlockchange event.
 let releasing=false
 const photoActive=()=>!!document.querySelector('#photoMode:not([hidden])')

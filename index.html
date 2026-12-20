@@ -242,16 +242,43 @@ header span:first-child{max-width:38vw;overflow:hidden;text-overflow:ellipsis;wh
   </article>
 </main>
 <dialog id="homeEditor" aria-labelledby="homeEditTitle"><div class="home-editor">
-  <header class="home-edit-header"><div><small>استودیوی یلدانه</small><h2 id="homeEditTitle">چیدمان خانهٔ من</h2></div><button id="homeCancel" type="button" aria-label="خروج از چیدمان">×</button></header>
+  <header class="home-edit-header">
+    <h2 id="homeEditTitle">چیدمان خانهٔ من</h2>
+    <small id="homeDirty"></small>
+    <button id="homeCompare" type="button" aria-pressed="false">قبل از تغییر</button>
+    <button id="homeCancel" type="button" aria-label="خروج از چیدمان">×</button>
+  </header>
+  <div id="homeDiscard" hidden role="group" aria-label="تغییرات ذخیره نشده">
+    <span>بدون ذخیره خارج می‌شوی؟</span>
+    <button id="homeKeep" type="button">ادامهٔ ویرایش</button>
+    <button id="homeExit" type="button">خروج بدون ذخیره</button>
+  </div>
   <fieldset>
     <div class="home-edit-workspace">
       <section class="home-viewport-column">
         <div id="homeStage"><canvas id="homeScene" aria-label="نمای سه‌بعدی خانه"></canvas><div id="homeMarkers"></div><div class="home-view-tools"><button id="homeViewLeft" type="button" aria-label="چرخش نما به چپ">↶</button><button id="homeViewRight" type="button" aria-label="چرخش نما به راست">↷</button><button id="homeZoomIn" type="button" aria-label="بزرگ‌نمایی">+</button><button id="homeZoomOut" type="button" aria-label="کوچک‌نمایی">−</button><button id="homeViewReset" type="button" aria-label="بازگشت به نمای اولیه">⌂</button></div><small id="homeViewHint">برای چرخاندن نما، روی تصویر بکش</small></div>
-        <div class="home-selection"><div><small id="homeMode">انتخاب وسیله</small><strong id="homeSelectedName">یک وسیله انتخاب کن</strong></div><div class="home-edit-actions"><button id="homeDeselect" type="button">وسیلهٔ جدید</button><button id="homeRotate" type="button">↻ چرخش</button><button id="homeRemove" type="button">حذف</button></div></div>
+        <div class="home-selection"><div><small id="homeMode">انتخاب وسیله</small><strong id="homeSelectedName">یک وسیله انتخاب کن</strong></div><div class="home-edit-actions"><button id="homeDeselect" type="button">جدید</button><button id="homeDuplicate" type="button">کپی</button><button id="homeRotate" type="button">↻ چرخش</button><button id="homeRemove" type="button">حذف</button></div></div>
         <details id="homeAccessibleSlots"><summary>انتخاب جایگاه از فهرست</summary><div id="homeSlots"></div></details>
         <details><summary>وسایل داخل خانه · <span id="homeCount">۰</span></summary><div id="homeItems"></div></details>
       </section>
-      <section class="home-catalog-column"><div class="home-catalog-head"><h3>فروشگاه چیدمان</h3><span>رایگان</span></div><label class="home-filter-label" for="homeFurniture">دسته‌بندی</label><select id="homeFurniture"></select><div id="homeCatalog" role="group" aria-label="مدل‌های سه‌بعدی وسایل"></div></section>
+      <section class="home-catalog-column" aria-label="شخصی‌سازی">
+        <div id="homeTabs" role="group" aria-label="ابزار چیدمان">
+          <button type="button" aria-controls="homeObjects" aria-pressed="true">وسایل</button>
+          <button type="button" aria-controls="homePaint" aria-pressed="false">رنگ خانه</button>
+          <button type="button" aria-controls="homeDesign" aria-pressed="false">طرح آماده</button>
+        </div>
+        <div id="homeObjects">
+          <div class="home-filters"><input type="search" id="homeSearch" aria-label="جست‌وجوی وسیله" placeholder="جست‌وجو در ۱۸ وسیله"><select id="homeFurniture" aria-label="دسته‌بندی"></select></div>
+          <div id="homeCatalog" role="group" aria-label="مدل‌های سه‌بعدی وسایل"></div>
+          <p id="homeEmpty" hidden>چیزی پیدا نشد. دسته یا عبارت را تغییر بده.</p>
+        </div>
+        <div id="homePaint" hidden><p>رنگ نما و دکور خانه را در پیش‌نمایش ببین.</p><div id="homeSwatches"></div></div>
+        <div id="homeDesign" hidden>
+          <p>هر طرح رنگ و وسایل را عوض می‌کند. با «واگرد» به طرح قبلی برگرد.</p>
+          <div id="homePlans"></div>
+          <div class="home-edit-actions"><button type="button" id="homePin">نگه‌داری طرح روی دستگاه</button><button type="button" id="homeRecall">بازیابی طرح من</button></div>
+        </div>
+      </section>
     </div>
     <div class="home-edit-footer"><div class="home-edit-actions"><button id="homeUndo" type="button" aria-label="واگرد">↶ واگرد</button><button id="homeRedo" type="button" aria-label="بازانجام">↷ بازانجام</button><button id="homeReset" type="button">بازنشانی</button></div><p id="homeEditStatus" role="status" aria-live="polite"></p><button id="homeSave" type="button" class="primary">ذخیرهٔ چیدمان</button></div>
   </fieldset>

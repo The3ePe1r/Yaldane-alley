@@ -2562,3 +2562,12 @@ test('studio saves palette and furniture atomically and respects concurrent colo
   assert.equal(run('saveHomeLayout',{home,items:[],revision:1}).layout.revision,2)
   assert.equal(run('state').themes[home],8)
 })
+
+test('touch rotation keeps an open studio visible and preserves its draft',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const css=readFileSync(new URL('./style.css',import.meta.url),'utf8')
+  const controls=readFileSync(new URL('./controls.js',import.meta.url),'utf8')
+  assert.match(controls,/portrait\.matches&&!document\.querySelector\('[^']*#homeEditor\[open\]/)
+  assert.ok(css.lastIndexOf('#homeEditor[open]{visibility:visible}')>css.lastIndexOf('dialog[open]{visibility:hidden}'))
+  assert.match(css,/body:has\(#homeEditor\[open\]\) #rotate\{display:none\}/)
+})
