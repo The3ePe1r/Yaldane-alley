@@ -204,12 +204,12 @@ function divan(b){
   b(-.072,.022,.16,.026,.009,.088,red)
 }
 
-export function feast(scene,camera,solid){
-  const hand=servingHand(scene,camera)
+export function feast(scene,camera,solid,outdoor=scene,handScene=scene){
+  const hand=servingHand(handScene,camera)
   const fire=stove(scene,solid)
   const snacks=[]
-  function add(name,x,y,z,draw,angle=0){
-    const g=group(scene,x,y,z,angle)
+  function add(name,x,y,z,draw,angle=0,parent=scene){
+    const g=group(parent,x,y,z,angle)
     if(name==='nuts'||name==='hafez')build(g,draw)
     else servings(g,draw)
     g.userData.action=name
@@ -244,12 +244,12 @@ export function feast(scene,camera,solid){
       const recipes={orange:(b,j)=>fruit(b,j,true),anar:(b,j)=>fruit(b,j,false),melon,nuts,cake:sweet}
       let entry
       if(name==='seeds'){
-        const g=group(scene,x,y,z,angle)
+        const g=group(outdoor,x,y,z,angle)
         g.userData.action='seeds'
         bowl(g,.194);build(g,b=>{arils(b,102,.146,.11,.025);arils(b,104,.165,.144,.028)})
         entry={g,home:g.position.clone(),rotation:g.quaternion.clone(),until:0}
         snacks.push(entry)
-      }else if(recipes[name])entry=add(name,x,y,z,recipes[name],angle)
+      }else if(recipes[name])entry=add(name,x,y,z,recipes[name],angle,outdoor)
       if(entry)entry.camp=true
       return entry?.g
     },
@@ -261,6 +261,7 @@ export function feast(scene,camera,solid){
     sample(action,point){
       if(current)return false
       const g=action==='bakery'?cake:handful
+      ;(point.z>=3.35?outdoor:scene).add(g)
       g.visible=true
       g.position.copy(point)
       current={g,start:time,home:point.clone(),rotation:g.quaternion.clone(),sample:true}
@@ -277,6 +278,7 @@ export function feast(scene,camera,solid){
       const entry=snacks.find(s=>s.g===obj)
       if(!entry||entry.until>time)return false
       if(obj.userData.action==='nuts'){
+        ;(entry.camp?outdoor:scene).add(handful)
         handful.position.copy(obj.position);handful.position.y+=.173
         handful.visible=true
         current={g:handful,sample:true,home:handful.position.clone(),rotation:handful.quaternion.clone()}

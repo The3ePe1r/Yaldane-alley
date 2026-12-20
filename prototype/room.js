@@ -10,12 +10,12 @@ import {details,paint,teaTime} from './winter.js'
 import {controls,paused,prefs,touch} from './controls.js'
 import {mail,heavens} from './magic.js'
 import * as T from './three.module.js'
-import {plaza,ownHomeX,build,wood,dark,gold,red,blue,cream,parcel,present,envelope,jewel} from './models.js'
+import {plaza,ownHomeX,ownHomeDoor,build,wood,dark,gold,red,blue,cream,parcel,present,envelope,jewel} from './models.js'
 import {furnish} from './house.js'
 import {readLayout,floorBounds} from './home-layout.js'
 import {renderHomeDecor} from './home-decor.js'
-import {street,nearby,rebaseX,nearDoor,ownDoorNearby,doorwayPassage,ownInteriorSpawn,retreatFromClosedDoor,snowballPath,scenerySlots,campWalkable,CINEMA_X,cinemaWalkable,outdoorWalkable,roadCenter,CAMP_AREA} from './street.js'
-import {frontage,landscape,extension,grove,vacantPlot,scenery,oppositeFacadeSlots,oppositeFacade} from './village.js'
+import {street,nearby,rebaseX,houseDoorNearby,southRoomPose,southHouseApron,ownDoorNearby,doorwayPassage,ownInteriorSpawn,retreatFromClosedDoor,snowballPath,scenerySlots,campWalkable,CINEMA_X,cinemaWalkable,outdoorWalkable,roadCenter,CAMP_AREA} from './street.js'
+import {frontage,landscape,extension,grove,vacantPlot,scenery,oppositeFacadeSlots,oppositeFacade,southWindowCottage} from './village.js'
 import {campSeat,homeSofaSeat,homeSofaSeats,CAMPS,taxiPreview} from './city.js'
 import {taxiController,remoteTaxis} from './taxi.js'
 const canvas=document.querySelector('canvas')
@@ -44,6 +44,26 @@ function put(o,x,y,z,parent=scene){
   parent.add(o);o.position.set(x,y,z);return o
 }
 const group=(...args)=>put(new T.Group(),...args)
+const worldRoot=group(0,0,0),indoorRoot=group(0,0,0)
+const worldGroup=(x,y,z)=>group(x,y,z,worldRoot)
+let southRoom=false
+const roomIsOwn=()=>layout?.home===layout?.actor
+const activeOnSouth=()=>layout?.addresses.get(String(layout.home))?.side==='south'
+function setSouthRoom(value){
+  southRoom=!!value
+  worldRoot.rotation.y=southRoom?Math.PI:0
+  worldRoot.position.z=southRoom?16:0
+  indoorRoot.visible=southRoom||!activeOnSouth()
+  syncOwnHouseLight()
+  painted=false
+}
+function syncOwnHouseLight(){
+  const own=layout?.addresses.get(String(layout.actor))
+  const x=Number.isFinite(layout?.origin)?layout.origin*10-offset:-1e8
+  ownHomeX.value=southRoom?-x:x
+  const side=own?.side==='south'?-1:1,doorZ=own?.doorZ??3
+  ownHomeDoor.value.set(southRoom?16-doorZ:doorZ,southRoom?-side:side)
+}
 function box(x,y,z,w,h,d,color,p){
   return put(new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshLambertMaterial({color})),x,y,z,p)
 }
@@ -137,17 +157,17 @@ function updateDaylight(ms){
   if(scene.fog)scene.fog.color.setHex(0x586799).lerp(noonFog,day).lerp(warmFog,dusk*.8)
   return solar
 }
-put(new T.PointLight(0xffbc75,15,7),0,2.7,.2)
-for(const s of [-1,1])put(new T.PointLight(0xff9238,3.8,3.6),s*1.52,2.49,-2.04)
+put(new T.PointLight(0xffbc75,15,7),0,2.7,.2,indoorRoot)
+for(const s of [-1,1])put(new T.PointLight(0xff9238,3.8,3.6),s*1.52,2.49,-2.04,indoorRoot)
 
 const obstacles=[]
 function solid(x,z,w,d){obstacles.push([x,z,w/2+.19,d/2+.19])}
-const interior=group(0,0,0)
+const interior=group(0,0,0,indoorRoot)
 furnish(interior,solid)
-const roomDecor=group(0,0,0)
-const customDecor=group(0,0,0)
+const roomDecor=group(0,0,0,indoorRoot)
+const customDecor=group(0,0,0,indoorRoot)
 let committedDecor=[],draftDecor=null,customBounds=[]
-export function canEditHome(){return !!layout&&layout.homeAt===layout.origin&&Math.abs(camera.position.x)<4.09&&camera.position.z>=-2.26&&camera.position.z<2.72&&!seated()&&!table.busy&&!tea.busy&&!delivery.placing&&!camera.userData.taxiRide&&!photoSession&&!paused()&&!document.hidden}
+export function canEditHome(){return !!layout&&roomIsOwn()&&Math.abs(camera.position.x)<4.09&&camera.position.z>=-2.26&&camera.position.z<2.72&&!seated()&&!table.busy&&!tea.busy&&!delivery.placing&&!camera.userData.taxiRide&&!photoSession&&!paused()&&!document.hidden}
 export function previewHomeDecor(items){draftDecor=items;renderHomeDecor(customDecor,items??committedDecor);painted=false}
 function applyHomeDecor(data){
   committedDecor=readLayout(data.homeLayout).items
@@ -158,8 +178,8 @@ function applyHomeDecor(data){
 function customBlocked(x,z){return z<2.72&&customBounds.some(([a,b,w,d])=>Math.abs(x-a)<w&&Math.abs(z-b)<d&&!(Math.abs(camera.position.x-a)<w&&Math.abs(camera.position.z-b)<d&&Math.hypot(x-a,z-b)>Math.hypot(camera.position.x-a,camera.position.z-b)))}
 export const life=details(roomDecor)
 solid(-1.8,-.71,1,.62)
-export const table=feast(roomDecor,camera,solid)
-const tea=teaTime(roomDecor,camera)
+export const table=feast(roomDecor,camera,solid,worldRoot,scene)
+const tea=teaTime(roomDecor,camera,worldRoot,scene)
 // Capture the same initial render geometry used by the playable room.
 // Copy render objects only; gameplay references in userData are never cloned.
 function renderCopy(source){
@@ -174,7 +194,7 @@ function renderCopy(source){
 const roomTemplate=renderCopy(interior),decorTemplate=renderCopy(roomDecor)
 export function homePreviewDecor(){return renderCopy(decorTemplate)}
 let guestEntered=false,publicDecor={},publicLayouts={}
-const guestDecor=group(0,0,0)
+const guestDecor=group(0,0,0,indoorRoot)
 function showShelfDecor(root,items){
   const key=JSON.stringify(items||[])
   if(root.userData.key===key)return
@@ -189,7 +209,7 @@ function showShelfDecor(root,items){
 // Only indoor solids participate in the overhead shadow pass.
 scene.traverse(o=>{if(o.isMesh&&!o.material.transparent)o.layers.enable(1)})
 let layout,center,communityLevel=0
-const woods=[-1,1].map(side=>({side,root:group(0,0,0),target:null}))
+const woods=[-1,1].map(side=>({side,root:worldGroup(0,0,0),target:null}))
 function moveWoods(dt,still){
   for(const end of woods){
     if(end.target===null)continue
@@ -199,7 +219,7 @@ function moveWoods(dt,still){
     end.root.visible=Math.abs(camera.position.x-p.x)<82
   }
 }
-const tiles=new Map(),horizon=new Map(),oppositeHomes=new Map()
+const tiles=new Map(),horizon=new Map(),oppositeHomes=new Map(),windowCottages=new Map()
 let weather,offset=0,market=20,exteriorObstacleStart=0
 const exteriorMarkers=[]
 const built=new Map(),vents=[]
@@ -225,7 +245,7 @@ function revealScenery(root,kind,at,depth,duration){
   root.position.y=sceneryRiseY(rest,depth,age,duration)
 }
 function tickSceneryRise(dt,still){
-  const playerX=camera.position.x+offset
+  const playerX=(southRoom?-camera.position.x:camera.position.x)+offset
   for(const [root,reveal] of risingScenery){
     const {key,at,rest,depth,duration}=reveal
     const distance=Math.abs(playerX-at*10)
@@ -241,21 +261,22 @@ function retireSceneryRise(root){
   risingScenery.delete(root)
 }
 function neighborhood(data){
-  const previousHome=layout?.homeAt
+  const previousHome=layout?.home
   publicDecor=data.decor||{}
   publicLayouts=data.homeLayouts||{}
-  layout=street(data)
+  layout=street({...data,twoSided:true})
   // The camp stays reachable even when few accounts have registered.
   layout.left=Math.min(layout.left,CINEMA_X/10)
   layout.right=Math.max(layout.right,8)
-  if(previousHome!==layout.homeAt)guestEntered=false
+  if(previousHome!==layout.home)guestEntered=false
+  setSouthRoom(previousHome==null?activeOnSouth()&&camera.position.z<3.35:southRoom&&activeOnSouth())
   showShelfDecor(guestDecor,layout.home!==data.actor?publicDecor[layout.home]:[])
   if(!weather){
     offset=10*layout.homeAt
     market=20-offset
     exteriorObstacleStart=obstacles.length
     plaza.value=market
-    weather=landscape(scene,offset,solid,vents)
+    weather=landscape(scene,offset,solid,vents,worldRoot)
     // Original food meshes, real portions and animated glass/sugar controllers.
     for(const [x,z] of [[-48,26],[-32,26]]){
       const y=x===-48?.797:.8
@@ -268,37 +289,37 @@ function neighborhood(data){
     }
     for(const cup of COMMUNITY_TEA)tea.addCampCup(cup.x-offset,cup.y,cup.z,cup.side)
     for(const [y,z,title] of [[3.48,12.76,'سینما مهتاب'],[2.62,24.51,'برای تماشا بزن']]){
-      const marker=group(CINEMA_X-offset,y,z)
+      const marker=worldGroup(CINEMA_X-offset,y,z)
       exteriorMarkers.push(marker)
       marker.rotation.y=Math.PI
       const titleBoard=sign(0,0,0,title,marker)
       titleBoard.scale.set(1.65,1.35,1)
       if(z>20)titleBoard.userData.action='cinema'
     }
-    const hallSign=group(COMMUNITY.x-offset,3.56,14.99);exteriorMarkers.push(hallSign)
+    const hallSign=worldGroup(COMMUNITY.x-offset,3.56,14.99);exteriorMarkers.push(hallSign)
     hallSign.rotation.y=Math.PI;sign(0,0,0,'خانهٔ انار',hallSign).scale.set(2.05,1.5,1)
-    for(let level=0;level<3;level++){const marker=group(COMMUNITY.x-offset,communityFloorHeight(level)+2.55,26.18);exteriorMarkers.push(marker);marker.rotation.y=Math.PI;sign(0,0,0,'آسانسور · انتخاب طبقه',marker).userData.action='communityLift'}
-    const notice=group(57.76-offset,2.78,17.4);exteriorMarkers.push(notice);notice.rotation.y=-Math.PI/2;sign(0,0,0,'تابلوی اعلانات',notice).userData.action='communityNotice'
-    const officeSign=group(58.2-offset-.23,6.32,25.6);exteriorMarkers.push(officeSign);officeSign.rotation.y=-Math.PI/2;sign(0,0,0,'دفتر شهردار',officeSign)
-    for(const r of COMMUNITY_ROOMS.filter(r=>r.id!=='mayor')){const marker=group(r.doorX-offset-r.side*.23,communityFloorHeight(r.floor)+2.92,r.doorZ);exteriorMarkers.push(marker);marker.rotation.y=-r.side*Math.PI/2;sign(0,0,0,r.name,marker)}
-    const campSign=group(CAMP_AREA.x-offset,3.62,13.1);exteriorMarkers.push(campSign)
+    for(let level=0;level<3;level++){const marker=worldGroup(COMMUNITY.x-offset,communityFloorHeight(level)+2.55,26.18);exteriorMarkers.push(marker);marker.rotation.y=Math.PI;sign(0,0,0,'آسانسور · انتخاب طبقه',marker).userData.action='communityLift'}
+    const notice=worldGroup(57.76-offset,2.78,17.4);exteriorMarkers.push(notice);notice.rotation.y=-Math.PI/2;sign(0,0,0,'تابلوی اعلانات',notice).userData.action='communityNotice'
+    const officeSign=worldGroup(58.2-offset-.23,6.32,25.6);exteriorMarkers.push(officeSign);officeSign.rotation.y=-Math.PI/2;sign(0,0,0,'دفتر شهردار',officeSign)
+    for(const r of COMMUNITY_ROOMS.filter(r=>r.id!=='mayor')){const marker=worldGroup(r.doorX-offset-r.side*.23,communityFloorHeight(r.floor)+2.92,r.doorZ);exteriorMarkers.push(marker);marker.rotation.y=-r.side*Math.PI/2;sign(0,0,0,r.name,marker)}
+    const campSign=worldGroup(CAMP_AREA.x-offset,3.62,13.1);exteriorMarkers.push(campSign)
     campSign.rotation.y=Math.PI
     campEntranceSign(campSign)
     for(const x of [-2.46,2.46])solid(CAMP_AREA.x+x-offset,13.1,.49,.49)
     for(const [x,title,action] of [[15,'هدیه‌سرا','shop'],[20,'ادارهٔ پست','post'],[25,'خانهٔ رنگ','theme']]){
-      const marker=group(x-offset,2.7,19.61)
+      const marker=worldGroup(x-offset,2.7,19.61)
       exteriorMarkers.push(marker)
       marker.rotation.y=Math.PI
       sign(0,0,0,title,marker).userData.action=action
     }
     for(const s of [-1,1]){
-      const marker=group(market+s*8.19,2.87,16.56)
+      const marker=worldGroup(market+s*8.19,2.87,16.56)
       exteriorMarkers.push(marker)
       marker.rotation.y=-s*Math.PI/2
       sign(0,0,0,s<0?'شیرینی‌سرا':'آجیل‌فروشی',marker).userData.action=s<0?'bakery':'roaster'
     }
     // Suspend the plaque from the existing garland, readable in both directions.
-    const route=group(market-4.2,3.524,10)
+    const route=worldGroup(market-4.2,3.524,10)
     exteriorMarkers.push(route)
     build(route,b=>{
       b(0,0,0,2.14,.6,.102,wood)
@@ -323,10 +344,12 @@ function neighborhood(data){
     for(const end of woods){end.root.position.x+=delta;if(end.target!==null)end.target+=delta}
     for(const tile of tiles.values())discard(tile)
     tiles.clear()
-    for(const tile of horizon.values())discard(tile)
+    for(const {tile} of horizon.values())discard(tile)
     horizon.clear()
     for(const root of oppositeHomes.values())discard(root)
     oppositeHomes.clear()
+    for(const root of windowCottages.values())discard(root)
+    windowCottages.clear()
     for(const old of built.values()){discard(old.house);if(old.inside)discard(old.inside)}
     built.clear()
     camera.position.x=rebaseX(camera.position.x,offset+delta,offset)
@@ -338,7 +361,8 @@ function neighborhood(data){
     snowPeers=snowPeers.filter(p=>p.home==null)
     center=undefined
   }
-  ownHomeX.value=Number.isFinite(layout.origin)?layout.origin*10-offset:-1e8
+  syncOwnHouseLight()
+  weather?.southHouses(layout.south)
   for(const end of woods){
     const slot=end.side<0?layout.left:layout.right
     const x=slot*10+end.side*4.5-offset
@@ -361,7 +385,7 @@ function discard(root){
     }
   })
 }
-const otherTaxis=remoteTaxis(scene,camera,()=>offset,discard)
+const otherTaxis=remoteTaxis(worldRoot,camera,()=>offset,discard)
 const companion=localPet(scene,camera,discard,free)
 let localStyle,playerModel
 export function changeCompanion(person){
@@ -584,23 +608,40 @@ function directions(tile,at){
 }
 function stream(force=false){
   if(!layout)return
-  const next=Math.round((camera.position.x+offset)/10)
+  const next=Math.round(((southRoom?-camera.position.x:camera.position.x)+offset)/10)
   if(next===center&&!force)return
   center=next
   for(const [key,at] of revealedScenery)if(Math.abs(at-center)>18)revealedScenery.delete(key)
   // Landscape persists beyond either street end and is independent of home count.
   const distant=new Set(scenerySlots(center))
-  for(const [at,tile] of horizon)if(!distant.has(at)){discard(tile);horizon.delete(at)}
-  for(const at of distant)if(!horizon.has(at)){
-    const tile=group(at*10-offset,0,0)
-    const skyline=scenery(tile,at)
-    revealScenery(skyline,'skyline',at,2.4,.74)
-    horizon.set(at,tile)
+  const openSky=at=>layout.south.has(at)||layout.south.has(at-1)||layout.south.has(at+1)
+  for(const [at,{tile,open}] of horizon)if(!distant.has(at)||open!==openSky(at)){
+    discard(tile)
+    horizon.delete(at)
   }
-  const facades=new Set(oppositeFacadeSlots(center,layout.left,layout.right))
+  for(const at of distant)if(!horizon.has(at)){
+    const tile=worldGroup(at*10-offset,0,0),open=openSky(at)
+    const skyline=scenery(tile,at,open)
+    revealScenery(skyline,'skyline',at,2.4,.74)
+    horizon.set(at,{tile,open})
+  }
+  const windowEdges=new Set()
+  for(let at=center-7;at<=center+7;at++)if(layout.south.has(at)){
+    windowEdges.add(at-1);windowEdges.add(at)
+  }
+  for(const [edge,root] of windowCottages)if(!windowEdges.has(edge)){discard(root);windowCottages.delete(edge)}
+  for(const edge of windowEdges)if(!windowCottages.has(edge)){
+    const x=(edge+.5)*10
+    // Do not create window scenery inside the camp or a public building.
+    if(x>=CAMP_AREA.minX-3&&x<=CAMP_AREA.maxX+3||x>=COMMUNITY.minX-3&&x<=COMMUNITY.maxX+3||Math.abs(x-CINEMA_X)<7)continue
+    const root=worldGroup(x-offset,0,0)
+    southWindowCottage(root,edge)
+    windowCottages.set(edge,root)
+  }
+  const facades=new Set(oppositeFacadeSlots(center,layout.left,layout.right).filter(at=>!layout.south.has(at)))
   for(const [at,root] of oppositeHomes)if(!facades.has(at)){discard(root);oppositeHomes.delete(at)}
   for(const at of facades)if(!oppositeHomes.has(at)){
-    const root=group(at*10-offset,0,0)
+    const root=worldGroup(at*10-offset,0,0)
     const facade=oppositeFacade(root,at)
     revealScenery(facade,'opposite-house',at,1.55,.68)
     oppositeHomes.set(at,root)
@@ -610,18 +651,19 @@ function stream(force=false){
   // Keep the player's lot and the currently authorized host lot available.
   visible.add(layout.origin)
   if(layout.homeAt!=null)visible.add(layout.homeAt)
-  for(const [at,old] of built){
-    const home=layout.homes.get(at)
-    if(!visible.has(at)||old.name!==home?.name||old.theme!==home.theme||old.room!==home.inside||old.own!==home.own){
+  for(const [key,old] of built){
+    const home=layout.homes.get(key)
+    const room=home?.inside&&(home.side!=='south'||southRoom)
+    if(!home||!visible.has(home.at)||old.name!==home.name||old.theme!==home.theme||old.room!==room||old.own!==home.own){
       discard(old.house)
       if(old.inside)discard(old.inside)
-      built.delete(at)
+      built.delete(key)
     }
   }
   for(const at of visible){
     const x=at*10-offset
     if(!tiles.has(at)&&Math.abs(at-center)<=8){
-      const tile=group(x,0,0)
+      const tile=worldGroup(x,0,0)
       if(Math.abs(at)>7)extension(tile,at)
       if((at-2)%3===0&&at!==2){
         const marker=group(0,0,0,tile)
@@ -643,45 +685,49 @@ function stream(force=false){
       revealScenery(trees,'trees',at,1.05,.60)
       tile.userData.trees=trees
     }
-    if(built.has(at)||!layout.homes.has(at))continue
-    if(tile?.userData.trees){
+    if(layout.homes.has(at)&&tile?.userData.trees){
       discard(tile.userData.trees)
       delete tile.userData.trees
     }
-    const {id,name,index,theme,own,inside:room}=layout.homes.get(at)
-    const house=group(x,0,3)
-    frontage(house,index,room,!room)
-    paint(house,theme)
-    let remoteDoor
-    if(!room){
-      remoteDoor=door.clone(true)
-      remoteDoor.position.set(-.9,0,0)
-      remoteDoor.userData.action='entry:'+id
-      remoteDoor.rotation.y=layout.homes.get(at).open?-Math.PI/2:0
-      house.add(remoteDoor)
+    for(const h of [layout.homes.get(at),layout.south.get(at)]){
+      if(!h||built.has(h.key))continue
+      const {id,name,index,theme,own,side,key,doorZ,yaw}=h
+      const room=h.inside&&(side!=='south'||southRoom)
+      const house=worldGroup(x,0,doorZ)
+      house.rotation.y=yaw
+      frontage(house,index,room,!room)
+      paint(house,theme)
+      let remoteDoor
+      if(!room){
+        remoteDoor=door.clone(true)
+        remoteDoor.position.set(-.9,0,0)
+        remoteDoor.userData.action='entry:'+id
+        remoteDoor.rotation.y=h.open?-Math.PI/2:0
+        house.add(remoteDoor)
+      }
+      sign(0,2.78,.53,name,house,id,own)
+      if(own){
+        build(house,b=>{for(const s of [-1,1])for(const z of [.85,1.55,2.25]){
+          b(s*.96,.035,z,.21,.045,.23,'#a46b43')
+          b(s*.96,.065,z,.13,.025,.13,'!#ffd18a',0,Math.PI/4)
+        }})
+      }
+      let inside
+      if(room){
+        paint(interior,theme)
+        inside=group(0,2.74,2.74,indoorRoot)
+        inside.rotation.y=Math.PI
+        sign(0,0,0,name,inside,id)
+      }
+      if(!room)revealScenery(house,side==='south'?'south-house':'house',at,1.55,.68)
+      built.set(key,{house,theme,name,inside,room,own,remoteDoor,preview:null})
     }
-    sign(0,2.78,.53,name,house,id,own)
-    if(own){
-      // Small golden studs on the path, outside the doorway and walkable.
-      build(house,b=>{for(const s of [-1,1])for(const z of [.85,1.55,2.25]){
-        b(s*.96,.035,z,.21,.045,.23,'#a46b43')
-        b(s*.96,.065,z,.13,.025,.13,'!#ffd18a',0,Math.PI/4)
-      }})
-    }
-    let inside
-    if(room){
-      paint(interior,theme)
-      inside=group(0,2.74,2.74)
-      inside.rotation.y=Math.PI
-      sign(0,0,0,name,inside,id)
-    }
-    if(!room)revealScenery(house,'house',at,1.55,.68)
-    built.set(at,{house,theme,name,inside,room,own,remoteDoor,preview:null})
   }
   // Only nearby open houses need a rendered interior. The preview has no
   // interaction targets, private mail, or collision entries.
-  for(const [at,entry] of built){
-    const show=entry.remoteDoor&&layout.homes.get(at)?.open&&Math.abs(at-center)<=2
+  for(const [key,entry] of built){
+    const home=layout.homes.get(key)
+    const show=entry.remoteDoor&&home?.open&&Math.abs(home.at-center)<=2
     if(show&&!entry.preview){
       const preview=group(0,0,-3,entry.house)
       const furniture=renderCopy(roomTemplate)
@@ -697,8 +743,8 @@ function stream(force=false){
       entry.shelfDecor=null
       entry.customDecor=null
     }
-    if(entry.shelfDecor)showShelfDecor(entry.shelfDecor,publicDecor[layout.homes.get(at).id])
-    if(entry.customDecor)renderHomeDecor(entry.customDecor,publicLayouts[layout.homes.get(at).id]||[])
+    if(entry.shelfDecor)showShelfDecor(entry.shelfDecor,publicDecor[home.id])
+    if(entry.customDecor)renderHomeDecor(entry.customDecor,publicLayouts[home.id]||[])
   }
   vents.length=0
   for(const {house} of built.values())vents.push(house.userData.vent)
@@ -747,19 +793,22 @@ export function travel(place){
   pendingCampSeat=null
   taxi.abort()
   const square=place==='square'
+  const targetHome=layout.addresses.get(String(place==='home'?layout.actor:place))
+  setSouthRoom(false)
   camera.position.set(square?market:place==='community'?COMMUNITY.x-offset:place==='home'?layout.origin*10-offset:slot*10-offset,1.59,square?8:place==='community'?12:7)
-  camera.rotation.set(.05,square||place==='community'?Math.PI:0,0,'YXZ')
+  camera.rotation.set(.05,square||place==='community'||targetHome?.side==='south'?Math.PI:0,0,'YXZ')
   stream()
   return true
 }
 export function outsideDoor(host){
-  const slot=layout?.plates.get(String(host))
-  if(slot==null)return false
+  const target=layout?.addresses.get(String(host))
+  if(!target)return false
   communityLevel=0
   taxi.abort()
   delete camera.userData.seat
-  camera.position.set(slot*10-offset,1.59,3.8)
-  camera.rotation.set(.05,Math.PI,0,'YXZ')
+  setSouthRoom(false)
+  camera.position.set(target.at*10-offset,1.59,target.side==='south'?12.2:3.8)
+  camera.rotation.set(.05,target.side==='south'?0:Math.PI,0,'YXZ')
   stream(true)
   return true
 }
@@ -768,6 +817,7 @@ export function restoreOwnInterior(){
   if(!spawn||table.busy||tea.busy||delivery.placing)return false
   communityLevel=0
   taxi.abort();delete camera.userData.seat;pendingCampSeat=null
+  setSouthRoom(activeOnSouth())
   camera.position.set(spawn.x,spawn.y,spawn.z)
   camera.rotation.set(-.164,0,0,'YXZ')
   // The furnished room is persistent, independent of streamed exterior shells.
@@ -778,11 +828,12 @@ export function restoreOwnInterior(){
   return true
 }
 export function ownDoorAccess(){
-  return ownDoorNearby(layout,camera.position.x,camera.position.z,offset)&&!table.busy&&!tea.busy&&!delivery.placing&&!seated()
+  const {x,z}=camera.position
+  const accessible=activeOnSouth()&&!southRoom?roomIsOwn()&&houseDoorNearby(layout,layout.actor,x,z,offset):ownDoorNearby(layout,x,z,offset)
+  return accessible&&!table.busy&&!tea.busy&&!delivery.placing&&!seated()
 }
 export function canWalkEntry(host){
-  const slot=layout?.plates.get(String(host))
-  return slot!=null&&nearDoor(camera.position.x,camera.position.z,offset,slot)&&!table.busy&&!tea.busy&&!delivery.placing
+  return !southRoom&&houseDoorNearby(layout,host,camera.position.x,camera.position.z,offset)&&!table.busy&&!tea.busy&&!delivery.placing
 }
 export function enterHouse(){
   if(!layout)return false
@@ -790,19 +841,26 @@ export function enterHouse(){
   taxi.abort()
   delete camera.userData.seat
   windowOpen=true
+  if(activeOnSouth()&&!southRoom){
+    const p=southRoomPose(camera.position.x,camera.position.z,camera.rotation.y)
+    setSouthRoom(true)
+    camera.position.set(Math.max(-.57,Math.min(.57,p.x)),camera.position.y,Math.min(3.21,p.z))
+    camera.rotation.y=p.yaw
+    guestEntered=!roomIsOwn()
+  }
   // neighborhood() has already rebased the camera. Preserve its exact
   // position, height, view direction and joystick velocity at the threshold.
   door.rotation.y=doorOpen?-Math.PI/2:0
   stream(true)
   return true
 }
-const door=group(-.9,0,3)
+const door=group(-.9,0,3,indoorRoot)
 for(let i=0;i<9;i++)box(.1+i*.2,1.24,0,.195,2.48,.1,i%2?wood:'#703437',door)
 for(const y of [.23,2.26])box(.9,y,0,1.8,.12,.14,dark,door)
 box(1.55,1.18,0,.12,.12,.27,gold,door)
 door.userData.action='door'
 const panes=[-1,1].map(s=>{
-  const hinge=group(s,1.736,-2.97)
+  const hinge=group(s,1.736,-2.97,indoorRoot)
   hinge.rotation.y=s*1.48
   hinge.userData.action='window'
   for(let i=0;i<5;i++)box(-s*(.1+i*.2),0,0,.196,1.96,.06,wood,hinge)
@@ -815,7 +873,7 @@ build(door,b=>{
     for(const y of [.5,1.22,1.94])jewel(b,.18+i*.36,y,s*.102,.148,i%2?blue:dark)
   }
 })
-export const delivery=mail(scene,camera,canvas,()=>activeView)
+export const delivery=mail(indoorRoot,camera,canvas,()=>activeView)
 const sky=heavens(scene)
 let doorOpen=false,windowOpen=true
 export function setMayorState(data){
@@ -834,13 +892,14 @@ export function setMayorState(data){
   }
 }
 export function mayorTeleport(x,z){
-  if(!camera.userData.mayorPowers||!layout||layout.homeAt!==layout.origin||table.busy||tea.busy||delivery.placing||!outdoorWalkable(x,z))return false
+  if(!camera.userData.mayorPowers||!layout||!roomIsOwn()||table.busy||tea.busy||delivery.placing||!outdoorWalkable(x,z))return false
   if(x<layout.left*10-3||x>layout.right*10+3)return false
   const candidates=[[0,0],[.8,0],[-.8,0],[0,.8],[0,-.8],[1.6,0],[-1.6,0],[0,1.6],[0,-1.6]]
   const target=candidates.map(([dx,dz])=>[x+dx,z+dz]).find(([xx,zz])=>outdoorWalkable(xx,zz)&&free(xx-offset,zz))
   if(!target)return false
   taxi.abort();delete camera.userData.seat;pendingCampSeat=null
   communityLevel=0
+  setSouthRoom(false)
   camera.position.set(target[0]-offset,1.59,target[1])
   stream(true)
   document.dispatchEvent(new Event('campSeatChanged'))
@@ -851,12 +910,12 @@ export function update(data){
   const wasOpen=doorOpen
   doorOpen=!!data.doorOpen
   setMayorState(data)
-  const previousRoom=layout?.homeAt
+  const previousRoom=layout?.home
   neighborhood(data)
   setBuildState(data.snowman)
   changeCompanion(data)
   applyHomeDecor(data)
-  if(wasOpen&&!doorOpen&&previousRoom===layout.homeAt&&!seated()){
+  if(wasOpen&&!doorOpen&&previousRoom===layout.home&&!seated()){
     const retreat=retreatFromClosedDoor(camera.position.x,camera.position.z)
     if(retreat)camera.position.set(retreat.x,1.59,retreat.z)
   }
@@ -885,7 +944,9 @@ function hit(x,y,expected){
   ray.setFromCamera({x:x/innerWidth*2-1,y:1-y/innerHeight*2},activeView)
   for(const h of ray.intersectObjects(scene.children)){
     if(activeView!==camera)h.distance=camera.position.distanceTo(h.point)
-    if(!h.object.visible || h.object.parent.visible===false || h.object.parent.parent?.visible===false)continue
+    let visible=true
+    for(let o=h.object;o;o=o.parent)if(!o.visible){visible=false;break}
+    if(!visible)continue
     for(let o=h.object;o;o=o.parent){
       if(o.userData.action){
         let action=o.userData.action
@@ -948,12 +1009,33 @@ function doorwayAction(action){
   lastEntry=performance.now()
   queueMicrotask(()=>canvas.dispatchEvent(new CustomEvent('use',{detail:action})))
 }
+function leaveSouthHouse(){
+  if(!southRoom)return
+  const p=southRoomPose(camera.position.x,camera.position.z,camera.rotation.y)
+  setSouthRoom(false)
+  camera.position.set(p.x,camera.position.y,Math.min(12.58,p.z))
+  camera.rotation.y=p.yaw
+  if(!roomIsOwn())doorwayAction('walkLeave')
+  stream(true)
+}
 function guestExitDoor(){
-  return !!layout&&layout.homeAt!==layout.origin&&guestEntered&&camera.position.z<3.35&&camera.position.z>1.8&&Math.abs(camera.position.x)<1.1
+  return !!layout&&!roomIsOwn()&&guestEntered&&camera.position.z<3.35&&camera.position.z>1.8&&Math.abs(camera.position.x)<1.1
 }
 function free(x,z,mayorMove=false){
   const powers=mayorMove?camera.userData.mayorPowers:null
   const worldX=x+offset
+  if(southRoom){
+    const passage=doorOpen||guestExitDoor()
+    if(z>=3.33){
+      if(passage&&Math.abs(x)<=.68&&!table.busy&&!tea.busy&&!delivery.placing)queueMicrotask(leaveSouthHouse)
+      return false
+    }
+    if(z< -2.26||Math.abs(x)>4.09)return false
+    if(doorwayPassage(x,z,passage))return true
+    if(Math.abs(z-3)<.28&&(!passage||Math.abs(x)>.68))return false
+    if(customBlocked(x,z))return false
+    return !obstacles.some(([a,b,w,d],i)=>i<exteriorObstacleStart&&Math.abs(x-a)<w&&Math.abs(z-b)<d)
+  }
   if(communityLevel>0||z>12.24&&(communityArea(worldX,z)||communityInterior(camera.position.x+offset,camera.position.z)))return communityWalkable(worldX,z,communityLevel,!!camera.userData.mayorPowers)
   if(powers&&camera.position.z>=3.35){
     if((powers.fly||powers.noclip)&&z<3.35)return false
@@ -965,6 +1047,18 @@ function free(x,z,mayorMove=false){
       if(home.open&&Math.abs(x+offset-at*10)<.68&&canWalkEntry(home.id))doorwayAction('walkEntry:'+home.id)
       return false
     }
+  }
+  if(z<3.35&&activeOnSouth())return false
+  if(z>12.24&&southHouseApron(worldX,z)){
+    const home=layout?.south.get(Math.round(worldX/10))
+    if(home&&z>=12.76&&Math.abs(worldX-home.at*10)<=.65){
+      if(home.open&&!table.busy&&!tea.busy&&!delivery.placing){
+        if(home.inside&&roomIsOwn())queueMicrotask(()=>{if(!southRoom)enterHouse()})
+        else if(canWalkEntry(home.id))doorwayAction('walkEntry:'+home.id)
+      }
+      return false
+    }
+    if(z<=12.76)return true
   }
   if(z< -2.26 || (z<3.32 && Math.abs(x)>4.09))return false
   const post=Math.round(worldX/10)
@@ -1050,7 +1144,7 @@ export function beginGroupPhoto(person){
   const pose=photoCameraPose(anchor,orbit,allowed)
   if(pose.distance<1.15)return null
   const avatar=photoAvatar(scene,person)
-  photoSession={avatar,orbit,pose,anchor,offset,homeAt:layout.homeAt,outside:anchor.z>=3.35}
+  photoSession={avatar,orbit,pose,anchor,offset,homeAt:layout.home,outside:anchor.z>=3.35}
   return {...orbit}
 }
 export function changeGroupPhoto(change){
@@ -1167,7 +1261,7 @@ function renderPlayerView(dt,still){
 renderer.setAnimationLoop(now=>{
   const dt=Math.max(0,Math.min(.12,(now-last)/1000)),still=!prefs.motion
   last=now
-  if(photoSession&&(paused()||document.hidden||!layout||layout.homeAt!==photoSession.homeAt||(camera.position.z>=3.35)!==photoSession.outside)){
+  if(photoSession&&(paused()||document.hidden||!layout||layout.home!==photoSession.homeAt||(camera.position.z>=3.35)!==photoSession.outside)){
     endGroupPhoto();document.dispatchEvent(new Event('groupPhotoEnded'))
   }
   if(document.querySelector('#homeEditor[open]')){painted=false;return}
@@ -1179,7 +1273,7 @@ renderer.setAnimationLoop(now=>{
   camera.userData.communityInside=communityArea(camera.position.x+offset,camera.position.z)&&camera.position.z>12.24
   advance(dt)
   if(!paused()&&!document.hidden)taxi.tick(dt,still)
-  if(layout&&layout.homeAt!==layout.origin){
+  if(layout&&!roomIsOwn()){
     if(camera.position.z<3.35)guestEntered=true
     else if(guestEntered||camera.position.z>4.3||Math.abs(camera.position.x)>1.5)doorwayAction('walkLeave')
   }
@@ -1204,7 +1298,8 @@ renderer.setAnimationLoop(now=>{
   if(displayTime.textContent!==time.label)displayTime.textContent=time.label
   if(time.ring&&!paused()&&!document.hidden)document.dispatchEvent(new CustomEvent('gameSound',{detail:'tower'}))
   weather?.snowBuild(snowStage(),buildState.until-realNow)
-  weather?.(camera.position,still?0:ms*.001,time,table.fire.on,townView,realNow,sun.night)
+  const weatherPos=southRoom?{...southRoomPose(camera.position.x,camera.position.z,0),y:camera.position.y}:camera.position
+  weather?.(weatherPos,still?0:ms*.001,time,table.fire.on,townView,realNow,sun.night)
   clock.value=still?0:ms*.001
   activeView=camera
   if(photoSession)renderGroupPhoto()

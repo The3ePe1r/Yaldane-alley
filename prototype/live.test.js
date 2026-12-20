@@ -895,7 +895,7 @@ test('camp uses original household food and tea controllers, tall gate and radio
   assert.match(r,/table\.addCampFood/)
   assert.match(r,/tea\.addCampCup/)
   assert.match(f,/orange:\(b,j\)=>fruit\(b,j,true\)/)
-  assert.match(w,/const cup=teaGlass\(scene,side,\{x,y,z\}\)/)
+  assert.match(w,/const cup=teaGlass\(outdoor,side,\{x,y,z\}\)/)
   assert.match(u,/createPlayer\(\(\)=>false\)/)
   assert.match(u,/createCampMusic\(\)/)
   assert.match(u,/music\.stop\(\)/)
@@ -1091,7 +1091,7 @@ test('only scenery at the far streaming edge rises and the ground stays fixed',a
   const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
   const src=read('./room.js')
   const camera={position:{x:0,z:7}}
-  const ctx={camera,offset:0,prefs:{motion:true},reduced:{matches:false},photoSession:null,center:0}
+  const ctx={camera,offset:0,prefs:{motion:true},reduced:{matches:false},photoSession:null,center:0,southRoom:false}
   const a=src.indexOf('const SCENERY_RISE_NEAR'),b=src.indexOf('function neighborhood',a)
   runInNewContext(src.slice(a,b),ctx)
   const near={position:{y:.2}}
@@ -1140,9 +1140,94 @@ test('opposite decorative façades use the same distant reveal with no duplicate
   assert.ok(!Array.from(ctx.slots(0,-7,7)).includes(9))
   assert.ok(Array.from(ctx.slots(-15,-35,7)).includes(-24))
   assert.match(r,/revealScenery\(facade,'opposite-house',at,1.55,.68\)/)
-  assert.match(r,/revealScenery\(house,'house',at,1.55,.68\)/)
+  assert.match(r,/revealScenery\(house,side==='south'\?'south-house':'house',at,1.55,.68\)/)
   assert.match(r,/oppositeHomes.clear\(\)/)
   assert.doesNotMatch(v.slice(v.indexOf('export function landscape'),v.indexOf('export function oppositeFacadeSlots')),/frontage\(group\((land|tile),/)
+})
+test('two-sided house placements shorten the street without renumbering or using landmark plots',async()=>{
+  const {housePlacement,street,houseDoorNearby,ownInteriorSpawn,southRoomPose,southHouseApron,outdoorWalkable}=await import('./street.js')
+  const accounts=Object.fromEntries(Array.from({length:200},(_,i)=>[i+101,'Player '+i]))
+  const data={twoSided:true,live:true,actor:101,home:102,homes:accounts,themes:{101:3,102:4},doors:{101:true,102:false}}
+  const l=street(data)
+  assert.equal(l.homes.size,200)
+  assert.equal(l.origin,l.homeAt)
+  assert.equal(l.addresses.get('101').side,'north')
+  assert.equal(l.addresses.get('102').side,'south')
+  assert.notEqual(l.addresses.get('101').key,l.addresses.get('102').key)
+  assert.equal(l.addresses.get('101').theme,3)
+  assert.equal(l.addresses.get('102').theme,4)
+  assert.equal(l.addresses.get('101').open,true)
+  assert.equal(l.addresses.get('102').open,false)
+  assert.equal(l.addresses.get('101').own,true)
+  assert.equal(l.addresses.get('102').inside,true)
+  assert.equal(ownInteriorSpawn(l,0),null) // opposite sides can share the same column
+  assert.ok(l.right-l.left<115)
+  assert.equal(l.south.size,100)
+  for(const at of [-7,-4,1,2,3,4,5,6,7])assert.equal(l.south.has(at),false)
+  for(const [id,h] of l.addresses){
+    const z=h.side==='south'?12.54:3.74
+    assert.ok(houseDoorNearby(l,id,h.at*10,z,0))
+    assert.ok(outdoorWalkable(h.at*10,z))
+    assert.equal(houseDoorNearby(l,id,h.at*10,h.side==='south'?3.74:12.54,0),false)
+    assert.equal(housePlacement(h.index).side,h.side)
+  }
+  assert.equal(southHouseApron(0,12.6),true)
+  assert.equal(southHouseApron(20,12.6),false)
+  const local=southRoomPose(.4,12.7,.3)
+  const world=southRoomPose(local.x,local.z,local.yaw)
+  assert.ok(Math.abs(world.x-.4)<1e-8&&Math.abs(world.z-12.7)<1e-8)
+  assert.ok(Math.abs(Math.cos(world.yaw)-Math.cos(.3))<1e-8)
+})
+test('south-room crossing uses the physical door and leaves guest authorization intact',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const {runInNewContext}=await import('node:vm')
+  const {street,southRoomPose,southHouseApron,doorwayPassage,houseDoorNearby,ownDoorNearby,CAMP_AREA,cinemaWalkable,campWalkable,outdoorWalkable}=await import('./street.js')
+  const source=readFileSync(new URL('./room.js',import.meta.url),'utf8')
+  const functions=[
+    source.slice(source.indexOf('export function ownDoorAccess'),source.indexOf('const door=group')).replace(/export function /g,'function '),
+    source.slice(source.indexOf('function leaveSouthHouse'),source.indexOf('const taxi=taxiController'))
+  ]
+  const events=[],queue=[]
+  const camera={position:{x:0,y:1.59,z:12.46,set(x,y,z){Object.assign(this,{x,y,z})}},rotation:{y:Math.PI},userData:{}}
+  const data={twoSided:true,live:true,actor:102,home:102,homes:{101:'A',102:'B'},themes:{},doors:{101:false,102:true}}
+  const ctx={camera,layout:street(data),offset:0,southRoom:false,doorOpen:true,guestEntered:false,communityLevel:0,
+    southRoomPose,southHouseApron,doorwayPassage,houseDoorNearby,ownDoorNearby,CAMP_AREA,cinemaWalkable,campWalkable,outdoorWalkable,
+    communityArea:()=>false,communityInterior:()=>false,customBlocked:()=>false,obstacles:[],exteriorObstacleStart:0,
+    taxi:{abort(){}},delivery:{placing:false},table:{busy:false},tea:{busy:false},
+    door:{rotation:{}},windowOpen:false,stream(){},seated:()=>false,
+    queueMicrotask:fn=>queue.push(fn),doorwayAction:action=>events.push(action),
+    woods:[{root:{position:{x:-99}}},{root:{position:{x:99}}}]}
+  runInNewContext('const roomIsOwn=()=>layout.home===layout.actor;const activeOnSouth=()=>layout.addresses.get(String(layout.home)).side==="south";function setSouthRoom(value){southRoom=value}\n'+functions.join('\n'),ctx)
+  assert.equal(ctx.ownDoorAccess(),true)
+  ctx.layout.south.get(0).open=false
+  assert.equal(ctx.free(0,12.79),false)
+  assert.equal(queue.length,0)
+  ctx.layout.south.get(0).open=true
+  assert.equal(ctx.free(0,12.79),false)
+  queue.shift()()
+  assert.equal(ctx.southRoom,true)
+  assert.ok(camera.position.z<3.33)
+  assert.ok(Math.abs(Math.cos(camera.rotation.y)-1)<1e-8)
+  camera.position.z=3.24
+  assert.equal(ctx.free(0,3.38),false)
+  queue.shift()()
+  assert.equal(ctx.southRoom,false)
+  assert.ok(camera.position.z>12&&camera.position.z<12.86)
+  assert.equal(events.length,0)
+  ctx.layout=street({...data,actor:101,home:101})
+  assert.equal(ctx.canWalkEntry(102),true)
+  assert.equal(ctx.free(0,12.79),false)
+  assert.equal(events.pop(),'walkEntry:102')
+  // Only after the existing server-authorized change of room can the guest enter.
+  ctx.layout=street({...data,actor:101,home:102})
+  assert.equal(ctx.enterHouse(),true)
+  assert.equal(ctx.southRoom,true)
+  assert.equal(ctx.ownDoorAccess(),false)
+  ctx.doorOpen=false;camera.position.z=3.24
+  assert.equal(ctx.free(0,3.38),false)
+  queue.shift()()
+  assert.equal(events.pop(),'walkLeave')
+  assert.equal(ctx.southRoom,false)
 })
 test('render tiers keep display bounds and use the active camera depth range',async()=>{
   const {readFileSync}=await import('node:fs')
@@ -1210,7 +1295,7 @@ test('personal home light is local to the viewer and tracks world rebasing',asyn
   assert.match(r,/layout\.origin\*10-offset:-1e8/)
   assert.match(r,/sign\(0,2\.78,\.53,name,house,id,own\)/)
   assert.match(r,/if\(own\)\{/)
-  assert.match(streetSource,/own:Number\(id\)===data\.actor/)
+  assert.match(streetSource,/own:Number\(id\)===actor/)
   assert.doesNotMatch(read('./presence.js'),/ownHomeX/)
 })
 test('taxi preview uses exactly the controller route and bounded endpoints',async()=>{
@@ -2196,7 +2281,7 @@ test('community hall is integrated into the decorative frontage, not a separate 
   assert.match(read('./village.js'),/communityPlot\(at\)\)continue/)
   assert.match(read('./village.js'),/communityBuilding\(land\)/)
   assert.match(read('./community-building.js'),/communityMayor/)
-  assert.match(read('./room.js'),/const officeSign=group/)
+  assert.match(read('./room.js'),/const officeSign=worldGroup/)
   assert.match(read('./ui.js'),/communityGoFloor\(Number/)
 })
 

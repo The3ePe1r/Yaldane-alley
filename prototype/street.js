@@ -1,4 +1,4 @@
-import {communityArea,communityInterior} from './community.js'
+import {communityArea,communityInterior,communityPlot,COMMUNITY} from './community.js'
 // One public recreation complex off the original street. No housing coordinates change.
 export const CAMP_AREA=Object.freeze({id:'yalda',name:'کمپ شب‌نشینی',x:-40,z:28,entryX:-40,entryZ:12.24,minX:-54,maxX:-26,minZ:20,maxZ:40})
 export function campWalkable(x,z){
@@ -13,37 +13,69 @@ export function cinemaWalkable(x,z){
 }
 export function outdoorWalkable(x,z){
   return Number.isFinite(x)&&Number.isFinite(z)&&Math.abs(x)<=1e7&&(
-    z>=3.35&&z<=(Math.abs(x-20)<9.36?19.39:12.24)||cinemaWalkable(x,z)||campWalkable(x,z)||communityArea(x,z))
+    z>=3.35&&z<=(Math.abs(x-20)<9.36?19.39:12.24)||cinemaWalkable(x,z)||campWalkable(x,z)||communityArea(x,z)||southHouseApron(x,z))
 }
 // Alternate left and right from the first lot, without moving existing homes.
 export function lot(index){
   return index===0?0:Math.ceil(index/2)*(index%2?-1:1)
 }
+// A home address is derived from its plate. Never key saved content by position.
+export const SOUTH_DOOR_Z=13
+const southReserved=new Set([CINEMA_X/10,CAMP_AREA.entryX/10,1,2,3])
+for(let at=COMMUNITY.firstLot;at<=COMMUNITY.lastLot;at++)if(communityPlot(at))southReserved.add(at)
+const lotRank=at=>at===0?0:Math.abs(at)*2-(at<0?1:0)
+const reservedRanks=[...southReserved].map(lotRank).sort((a,b)=>a-b)
+export function housePlacement(index,twoSided=true){
+  if(!twoSided)return {at:lot(index),side:'north',doorZ:3,yaw:0}
+  const south=index%2===1
+  let rank=Math.floor(index/2)
+  if(south)for(const skip of reservedRanks)if(rank>=skip)rank++
+  return {at:lot(rank),side:south?'south':'north',doorZ:south?SOUTH_DOOR_Z:3,yaw:south?Math.PI:0}
+}
+export function southHouseApron(x,z){
+  const at=Math.round(x/10)
+  return z>=12.2&&z<=12.86&&!southReserved.has(at)&&Math.abs(x-at*10)<=1.32
+}
+// Rotating 180° around the street centre maps the relocated room to its
+// canonical coordinates. The same transform is its own inverse.
+export function southRoomPose(x,z,yaw){return {x:-x,z:16-z,yaw:yaw+Math.PI}}
 export function street(data){
-  const homes=new Map(),plates=new Map()
+  const homes=new Map(),plates=new Map(),addresses=new Map(),south=new Map()
   // Keep the square accessible before the first homes opposite it are built.
   let left=0,right=3
-  const home=Number(data.home??data.actor)
-  Object.entries(data.homes).forEach(([id,name],index)=>{
-    const at=lot(data.live?Number(id)-101:index)
-    homes.set(at,{id,name,index:data.live?Number(id)-101:index,theme:data.themes[id]||0,own:Number(id)===data.actor,inside:Number(id)===home,open:!!data.doors?.[id]})
+  const actor=Number(data.actor),home=Number(data.home??actor)
+  Object.entries(data.homes).forEach(([id,name],i)=>{
+    const index=data.live?Number(id)-101:i
+    const placement=housePlacement(index,data.twoSided===true)
+    const {at,side}=placement,key=side==='south'?'s:'+at:at
+    const entry={...placement,key,id,name,index,theme:data.themes[id]||0,own:Number(id)===actor,inside:Number(id)===home,open:!!data.doors?.[id]}
+    homes.set(key,entry)
+    if(side==='south')south.set(at,entry)
+    addresses.set(String(id),entry)
     plates.set(id,at)
     left=Math.min(left,at)
     right=Math.max(right,at)
   })
-  return {homes,plates,left,right,origin:plates.get(String(data.actor)),home,homeAt:plates.get(String(home))}
+  return {homes,plates,addresses,south,left,right,actor,origin:plates.get(String(actor)),home,homeAt:plates.get(String(home))}
+}
+export function houseDoorNearby(layout,id,x,z,offset){
+  const addr=layout?.addresses.get(String(id))
+  if(!addr)return false
+  return addr.side==='south'
+    ? Math.abs(x+offset-addr.at*10)<.7&&z>=12.08&&z<=12.9
+    : nearDoor(x,z,offset,addr.at)
 }
 // Rebase the active room without changing the player's world position.
 export function rebaseX(x,oldOffset,newOffset){return x+oldOffset-newOffset}
 export function nearDoor(x,z,offset,lot){return Math.abs(x+offset-lot*10)<.7&&z>=3.3&&z<=4.3}
 // Ownership is based on the active room and plate, not facade variant or raycast.
 export function ownDoorNearby(layout,x,z,offset){
-  return !!layout&&layout.homeAt===layout.origin&&Number.isFinite(layout.origin)&&Number.isFinite(x)&&Number.isFinite(z)&&Math.abs(x+offset-layout.origin*10)<=1.25&&z>=1.8&&z<=4.8
+  return !!layout&&(layout.actor==null?layout.homeAt===layout.origin:layout.home===layout.actor)&&Number.isFinite(layout.origin)&&Number.isFinite(x)&&Number.isFinite(z)&&Math.abs(x+offset-layout.origin*10)<=1.25&&z>=1.8&&z<=4.8
 }
 export function doorwayPassage(x,z,open){return Math.abs(x)<=.68&&Math.abs(z-3)<=.35&&open===true}
 // The entry aisle is clear of the korsi and all other indoor furniture.
 export function ownInteriorSpawn(layout,offset){
-  if(!layout||layout.homeAt!==layout.origin||!Number.isFinite(layout.origin)||!Number.isFinite(offset))return null
+  if(!layout||(layout.actor==null?layout.homeAt!==layout.origin:layout.home!==layout.actor)||!Number.isFinite(layout.origin)||!Number.isFinite(offset))return null
   return {x:layout.origin*10-offset,y:1.59,z:2.1}
 }
 // A door may close on a player during a server update (lease expiry).

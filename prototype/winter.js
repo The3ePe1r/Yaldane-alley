@@ -352,8 +352,8 @@ function teaGlass(scene,side,at=null){
   return cup
 }
 // Two cups share a single batch of translucent, rising voxels with cold breath.
-export function teaTime(scene,camera){
-  const hand=servingHand(scene,camera)
+export function teaTime(scene,camera,outdoor=scene,handScene=scene){
+  const hand=servingHand(handScene,camera)
   const cups=[-1,1].map(s=>teaGlass(scene,s))
   const yaw=new T.Quaternion(),up=new T.Vector3(0,1,0),pivot=new T.Vector3()
   const smooth=x=>T.MathUtils.smoothstep(x,0,1)
@@ -362,7 +362,7 @@ export function teaTime(scene,camera){
   const puff=new T.Object3D(),mouth=new T.Vector3()
   return {
     addCampCup(x,y,z,side=1){
-      const cup=teaGlass(scene,side,{x,y,z})
+      const cup=teaGlass(outdoor,side,{x,y,z})
       cup.userData.camp=true
       cups.push(cup)
       return cup
@@ -446,6 +446,8 @@ export function teaTime(scene,camera){
       }
       let n=0
       const out=camera.position.z>3.35
+      const vaporScene=out?handScene:scene
+      if(vapor.parent!==vaporScene)vaporScene.add(vapor)
       vapor.visible=!still && (out||camera.position.distanceToSquared(cups[0].position)<40)
       if(!vapor.visible)return
       for(let i=0;i<32;i++){

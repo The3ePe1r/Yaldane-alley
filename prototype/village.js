@@ -128,7 +128,8 @@ export function frontage(p,index,own,dynamicDoor=false){
     b(x,base+1.6,z,.74,.12,.66,dark)
     b(x,base+1.69,z,.76,.08,.68,snow)
     b(x,base+1.74,z,.36,.04,.32,'#302036')
-    p.userData.vent=[p.position.x+x,base+1.76,p.position.z+z,own]
+    const face=Math.cos(p.rotation.y)
+    p.userData.vent=[p.position.x+face*x,base+1.76,p.position.z+face*z,own]
   })
 }
 
@@ -576,7 +577,7 @@ function campScene(land,camp,offset,solid){
 // Camera-following snowfall uses absolute coordinates so rebasing does not
 // restart the storm. All particles have bounded, deterministic lifetimes.
 export function windStrength(t){return Math.max(0,Math.min(1,.48+.30*Math.sin(t/12)+.19*Math.sin(t/3.7+.8)))}
-export function snowflakePose(i,t,px,pz,offset,out,wind=0){
+export function snowflakePose(i,t,px,pz,offset,out,wind=0,southHouses=null){
   const wrap=(v,m)=>v-Math.floor(v/m)*m
   const seed=wrap(i*.61803398875,1),phase=i*2.399963
   const speed=.36+seed*.8
@@ -588,7 +589,8 @@ export function snowflakePose(i,t,px,pz,offset,out,wind=0){
   const inside=z>-3.28&&z<3.28&&Math.abs(localX)<4.8
   const underCommunityRoof=Math.abs(x-COMMUNITY.x)<17.55&&z>15.65&&z<29.35&&y<6.95
   const underCinema=underCinemaRoof(x,z,.05)&&y<5.92
-  out.x=x-offset;out.y=inside||underCommunityRoof||underCinema?-2:y;out.z=z
+  const underSouth=z>=12.92&&z<=19.3&&Math.abs(localX)<4.8&&southHouses?.has(Math.round(x/10))
+  out.x=x-offset;out.y=inside||underCommunityRoof||underCinema||underSouth?-2:y;out.z=z
   out.size=.014+.025*seed*seed
   out.angle=t*(.35+seed*.6)+phase
   return out
@@ -604,11 +606,11 @@ function cinemaSnowCount(x,y,z,outsideCount){
   return y<5.5&&underCinemaRoof(x,z)?0:outsideCount
 }
 
-export function landscape(scene,offset,solid,vents){
+export function landscape(scene,offset,solid,vents,world=scene){
   const rnd=random(451)
   scene.background=new T.Color('#14204e')
   scene.fog=new T.FogExp2('#586799',.022)
-  const land=group(scene,-offset)
+  const land=group(world,-offset)
   build(land,b=>{
     b(0,-.43,3,150,.80,185,'#a8b9dc')
     // Winter garden walls divide the lots without sealing the view beyond them.
@@ -684,14 +686,14 @@ export function landscape(scene,offset,solid,vents){
   }
   // Keep the rear garden and bazaar out of each other's draw batches.
   build(group(land),winterHomes)
-  const smoke=mist(scene,15*18,'#c7c5df',.135)
+  const smoke=mist(world,15*18,'#c7c5df',.135)
   const puff=new T.Object3D()
   build(group(land),bazaarRoof)
   const minute=group(land,20,5.98,19.88)
   build(minute,b=>b(0,.34,0,.085,.73,.062,dark))
   const hour=group(land,20,5.98,19.92)
   build(hour,b=>b(0,.24,0,.11,.55,.07,dark))
-  const sky=group(scene)
+  const sky=group(world)
   build(sky,b=>{
     for(let i=0;i<2950;i++){
       const a=rnd()*6.28,y=rnd()**1.65,r=70*Math.sqrt(1-y*y),w=.035+rnd()*.123
@@ -711,7 +713,7 @@ export function landscape(scene,offset,solid,vents){
     flakes.setColorAt(i,flakeColor.set(['#e3efff','#f4f8ff','#ffffff','#c8dbf5'][i%4]))
   }
   flakes.instanceColor.needsUpdate=true
-  scene.add(flakes)
+  world.add(flakes)
   // Bounded, purely decorative fireworks above the public square.
   const fireworks=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({color:0xffffff}),96)
   fireworks.frustumCulled=false;fireworks.raycast=()=>{};fireworks.count=0
@@ -719,7 +721,8 @@ export function landscape(scene,offset,solid,vents){
   const spark=new T.Object3D()
   for(let i=0;i<96;i++)fireworks.setColorAt(i,flakeColor.set(['#ffcc6d','#ee7297','#79e2cd','#f4eaff'][i%4]))
   fireworks.instanceColor.needsUpdate=true
-  scene.add(fireworks)
+  world.add(fireworks)
+  let southHouses=null
   const animate=(pos,t,time,heating,town,realNow=Date.now(),night=1)=>{
     // The clock is viewed from negative Z.
     minute.rotation.z=time.minute
@@ -763,7 +766,7 @@ export function landscape(scene,offset,solid,vents){
     }
     fireworks.instanceMatrix.needsUpdate=true
     for(let i=0;i<flakes.count;i++){
-      const p=snowflakePose(i,t,px,pos.z,offset,flakePose,wind)
+      const p=snowflakePose(i,t,px,pos.z,offset,flakePose,wind,southHouses)
       flakeObject.position.set(p.x,p.y,p.z)
       flakeObject.scale.set(p.size,p.size*(i%3===0?1.65:.9),p.size)
       flakeObject.rotation.set(p.angle*.37,p.angle,p.angle*.6)
@@ -773,6 +776,7 @@ export function landscape(scene,offset,solid,vents){
     flakes.instanceMatrix.needsUpdate=true
   }
   animate.rebase=delta=>{land.position.x+=delta}
+  animate.southHouses=houses=>{southHouses=houses}
   animate.campActivity=complex.act
   animate.snowBuild=complex.snowBuild
   return animate
@@ -829,16 +833,25 @@ export function oppositeFacade(parent,at){
   return facade
 }
 
+// Reuse the original window-view cottages. On the south side they sit
+// between window axes, so the centre of each window still opens to the sky.
+export function southWindowCottage(parent,boundary){
+  const view=group(parent,0,0,16,Math.PI)
+  const rnd=random(Math.imul(boundary,1597334677)^239)
+  build(view,b=>rearHome(b,boundary,0,-15.5-rnd()*2.9,rnd))
+  return view
+}
+
 // The horizon is streamed independently of occupied lots, with a continuous
 // snowy ground slab and layered distant ridges on both sides of the road.
-export function scenery(tile,slot){
+export function scenery(tile,slot,openSouthSky=false){
   const rnd=random(Math.imul(slot,1597334677)^451)
   // Keep the walkable snowy slab fixed; only skyline meshes rise.
   build(tile,b=>b(0,-.43,3,10,.80,185,'#a8b9dc'))
   const skyline=group(tile)
   build(skyline,b=>{
     for(const side of [-1,1]){
-      if(side===1&&slot>=3&&slot<=8)continue
+      if(side===1&&(openSouthSky||slot>=3&&slot<=8))continue
       for(let k=0;k<2;k++){
         const x=-3+k*6+(rnd()-.5)*3,z=side*(39+rnd()*22)
         const h=side<0?5+rnd()*6:9+rnd()*11

@@ -12,15 +12,16 @@ export const heat={value:1}
 const stone=new T.MeshBasicMaterial()
 export const plaza={value:20}
 // Viewer-only accent; this coordinate is never sent to other players.
-export const ownHomeX={value:-1e8}
+export const ownHomeX={value:-1e8},ownHomeDoor={value:new T.Vector2(3,1)}
 // Three fixed-size, viewer-local camp light uniforms (two square fires and one camp).
 export const campLights={value:Array.from({length:3},()=>new T.Vector4(0,0,0,0))}
 function compileSurface(shader,isAsphalt=false){
   shader.uniforms.plaza=plaza
   shader.uniforms.heat=heat
   shader.uniforms.ownHomeX=ownHomeX
+  shader.uniforms.ownHomeDoor=ownHomeDoor
   shader.uniforms.campLights=campLights
-  shader.vertexShader='uniform float heat;uniform float plaza;uniform float ownHomeX;uniform vec4 campLights[3];\n'+shader.vertexShader.replace('#include <color_vertex>',`
+  shader.vertexShader='uniform float heat;uniform float plaza;uniform float ownHomeX;uniform vec2 ownHomeDoor;uniform vec4 campLights[3];\n'+shader.vertexShader.replace('#include <color_vertex>',`
     #include <color_vertex>
     vec3 n=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*normal);
     vec3 p=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;
@@ -40,9 +41,10 @@ function compileSurface(shader,isAsphalt=false){
     light+=vec3(1.,.32,.06)*.58*heat/(.44+dot(hearth,hearth));
     // Warm lantern light falls off within the player's own lot, not the
     // guest's current room. Instanced geometry uses this same local shader.
+    float porchZ=(p.z-ownHomeDoor.x)*ownHomeDoor.y+3.;
     float personal=(1.-smoothstep(3.2,4.7,abs(p.x-ownHomeX)))
-      *smoothstep(2.65,3.2,p.z)*(1.-smoothstep(5.3,7.2,p.z));
-    light+=vec3(.46,.25,.075)*personal*(.5+.5*max(n.z,0.));
+      *smoothstep(2.65,3.2,porchZ)*(1.-smoothstep(5.3,7.2,porchZ));
+    light+=vec3(.46,.25,.075)*personal*(.5+.5*max(n.z*ownHomeDoor.y,0.));
     for(int i=0;i<3;i++){
       vec3 fireDelta=campLights[i].xyz-p;
       float r2=dot(fireDelta,fireDelta);
