@@ -491,9 +491,9 @@ test('PWA install prompt never blocks recovery or normal game bootstrap',async()
   const {runInNewContext}=await import('node:vm')
   const read=name=>readFileSync(new URL(name,import.meta.url),'utf8')
   const source=read('./pwa.js')
-  function setup(initial=false){
+  function setup(initial=false,installPage=false){
     const events={},elements={},modes=[],classes=new Set()
-    const doc={currentScript:{dataset:{hosted:'true'}},documentElement:{classList:{add(c){classes.add(c)},remove(c){classes.delete(c)}}},querySelector(id){return elements[id]??={hidden:false,textContent:'',addEventListener(type,fn){this[type]=fn}}},addEventListener(type,fn){events[type]=fn}}
+    const doc={currentScript:{dataset:{hosted:'true',installPage:String(installPage)}},documentElement:{classList:{add(c){classes.add(c)},remove(c){classes.delete(c)}}},querySelector(id){return elements[id]??={hidden:false,textContent:'',addEventListener(type,fn){this[type]=fn}}},addEventListener(type,fn){events[type]=fn}}
     const context={document:doc,navigator:{},window:{addEventListener(type,fn){events[type]=fn}},localStorage:{getItem:()=>null},sessionStorage:{getItem:()=>null,setItem(){}},matchMedia(query){const m={matches:initial&&query.includes('standalone'),addEventListener(type,fn){this.change=fn}};modes.push(m);return m}}
     runInNewContext(source,context)
     return {events,elements,modes,classes}
@@ -504,6 +504,19 @@ test('PWA install prompt never blocks recovery or normal game bootstrap',async()
   assert.equal(browser.elements['#installGate'].hidden,true)
   assert.equal(browser.classes.has('pwa-required'),false)
   assert.equal(setup(true).elements['#installGate'].hidden,true)
+  let prevented=0
+  const event={preventDefault(){prevented++},prompt:async()=>{},userChoice:Promise.resolve({outcome:'dismissed'})}
+  browser.events.beforeinstallprompt(event)
+  assert.equal(prevented,0)
+  const installer=setup(false,true)
+  installer.events.beforeinstallprompt(event)
+  assert.equal(prevented,1)
+  assert.equal(installer.elements['#gateInstall'].textContent,'نصب یلدانه')
+  await installer.elements['#gateInstall'].click()
+  assert.match(installer.elements['#gateStatus'].textContent,/نصب لغو شد/)
+  assert.equal(installer.elements['#gateInstall'].disabled,false)
+  installer.events.appinstalled()
+  assert.equal(installer.elements['#gateInstall'].hidden,true)
   assert.match(read('./index.html'),/type="module" src="\/ui.js"/)
   assert.ok(!read('./build-live.js').includes(".replace('<script type=\"module\" src=\"/ui.js\"></script>','')"))
 })
@@ -519,7 +532,7 @@ test('native install entrypoint is lightweight and preserves existing app identi
   assert.equal(manifest.id,'/')
   assert.equal(manifest.start_url,'/')
   assert.equal(manifest.prefer_related_applications,false)
-  assert.ok(!read('./pwa.js').includes('event.preventDefault()'))
+  assert.ok(read('./pwa.js').includes('if(installPage)event.preventDefault()'))
 })
 
 test('voice signaling allows a muted listener and isolates rooms and distance',async()=>{
@@ -697,11 +710,17 @@ test('one camp destination, old square fires and all seats have stable valid pos
   assert.equal(CAMPS.length,1)
   assert.equal(SQUARE_FIRES.length,2)
   assert.equal(COMPLEX.seats.length,26)
-  assert.equal(CINEMA_SEATS.length,70)
-  assert.equal(new Set(CAMP_SEATS.map(s=>s.id)).size,100)
-  assert.equal(CINEMA_SEATS.length/10,7)
+  assert.equal(CINEMA_SEATS.length,17)
+  assert.equal(new Set(CAMP_SEATS.map(s=>s.id)).size,47)
+  assert.deepEqual([1,2,3].map(row=>CINEMA_SEATS.filter(s=>s.row===row).length),[6,6,5])
+  const {cinemaElevation}=await import('./street.js')
+  assert.equal(new Set(CINEMA_SEATS.map(s=>[s.x,s.z].join())).size,17)
+  for(const s of CINEMA_SEATS){
+    assert.equal(cinemaElevation(s.x,s.z),s.elevation)
+    assert.ok(Math.abs(s.x-CINEMA_AREA.x)>1.4)
+  }
   assert.ok(CINEMA_SEATS.every(s=>s.x>=CINEMA_AREA.minX&&s.x<=CINEMA_AREA.maxX&&s.z>=CINEMA_AREA.minZ&&s.z<=CINEMA_AREA.maxZ))
-  assert.equal(new Set(CINEMA_SEATS.map(s=>s.id)).size,70)
+  assert.equal(new Set(CINEMA_SEATS.map(s=>s.id)).size,17)
   assert.ok(CINEMA_SEATS.every(s=>cinemaWalkable(s.x,s.z)))
   assert.ok(cinemaWalkable(CINEMA_AREA.entryX,12.21))
   assert.ok(Math.abs(COMPLEX.x-20)>=40)
@@ -878,7 +897,7 @@ test('camp supports multiplayer seating and snowballs well beyond the old street
   const {COMPLEX}=await import('./city.js')
   const {updatePresence}=await import('./presence.js')
   const {snowballPath}=await import('./street.js')
-  for(const s of COMPLEX.seats){
+  for(const s of [...COMPLEX.seats,...(await import("./city.js")).CINEMA_SEATS]){
     const packet={x:s.x,z:s.z,yaw:s.yaw,campSeat:s.id}
     const a=updatePresence([],{actor:101,name:'A'},packet,1000)
     assert.equal(a.campSeat,s.id)
@@ -887,7 +906,7 @@ test('camp supports multiplayer seating and snowballs well beyond the old street
   const p={x:-32,z:34,yaw:0}
   const a=updatePresence([],{actor:101,name:'A'},p,1000)
   assert.ok(a)
-  assert.ok(updatePresence([], {actor:101,name:'A'},{x:-20,z:34,yaw:0},1000))
+  assert.ok(updatePresence([], {actor:101,name:'A'},{x:-12,z:18,yaw:0},1000))
   assert.equal(updatePresence([], {actor:101,name:'A'},{x:-60,z:34,yaw:0},1000),undefined)
   const path=snowballPath(-32,34,0,0)
   assert.ok(path.endZ<31&&path.endZ>=20)
@@ -1543,14 +1562,14 @@ test('free groceries persist privately, reject replays and consume one portion',
   assert.equal(run('a','state').fridge.stock.grapes,1)
 })
 
-test('cinema video uses the existing 70-seat hall, private uploads and server-authorized controls',async()=>{
+test('cinema video uses the compact 17-seat hall, private uploads and server-authorized controls',async()=>{
   const {readFileSync}=await import('node:fs')
   const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
   const village=read('./village.js'),video=read('./cinema-video.js'),api=read('./api/cinema.js')
   const panel=read('./mayor-panel.js'),build=read('./build-live.js')
   assert.match(village,/cinemaScreen\(root\)/)
   assert.match(village,/for\(const seat of CINEMA_SEATS\)/)
-  assert.match(village,/b\(0,4\.12,18\.02,14\.7,6\.55/)
+  assert.match(village,/b\(0,2\.9,5\.81,8\.2,4\.56/)
   assert.match(video,/new T\.VideoTexture/)
   assert.match(video,/removeAttribute\('src'\)/)
   assert.match(video,/anchor_server_ms/)
@@ -1572,7 +1591,7 @@ test('cinema screen is mounted and seating tiers only climb over front risers',a
   assert.ok(village.includes('\\n  cinemaScreen(root)\\n')===false)
   assert.ok(village.includes('\n  cinemaScreen(root)\n'))
   assert.doesNotMatch(village,/side\\*10\\.2/)
-  assert.match(village,/8\.6,Math\.max/)
+  assert.match(village,/3\.5,Math\.max/)
   assert.match(street,/export function cinemaElevation/)
   assert.match(street,/export function cinemaCanClimb/)
   assert.match(controls,/elevation=\(\)=>0/)
@@ -1611,8 +1630,8 @@ test('cinema terraces can only be climbed over their front risers',async()=>{
   const {CINEMA_AREA}=await import('./city.js')
   const {cinemaElevation,cinemaCanClimb}=await import('./street.js')
   const x=CINEMA_AREA.x+4
-  const screenSide=CINEMA_AREA.z+12.4
-  const rearSide=CINEMA_AREA.z+9.7
+  const screenSide=CINEMA_AREA.z+1.5
+  const rearSide=CINEMA_AREA.z-.5
   assert.equal(cinemaElevation(x,screenSide),0)
   assert.equal(cinemaElevation(x,rearSide),.32)
   assert.equal(cinemaCanClimb(x,screenSide,x,rearSide),true)
@@ -1695,4 +1714,84 @@ test('layout HTTP save requires recent owner presence; concurrent revision canno
   const saved=await run({...request,revision:1})
   assert.equal(saved.body.layout.revision,2)
   assert.deepEqual((await run({action:'state'})).body.homeLayout.items,[item])
+})
+
+test('ride reaches either destination within 35s even across stalled frames',async()=>{
+  const {makeTaxiTrip,advanceTaxiTrip,taxiTripPose}=await import('./city.js')
+  for(const end of [-1400,1400])for(const frames of [1,70,140,2100]){
+    let trip={...makeTaxiTrip(0,0,end),phase:'riding'}
+    for(let i=0;i<frames;i++){
+      assert.equal(trip.phase,'riding')
+      trip=advanceTaxiTrip(trip,35/frames)
+    }
+    assert.equal(trip.phase,'arrived')
+    assert.ok(Math.abs(taxiTripPose(trip).x-end)<.01)
+  }
+})
+test('Tehran daylight follows the seasons and fades continuously into night',async()=>{
+  const {tehranSun,tehran}=await import('./tehran.js')
+  const winter=Date.UTC(2026,11,21),summer=Date.UTC(2026,5,21)
+  const at=(d,h)=>tehranSun(d+h*3600000)
+  assert.equal(tehran(winter+8.5*3600000).label,'۱۲:۰۰')
+  assert.equal(at(winter,8.5).day,1)
+  assert.equal(at(winter,20.5).night,1)
+  assert.ok(at(winter,13.4).dusk>.9)
+  assert.ok(at(winter,2.5).y<0&&at(summer,2.5).y>0)
+  for(const d of [winter,summer])for(let i=0;i<1440;i++){
+    const s=at(d,i/60),next=at(d,(i+1)/60)
+    assert.ok(Math.abs(Math.hypot(s.x,s.y,s.z)-1)<1e-6)
+    assert.ok(Math.abs(s.day-next.day)<.04&&Math.abs(s.night-next.night)<.04)
+  }
+})
+test('expanded furniture catalog stays compatible with existing layouts and placement constraints',async()=>{
+  const {FURNITURE,SLOTS,validateItems,readLayout}=await import('./home-layout.js')
+  assert.equal(Object.keys(FURNITURE).length,18)
+  for(const [kind,f] of Object.entries(FURNITURE)){
+    const slot=SLOTS.find(s=>s.zone===f.zone)
+    const item={id:'item',kind,slot:slot.id,rotation:0}
+    const items=f.zone==='surface'?[{id:'support',kind:'table',slot:slot.base,rotation:0},item]:[item]
+    assert.deepEqual(validateItems(items),items,kind)
+    assert.equal(validateItems([{...item,slot:'outside'}]),null)
+    assert.deepEqual(readLayout({version:1,revision:7,items}).items,items)
+  }
+})
+test('3D home studio shares furniture geometry, has responsive visual selection and retains server validation',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
+  const e=read('./home-editor.js'),h=read('./index.html'),d=read('./home-decor.js'),css=read('./style.css')
+  assert.match(h,/<canvas id="homeScene"/);assert.match(h,/id="homeCatalog"/)
+  assert.match(e,/new T\.WebGLRenderer/);assert.match(e,/new T\.OrthographicCamera/)
+  assert.match(e,/ray\.intersectObjects\(decor\.children,true\)/)
+  assert.match(e,/renderHomeDecor\(decor,items,true\)/)
+  assert.match(e,/createFurnitureModel\(preview,kind\)/)
+  assert.match(e,/validateItems\(\[\.\.\.draft,p\]\)/)
+  assert.match(d,/export function createFurnitureModel/)
+  assert.match(css,/#homeScene\{position:absolute/)
+  assert.match(e,/studio\?\.close\(\);preview\(null\)/)
+})
+
+test('active remote avatars have no dependency on the retired hand item',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const source=readFileSync(new URL('./people.js',import.meta.url),'utf8')
+  assert.doesNotMatch(source,/smokingView|smoking-view\.js|info\.smoking/)
+})
+
+test('cinema heartbeat follows outdoor coordinates even with a loaded home and ignores late replies',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const {runInNewContext}=await import('node:vm')
+  const {CINEMA_SEATS}=await import('./city.js')
+  const {cinemaWalkable}=await import('./street.js')
+  const ui=readFileSync(new URL('./ui.js',import.meta.url),'utf8')
+  const code=ui.slice(ui.indexOf('let cinemaInside='),ui.indexOf('setInterval(cinemaHeartbeat'))
+  let location=CINEMA_SEATS[0],calls=0,plays=0,leave=false
+  const ctx={state:{home:101},document:{hidden:false},outsidePosition:()=>location,cinemaWalkable,
+    cinemaApi:async()=>{calls++;if(leave)location=null;return {state:{status:'playing'},playUrl:'fixture'}},
+    updateCinemaPlayback:()=>plays++,setCinemaInside(){},prefs:{sound:false},Date:{now:()=>3000*(calls+1)}}
+  runInNewContext(code,ctx)
+  await ctx.cinemaHeartbeat()
+  assert.deepEqual([calls,plays],[1,1])
+  leave=true
+  await ctx.cinemaHeartbeat()
+  await ctx.cinemaHeartbeat()
+  assert.deepEqual([calls,plays],[2,1])
 })

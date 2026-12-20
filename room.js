@@ -1,5 +1,5 @@
 import {groceries} from './pantry.js'
-import {ticker} from './tehran.js'
+import {ticker,tehranSun} from './tehran.js'
 import {crowd} from './people.js'
 import {clock,finish} from './lighting.js'
 import {feast} from './feast.js'
@@ -11,7 +11,7 @@ import {plaza,ownHomeX,build,wood,dark,gold,red,blue,cream,parcel,present,envelo
 import {furnish} from './house.js'
 import {readLayout,floorBounds} from './home-layout.js'
 import {renderHomeDecor} from './home-decor.js'
-import {street,nearby,rebaseX,nearDoor,snowballPath,scenerySlots,campWalkable,cinemaWalkable,cinemaElevation,cinemaCanClimb,outdoorWalkable,CAMP_AREA} from './street.js'
+import {street,nearby,rebaseX,nearDoor,snowballPath,scenerySlots,campWalkable,cinemaWalkable,cinemaElevation,cinemaCanClimb,outdoorWalkable,CINEMA_AREA,CAMP_AREA} from './street.js'
 import {frontage,landscape,extension,grove,vacantPlot,scenery} from './village.js'
 import {campSeat,CAMPS,taxiPreview} from './city.js'
 import {taxiController,remoteTaxis} from './taxi.js'
@@ -111,8 +111,29 @@ function campEntranceSign(parent){
     }
   })
 }
-scene.add(new T.HemisphereLight(0xffe6f4,0xba8ba8,1.28))
-put(new T.DirectionalLight(0xaccaff,1.05),-6,9,5)
+const ambient=put(new T.HemisphereLight(0xffe6f4,0xba8ba8,1.28),0,1,0)
+const sunlight=put(new T.DirectionalLight(0xaccaff,1.05),-6,9,5)
+const moonDirection=new T.Vector3(-6,9,4.2).normalize(),direction=new T.Vector3()
+const noonFog=new T.Color('#b6d6ee'),warmFog=new T.Color('#e49b85')
+const white=new T.Color('#fff5df'),apricot=new T.Color('#ff9c55'),blueSky=new T.Color('#d7edff')
+let sunSecond,solar
+function updateDaylight(ms){
+  const second=Math.floor(ms/1000)
+  if(sunSecond===second&&scene.fog===solar.fog)return solar
+  sunSecond=second
+  solar=tehranSun(ms)
+  const {x,y,z,day,dusk,night}=solar
+  direction.set(x,Math.max(.22,y),z).normalize()
+  sunlight.position.copy(moonDirection).lerp(direction,1-night).normalize().multiplyScalar(23)
+  scene.userData.shadowLight=sunlight.position
+  sunlight.color.setHex(0xaccaff).lerp(white,day).lerp(apricot,dusk)
+  sunlight.intensity=1.05+.77*day-.26*dusk
+  ambient.color.setHex(0xffe6f4).lerp(blueSky,day)
+  ambient.intensity=1.28+.49*day
+  solar.fog=scene.fog
+  if(scene.fog)scene.fog.color.setHex(0x586799).lerp(noonFog,day).lerp(warmFog,dusk*.8)
+  return solar
+}
 put(new T.PointLight(0xffbc75,15,7),0,2.7,.2)
 for(const s of [-1,1])put(new T.PointLight(0xff9238,3.8,3.6),s*1.52,2.49,-2.04)
 
@@ -204,6 +225,10 @@ function neighborhood(data){
       tea.addCampCup(x-.29-offset,y+.016,z-.92,-1)
       tea.addCampCup(x+.27-offset,y+.016,z+.9,1)
     }
+    const cinemaSign=group(CINEMA_AREA.x-offset,4.68,CINEMA_AREA.z-6.42)
+    exteriorMarkers.push(cinemaSign)
+    cinemaSign.rotation.y=Math.PI
+    sign(0,0,0,CINEMA_AREA.name,cinemaSign)
     const campSign=group(CAMP_AREA.x-offset,3.62,13.1);exteriorMarkers.push(campSign)
     campSign.rotation.y=Math.PI
     campEntranceSign(campSign)
@@ -561,6 +586,7 @@ export function campActivity(action){return weather?.campActivity?.(action,camer
 function destinationX(place){
   if(!layout)return null
   if(place==='square')return 20
+  if(place==='cinema')return CINEMA_AREA.entryX
   if(place==='home')return layout.origin*10
   if(typeof place==='string'&&place.startsWith('camp:'))return CAMPS.find(c=>c.id===place.slice(5))?.x
   const slot=layout.plates.get(String(place))
@@ -573,7 +599,7 @@ export function taxiQuote(place){
   let reason=''
   if(taxi.active())reason='یک تاکسی هنوز در حال انجام سفر است.'
   else if(camera.position.z<3.35)reason='برای درخواست، اول از خانه بیرون بیا.'
-  else if(camera.position.z>12.24&&campWalkable(from,camera.position.z))reason='از کمپ به خیابان اصلی برگرد.'
+  else if(camera.position.z>12.24&&(cinemaWalkable(from,camera.position.z)||campWalkable(from,camera.position.z)))reason='به خیابان اصلی برگرد.'
   else if(camera.userData.mayorPowers?.fly||camera.userData.mayorPowers?.invisible)reason='برای تاکسی اول پرواز یا حالت نامرئی رو خاموش کن.'
   else if(seated()||table.busy||tea.busy||delivery.placing)reason='اول کار فعلی را تمام کن و بلند شو.'
   else if(place!=null&&!preview)reason='مقصد در دسترس نیست.'
@@ -834,13 +860,15 @@ renderer.setAnimationLoop(now=>{
   door.rotation.y=ease(door.rotation.y,doorOpen||guestExitDoor()?-Math.PI/2:0)
   for(const [at,house] of built)if(house.remoteDoor)house.remoteDoor.rotation.y=ease(house.remoteDoor.rotation.y,layout.homes.get(at)?.open?-Math.PI/2:0)
   panes.forEach((p,i)=>p.rotation.y=ease(p.rotation.y,windowOpen?(i?1:-1)*1.48:0))
-  sky(camera.position,still?0:ms*.001)
-  delivery.animate(now,still,windowOpen)
   const realNow=Date.now()+serverOffset
-  const time=readClock(realNow+(townView?.clockOffset||0)*60000)
+  const townTime=realNow+(townView?.clockOffset||0)*60000
+  const sun=updateDaylight(townTime)
+  sky(camera.position,still?0:ms*.001,sun)
+  delivery.animate(now,still,windowOpen)
+  const time=readClock(townTime)
   if(displayTime.textContent!==time.label)displayTime.textContent=time.label
   if(time.ring&&!paused()&&!document.hidden)document.dispatchEvent(new CustomEvent('gameSound',{detail:'tower'}))
-  weather?.(camera.position,still?0:ms*.001,time,table.fire.on,townView,realNow)
+  weather?.(camera.position,still?0:ms*.001,time,table.fire.on,townView,realNow,sun.night)
   clock.value=still?0:ms*.001
   drawWorld(prefs.quality)
   if(!tea.busy&&!table.busy)delivery.overlay(renderer)

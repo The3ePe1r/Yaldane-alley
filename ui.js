@@ -157,7 +157,7 @@ async function enterVisit(host){
     const next=await api('state',{home:host,enter:true})
     if(next.error)throw Error(next.error)
     activeHome=host
-    acceptState(next)
+    state=next
     update(state)
     if(!enterHouse())throw Error('ورود به خانه انجام نشد.')
     renderVisitControls()
@@ -173,7 +173,7 @@ async function leaveVisit(walking=false){
     await api('visitLeave')
     const next=await api('state',{home:state.actor})
     activeHome=state.actor
-    acceptState(next)
+    state=next
     update(state)
     if(!walking)outsideDoor(host)
     renderVisitControls()
@@ -467,7 +467,7 @@ async function sync(){
     }
     else if(next.ready&&!state.ready){play('yalda');note('یلدا رسید!')}
     else if(next.inbox.length>state.inbox.length){play('arrival');note('بسته توی صندوقه و نامه داره ستاره می‌شه!')}
-    acceptState(next)
+    state=next
     $('#name').textContent=state.homes[state.actor]
     $('#plate').textContent=(state.mayor?'شهردار · ':'')+'پلاک '+state.actor.toLocaleString('fa')
     update(state);inventory();renderVisitControls();updateTownUI()
@@ -479,7 +479,7 @@ async function sync(){
       activeHome=state.actor
       try{
         const home=await api('state',{home:activeHome})
-        acceptState(home)
+        state=home
         update(state)
         travel('home')
         renderVisitControls()
@@ -778,6 +778,7 @@ const taxiNumber=n=>Math.round(n).toLocaleString('fa')
 function taxiChoices(){
   if(!state)return []
   return [{id:'home',name:'خانهٔ من',detail:'پلاک '+state.actor,icon:'house',quick:true},
+    {id:'cinema',name:'سینما مهتاب',detail:'غرب میدان انار',icon:'map-pin',quick:true},
     {id:'square',name:'میدان انار',detail:'مرکز کوچه',icon:'map-pin',quick:true},
     ...CAMPS.map(c=>({id:'camp:'+c.id,name:c.name,detail:'دورهمی یلدایی',icon:'tent-tree',quick:true})),
     ...Object.entries(state.homes).filter(([id])=>Number(id)!==Number(state.actor)).map(([id,name])=>({id,name,detail:'پلاک '+id,icon:'map-pin-house'}))]
@@ -1239,10 +1240,13 @@ if(hosted){
   document.addEventListener('taxiChanged',publishTaxi)
   document.addEventListener('campSeatChanged',publishTaxi)
   let cinemaInside=false,cinemaLastPoll=0,cinemaMovieId=null,cinemaUrlAt=0,cinemaState=null,cinemaBusy=false
-  async function cinemaHeartbeat(){
+  // state.home identifies the loaded house even when walking outdoors.
+  function inAuditorium(){
     const p=state&&outsidePosition()
-    const inside=!!(p&&cinemaWalkable(p.x,p.z)&&state?.home==null&&!document.hidden)
-    if(!inside){
+    return !!(p&&!document.hidden&&cinemaWalkable(p.x,p.z))
+  }
+  async function cinemaHeartbeat(){
+    if(!inAuditorium()){
       if(cinemaInside){cinemaInside=false;cinemaMovieId=null;cinemaState=null;setCinemaInside(false)}
       return
     }
@@ -1254,6 +1258,7 @@ if(hosted){
       const previousUrl=cinemaState?.playUrl||null
       let data=await cinemaApi('state',{includeUrl})
       if(data.state?.movie_id&&data.state.movie_id!==cinemaMovieId&&!data.playUrl)data=await cinemaApi('state',{includeUrl:true})
+      if(!cinemaInside||!inAuditorium())return
       const freshUrl=!!data.playUrl
       if(!data.playUrl&&previousUrl&&data.state?.movie_id===cinemaMovieId)data.playUrl=previousUrl
       if(freshUrl)cinemaUrlAt=Date.now()
