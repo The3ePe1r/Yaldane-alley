@@ -527,7 +527,11 @@ export function outfitPicker(person,show,save){
   camera.position.set(0,1.48,5)
   camera.lookAt(0,.95,0)
   let model,angle=.38,lastX=null
-  const previewMaterial=new T.MeshBasicMaterial({vertexColors:true})
+  // build() supplies instance colors. The shared cube has no vertex color attribute.
+  const previewMaterial=new T.MeshLambertMaterial()
+  const keyLight=new T.DirectionalLight(0xffedd7,2.1)
+  keyLight.position.set(-3,5,4)
+  scene.add(new T.HemisphereLight(0xfff4e3,0xe6d6ff,2.25),keyLight)
   function clear(){
     if(!model)return
     model.removeFromParent()
@@ -573,7 +577,7 @@ export function outfitPicker(person,show,save){
   control('تکرار',()=>{if(redo.length){undo.push(last);apply(last=redo.pop())}})
   control('نمای صورت / تمام‌قد',()=>{camera.zoom=camera.zoom===1?1.8:1;camera.lookAt(0,camera.zoom===1?.95:1.45,0);camera.updateProjectionMatrix();draw()})
   const search=document.createElement('input')
-  search.placeholder='جست‌وجوی لباس و مدل';search.type='search';tools.append(search)
+  search.placeholder='جست‌وجوی لباس و مدل';search.type='search';search.setAttribute('aria-label','جست‌وجوی لباس و مدل');tools.append(search)
   search.oninput=()=>{
     const query=search.value.trim()
     for(const field of box.querySelectorAll('fieldset')){
@@ -592,7 +596,7 @@ export function outfitPicker(person,show,save){
     apply(last=encodeIdentity(classicRead(new FormData(form)),randomParts))
   })
   const slots=document.createElement('select'),title=document.createElement('input')
-  title.maxLength=32;title.placeholder='نام ست';slots.setAttribute('aria-label','ست‌های این دستگاه')
+  title.maxLength=32;title.placeholder='نام ست';title.setAttribute('aria-label','نام ست');slots.setAttribute('aria-label','ست‌های این دستگاه')
   tools.append(slots,title)
   const storageKey='yalda-outfits-'+person.actor
   let saved=[]
