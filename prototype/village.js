@@ -850,31 +850,40 @@ export function southWindowCottage(parent,boundary){
 // The horizon is streamed independently of occupied lots, with a continuous
 // snowy ground slab and layered distant ridges on both sides of the road.
 export function scenery(tile,slot,openSouthSky=false){
-  const rnd=random(Math.imul(slot,1597334677)^451)
-  // Keep the walkable snowy slab fixed; only skyline meshes rise.
-  build(tile,b=>b(0,-.43,3,10,.80,185,'#a8b9dc'))
+  const core=Math.abs(slot)<=7
+  // The original village already owns the core ground and north backdrop.
+  if(!core)build(tile,b=>b(0,-.43,3,10,.80,185,'#a8b9dc'))
   const skyline=group(tile)
   build(skyline,b=>{
-    for(const side of [-1,1]){
-      if(side===1&&(openSouthSky||slot>=3&&slot<=8))continue
+    for(const side of core?[1]:[-1,1]){
+      const seed=Math.imul(slot,1597334677)^451
+      const rnd=random(side<0?seed:seed^0x5e44791)
+      const lowSouth=side===1&&(openSouthSky||slot>=3&&slot<=8)
+      const xWorld=slot*10
+      const behindCamp=side===1&&xWorld>=CAMP_AREA.minX-5&&xWorld<=CAMP_AREA.maxX+5
+      const midground=behindCamp?44:core||lowSouth?31:22
       for(let k=0;k<2;k++){
-        const x=-3+k*6+(rnd()-.5)*3,z=side*(39+rnd()*22)
-        const h=side<0?5+rnd()*6:9+rnd()*11
+        // Keep tall ridges beyond south-facing letter stars (world Z=67).
+        const x=-3+k*6+(rnd()-.5)*3,z=side*(lowSouth?83+rnd()*5:39+rnd()*22)
+        const h=side<0?5+rnd()*6:lowSouth?7+rnd()*6:9+rnd()*11
         const base=14+rnd()*9,shift=(rnd()-.5)*.8
         for(let i=0;i<12;i++){
           const w=base*(13-i)/13
           b(x+i*shift,h*(i+.5)/12,z,w,h/12+.05,w*.86,i>8?snow:(i>5?'#596a98':'#475587'),0,.78)
         }
       }
-      // Softly stepped snowy hills and a varied tree line away from walkable paths.
+      // The foothills use the same snow and pine shapes on both sides.
       for(let k=0;k<3;k++){
-        const x=-3.6+k*3.6+(rnd()-.5),z=side*(22+rnd()*11)
+        const x=-3.6+k*3.6+(rnd()-.5),z=side*(midground+rnd()*(side<0?11:8))
         const h=.38+rnd()*1.25,w=3+rnd()*2
         for(let i=0;i<4;i++)b(x,.15+h*(i+.5)/4,z,w*(1-i*.19),h/4+.13,w*(1-i*.19),i>0?snow:'#8e9dc0',0,.28)
-        pine(b,x,z,2.9+rnd()*3.5)
+        const tree=2.9+rnd()*3.5
+        pine(b,x,z,lowSouth?Math.min(tree,2.1+(z-31)*.045):tree)
       }
-      // Secondary skyline: varied rooflines and lit windows behind the real houses.
-      const x=(rnd()-.5)*4,z=side*(27+rnd()*7),h=2.2+rnd()*2.9,w=3.5+rnd()*.8
+      // Reuse the north-side roof and warm window styles in the south backdrop.
+      const x=(rnd()-.5)*4,z=side*(midground+5+rnd()*7)
+      const height=2.2+rnd()*2.9,h=lowSouth?Math.min(height,1.65+(z-36)*.045):height
+      const w=3.5+rnd()*.8
       b(x,h/2,z,w,h,3.4,plaster[Math.floor(rnd()*5)])
       const roof=[blue,'#923646','#58446d','#347272'][Math.floor(rnd()*4)]
       for(let i=0;i<5;i++){

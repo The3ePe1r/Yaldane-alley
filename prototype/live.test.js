@@ -602,10 +602,10 @@ test('extended roads meet the original village without gaps on either side',asyn
     assert.ok(Math.max(...samples.map(s=>s.z))-Math.min(...samples.map(s=>s.z))>.2)
     assert.ok(samples.every(s=>Number.isFinite(s.z)&&s.z>7&&s.z<9))
     const horizon=scenerySlots(slot)
-    assert.deepEqual(horizon,Array.from({length:19},(_,i)=>slot+i-9).filter(at=>Math.abs(at)>7))
+    assert.deepEqual(horizon,Array.from({length:19},(_,i)=>slot+i-9))
     assert.ok(horizon.includes(slot))
   }
-  assert.deepEqual(scenerySlots(0),[-9,-8,8,9])
+  assert.deepEqual(scenerySlots(0),Array.from({length:19},(_,i)=>i-9))
   const homes=Object.fromEntries(Array.from({length:61},(_,i)=>[101+i,'Home']))
   const layout=street({live:true,actor:101,homes,themes:{}})
   assert.equal(layout.left,-30)
@@ -619,18 +619,18 @@ test('extended roads meet the original village without gaps on either side',asyn
 test('streamed village produces detailed deterministic geometry on both sides',async()=>{
   const {readFileSync}=await import('node:fs')
   const {runInNewContext}=await import('node:vm')
-  const {roadSamples,ROAD_STEP}=await import('./street.js')
+  const {roadSamples,ROAD_STEP,CAMP_AREA}=await import('./street.js')
   const source=readFileSync(new URL('./village.js',import.meta.url),'utf8')
   const draws=[]
   const group=(_parent,x=0,y=0,z=0)=>({position:{x,y,z},userData:{}})
   const build=(root,draw)=>draw((...args)=>draws.push(args))
   const noop=()=>{}
   const colors=Object.fromEntries(['wood','dark','blue','gold','cream','red','snow'].map(k=>[k,k]))
-  const context={...colors,roadSamples,ROAD_STEP,group,build,jewel:noop,lamp:noop,arch:noop,vase:noop,present:noop,parcel:noop,envelope:noop}
+  const context={...colors,roadSamples,ROAD_STEP,CAMP_AREA,group,build,jewel:noop,lamp:noop,arch:noop,vase:noop,present:noop,parcel:noop,envelope:noop}
   runInNewContext(source.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'\nthis.generate={extension,scenery}',context)
-  function generate(kind,slot){
+  function generate(kind,slot,open){
     draws.length=0
-    context.generate[kind]({},slot)
+    context.generate[kind]({},slot,open)
     for(const args of draws){
       assert.ok(args.slice(0,6).every(Number.isFinite))
       assert.ok(args.slice(3,6).every(v=>v>0))
@@ -649,6 +649,23 @@ test('streamed village produces detailed deterministic geometry on both sides',a
     assert.ok(draws.some(a=>a[2]>38))
     assert.equal(generate('scenery',at),sceneryGeometry)
     assert.notEqual(generate('scenery',at+1),sceneryGeometry)
+  }
+  // The core used to have no streamed horizon at all; the reserved sky
+  // plots also used to skip every new south backdrop mesh.
+  for(const at of [-9,-7,-5,-4,-1,0,2,4,7,8,9,100]){
+    generate('scenery',at,true)
+    const south=draws.filter(a=>a[2]>15)
+    assert.ok(south.length>140)
+    assert.ok(south.some(a=>a[6]==='!#ffba61'))
+    assert.ok(south.some(a=>a[2]>82&&a[1]>5))
+    if(Math.abs(at)<=7)assert.equal(draws.length,south.length) // no duplicate ground/north meshes
+    for(const [x,y,z,w,h,d,_color,_tilt,yaw=0] of south){
+      const nearZ=z-(Math.abs(Math.sin(yaw))*w+Math.abs(Math.cos(yaw))*d)/2
+      if(nearZ>67)continue
+      // Above the new foreground, maintain the lowest of the 24 built-in letter rays.
+      assert.ok(y+h/2<1.59+.062*(nearZ-16),JSON.stringify({at,x,y,z,w,h,d,nearZ}))
+      if(at>=-5&&at<=-3)assert.ok(nearZ>40) // keep the camp usable
+    }
   }
 })
 
@@ -1133,7 +1150,7 @@ test('only scenery at the far streaming edge rises and the ground stays fixed',a
   assert.match(src,/tickSceneryRise\(paused\(\)\?0:dt,still\)/)
   const street=read('./village.js')
   const scenery=street.slice(street.indexOf('export function scenery('),street.indexOf('export function grove('))
-  assert.match(scenery,/build\(tile,b=>b\(0,-.43/)
+  assert.match(scenery,/if\(!core\)build\(tile,b=>b\(0,-.43/)
   assert.match(scenery,/return skyline/)
 })
 test('opposite decorative façades use the same distant reveal with no duplicate fixed houses',async()=>{

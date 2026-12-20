@@ -127,7 +127,7 @@ export function roadSamples(left,right){
 // Distant scenery is independent of the last occupied lot. Stream a bounded
 // horizon on both sides, including behind the woodland at the end of the road.
 export function scenerySlots(center){
-  return Array.from({length:19},(_,i)=>center+i-9).filter(at=>Math.abs(at)>7)
+  return Array.from({length:19},(_,i)=>center+i-9)
 }
 
 
