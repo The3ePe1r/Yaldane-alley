@@ -1273,7 +1273,8 @@ test('winter snowfall remains bounded, varied and stable across world rebases',a
   const {runInNewContext}=await import('node:vm')
   const s=readFileSync(new URL('./village.js',import.meta.url),'utf8')
   const {COMMUNITY}=await import('./community.js')
-  const ctx={COMMUNITY}
+  const {CINEMA_X}=await import('./street.js')
+  const ctx={COMMUNITY,CINEMA_X}
   runInNewContext(s.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'\nthis.pose=snowflakePose',ctx)
   const sizes=new Set()
   for(const px of [-10000000,-1000,0,1000,10000000])for(const time of [0,1.3,1e7]){
@@ -1291,6 +1292,29 @@ test('winter snowfall remains bounded, varied and stable across world rebases',a
   assert.ok(sizes.size>100)
   assert.match(s,/\?760:1480/)
   assert.match(s,/flakes\.instanceMatrix\.setUsage\(T\.DynamicDrawUsage\)/)
+})
+test('Mahtab cinema blocks animated snowfall inside only',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const {runInNewContext}=await import('node:vm')
+  const {COMMUNITY}=await import('./community.js')
+  const {CINEMA_X}=await import('./street.js')
+  const source=readFileSync(new URL('./village.js',import.meta.url),'utf8')
+  const ctx={COMMUNITY,CINEMA_X}
+  runInNewContext(source.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+
+    '\nthis.pose=snowflakePose;this.count=cinemaSnowCount',ctx)
+  assert.equal(ctx.count(CINEMA_X,1.6,13,1480),0)
+  assert.equal(ctx.count(CINEMA_X+4.6,1.6,19,1480),0)
+  assert.equal(ctx.count(CINEMA_X,1.6,11.8,1480),1480)
+  assert.equal(ctx.count(CINEMA_X,6,19,1480),1480)
+  let sheltered=0,outside=0
+  for(let i=0;i<1480;i++){
+    const p=ctx.pose(i,2,CINEMA_X,19,120,{},.6)
+    if(Math.abs(p.x+120-CINEMA_X)<4.8&&p.z>=13&&p.z<=25&&p.y<5.5){
+      assert.equal(p.y,-2);sheltered++
+    }
+    if(Math.abs(p.x+120-CINEMA_X)>6&&p.y>=0)outside++
+  }
+  assert.ok(sheltered>0&&outside>0)
 })
 test('snow coverage is visibly increased without changing road width or hiding all asphalt',async()=>{
   const {readFileSync}=await import('node:fs')
@@ -2324,7 +2348,8 @@ test('community facade closes both entry jamb gaps and snowfall stays above roof
  assert.match(read('./community-building.js'),/b\(sx\*9\.67,y\+1\.7,16,14\.66,3\.4,\.30,brick\)/)
  assert.ok(9.67-14.66/2<=2.34+1e-8)
  const src=read('./village.js'),a=src.indexOf('export function snowflakePose'),z=src.indexOf('export function landscape',a)
- const ctx={COMMUNITY};runInNewContext(src.slice(a,z).replace('export function','function'),ctx)
+ const {CINEMA_X}=await import('./street.js')
+ const ctx={COMMUNITY,CINEMA_X};runInNewContext(src.slice(a,z).replace('export function','function'),ctx)
  let roof=0,hidden=0
  for(let i=0;i<4000;i++){const p=ctx.snowflakePose(i,12,55,22,0,{},.5);if(Math.abs(p.x-55)<17.55&&p.z>15.65&&p.z<29.35){assert.ok(p.y<0||p.y>=6.95);if(p.y>=6.95)roof++;else hidden++}}
  assert.ok(roof>0&&hidden>0)

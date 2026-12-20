@@ -587,10 +587,21 @@ export function snowflakePose(i,t,px,pz,offset,out,wind=0){
   const localX=wrap(x+5,10)-5
   const inside=z>-3.28&&z<3.28&&Math.abs(localX)<4.8
   const underCommunityRoof=Math.abs(x-COMMUNITY.x)<17.55&&z>15.65&&z<29.35&&y<6.95
-  out.x=x-offset;out.y=inside||underCommunityRoof?-2:y;out.z=z
+  const underCinema=underCinemaRoof(x,z,.05)&&y<5.92
+  out.x=x-offset;out.y=inside||underCommunityRoof||underCinema?-2:y;out.z=z
   out.size=.014+.025*seed*seed
   out.angle=t*(.35+seed*.6)+phase
   return out
+}
+
+// Match the cinema roof mesh in world space (including the covered entry).
+const CINEMA_ROOF_Z=19,CINEMA_ROOF_WIDTH=9.78,CINEMA_ROOF_DEPTH=12.79
+function underCinemaRoof(x,z,padding=0){
+  return Math.abs(x-CINEMA_X)<=CINEMA_ROOF_WIDTH/2+padding&&
+    Math.abs(z-CINEMA_ROOF_Z)<=CINEMA_ROOF_DEPTH/2+padding
+}
+function cinemaSnowCount(x,y,z,outsideCount){
+  return y<5.5&&underCinemaRoof(x,z)?0:outsideCount
 }
 
 export function landscape(scene,offset,solid,vents){
@@ -743,7 +754,7 @@ export function landscape(scene,offset,solid,vents){
     const offset=-land.position.x,px=pos.x+offset
     const density={off:0,light:.36,normal:1,heavy:1.45}[town?.weather]??1
     const wind=t>0?windStrength(realNow/1000):0
-    flakes.count=Math.floor(baseFlakes*Math.min(1.45,density*(.88+.20*wind)))
+    flakes.count=cinemaSnowCount(px,pos.y,pos.z,Math.floor(baseFlakes*Math.min(1.45,density*(.88+.20*wind))))
     const event=town?.event
     fireworks.count=t>0&&event&&event.until>realNow&&Math.abs(px-20)<65&&pos.z>=3.35?96:0
     for(let i=0;i<fireworks.count;i++){
@@ -1324,7 +1335,7 @@ function cinema(land,offset,solid){
     b(0,0,19,9.6,.16,12.5,ink)
     b(0,.09,18.75,2.38,.03,12.6,velvet)
     b(0,5.63,19,9.64,.26,12.6,ink)
-    b(0,5.82,19,9.78,.17,12.79,snow)
+    b(0,5.82,CINEMA_ROOF_Z,CINEMA_ROOF_WIDTH,.17,CINEMA_ROOF_DEPTH,snow)
     b(0,3.54,13,9.4,1.42,.34,velvet)
     b(0,4.81,13,9.4,1.14,.36,ink)
     b(0,4.25,12.47,9.7,.26,1.57,gold)
