@@ -165,7 +165,7 @@ export function installHomeEditor({getState,allowed,preview,save,committed,unloc
   function colorButton(parent,name,palette,choose){
     const b=document.createElement('button'),strip=document.createElement('span')
     b.type='button';b.onclick=choose;strip.className='home-strip'
-    for(const color of palette){const chip=document.createElement('i');chip.style.background=color;strip.append(chip)}
+    strip.style.background='linear-gradient(90deg,'+palette.map((color,i)=>color+' '+i*25+'% '+(i+1)*25+'%').join(',')+')'
     b.append(strip,name);parent.append(b)
     return b
   }

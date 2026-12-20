@@ -973,9 +973,7 @@ body.group-photo>:not(canvas,dialog,#photoMode){display:none!important}
 #homeSwatches button,#homePlans button{display:grid;gap:4px;padding:6px;font-size:12px;min-width:0;white-space:normal;box-shadow:none}
 #homePlans{grid-template-columns:1fr 1fr;margin-bottom:8px}
 #homePlans small{color:#e2bb8c}
-.home-strip{display:flex;overflow:hidden;border-radius:7px;min-height:28px;direction:ltr}
-.home-strip i{flex:1}
-.home-strip i:first-child{flex:2}
+.home-strip{display:block;border:0;border-radius:7px;min-height:28px;box-shadow:inset 0 0 0 1px #fff2}
 #homeDiscard{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap;background:#482839;border:1px solid #da9577;border-radius:12px;padding:8px;font-size:13px}
 #homeEditor button:focus-visible,#homeEditor input:focus-visible{outline:2px solid #ffdc94;outline-offset:-3px}
 #homeEditor .home-edit-actions button{min-height:40px;padding:4px 8px;touch-action:manipulation;box-shadow:none}

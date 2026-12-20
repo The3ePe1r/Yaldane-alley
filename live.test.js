@@ -2587,3 +2587,11 @@ test('wardrobe preview uses the model instance colors without requiring a vertex
   assert.doesNotMatch(preview,/vertexColors:\s*true/)
   assert.match(preview,/object\.instanceColor\.needsUpdate=true/)
 })
+
+test('studio palettes render on their own strips instead of using fixed crosshair elements',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const editor=readFileSync(new URL('./home-editor.js',import.meta.url),'utf8')
+  const colors=editor.slice(editor.indexOf('function colorButton'),editor.indexOf('for(const t of HOME_THEMES)'))
+  assert.doesNotMatch(colors,/createElement\('i'\)/)
+  assert.match(colors,/strip\.style\.background/)
+})
