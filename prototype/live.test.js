@@ -1229,6 +1229,23 @@ test('south-room crossing uses the physical door and leaves guest authorization 
   assert.equal(events.pop(),'walkLeave')
   assert.equal(ctx.southRoom,false)
 })
+test('all two-storey chimneys are seated on the exposed first roof',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const {runInNewContext}=await import('node:vm')
+  const src=readFileSync(new URL('./village.js',import.meta.url),'utf8')
+  const a=src.indexOf('const FIRST_ROOF_Y'),b=src.indexOf('export function frontage(p',a)
+  const ctx={}
+  runInNewContext(src.slice(a,b).replace('export ','')+'\nthis.chimney=frontageChimney',ctx)
+  for(let i=0;i<36;i++){
+    const {x,z,base}=ctx.chimney(i)
+    if(i%3===0){assert.equal(base,3.9);assert.equal(x,-2.98);continue}
+    const upperX=i%2?1.38:-1.38
+    assert.ok(Math.abs(x-upperX)>3.4,'clear of the upstairs roof and windows')
+    assert.ok(Math.abs(x)+.38<4.71&&Math.abs(z+3)+.34<3.43,'inside first roof')
+    assert.ok(base+.001<3.9&&base+.176>3.9,'first brick embeds in snow cap')
+  }
+  assert.match(src,/p.userData.vent=\[p.position.x\+face\*x,base\+1.76,p.position.z\+face\*z,own\]/)
+})
 test('render tiers keep display bounds and use the active camera depth range',async()=>{
   const {readFileSync}=await import('node:fs')
   const {runInNewContext}=await import('node:vm')

@@ -35,6 +35,13 @@ function lattice(b,x,y,z,w){
   b(x,y-.59,z+.11,w+.23,.11,.29,wood)
   b(x,y-.52,z+.17,w+.17,.062,.21,snow)
 }
+const FIRST_ROOF_Y=3.81,FIRST_ROOF_SNOW=.18
+export function frontageChimney(index){
+  if(index%3===0)return {x:-2.98,z:-.55,base:3.9}
+  // Use the exposed wing opposite the upper storey. Sink the first course
+  // slightly into the first roof so every variant has physical contact.
+  return {x:index%2?-3.48:3.48,z:-.55,base:FIRST_ROOF_Y+FIRST_ROOF_SNOW/2-.022}
+}
 export function frontage(p,index,own,dynamicDoor=false){
   const c=plaster[index%5],accent=[blue,'#24478a',red,'#207967'][index%4]
   const rnd=random(index+19)
@@ -83,7 +90,7 @@ export function frontage(p,index,own,dynamicDoor=false){
     b(0,3.39,.14,9.12,.23,.24,accent)
     for(let i=-15;i<=15;i++)jewel(b,i*.29,3.39,.26,.115,i%2?gold:cream)
     b(0,3.65,-3,9.36,.21,6.77,wood)
-    b(0,3.81,-3,9.42,.18,6.86,snow)
+    b(0,FIRST_ROOF_Y,-3,9.42,FIRST_ROOF_SNOW,6.86,snow)
     for(let i=0;i<29;i++)b(i*.32-4.45,3.73,.42,.31,.05+rnd()*.19,.14,snow)
     if(index%3!==0){
       const x=index%2?1.38:-1.38,h=index%3===1?2.54:1.9
@@ -117,9 +124,7 @@ export function frontage(p,index,own,dynamicDoor=false){
         b(s*3.55,4.44,-1.7,.22,.22,.22,gold)
       }
     }
-    // The flue centre matches the rotated stove pipe at (-2.98, 2.45).
-    const x=-2.98,z=-.55
-    const base=index%3 && index%2===0 ? 6.05:3.9
+    const {x,z,base}=frontageChimney(index)
     for(let j=0;j<9;j++){
       const y=base+.088+.176*j
       b(x,y,z,.58,.174,.52,j%2?'#aa5541':'#944433')
