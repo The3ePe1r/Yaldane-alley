@@ -49,6 +49,28 @@ function compileSurface(shader,isAsphalt=false){
       float falloff=(1.-smoothstep(4.,25.,r2))/(.52+r2);
       light+=vec3(1.,.34,.075)*campLights[i].w*falloff*(.45+.55*max(0.,dot(n,normalize(fireDelta+vec3(.0001)))));
     }
+    // Amber pools at the Anar entrance and the two camp gates.
+    vec3 hall=p-vec3(plaza+35.,0.,0.);
+    if(abs(hall.x)<18. && hall.z>11.8 && hall.z<15.86){
+      vec3 gate=vec3(3.75-abs(hall.x),2.23-hall.y,15.10-hall.z);
+      light+=vec3(1.,.51,.18)*1.45/(.68+dot(gate,gate));
+      light+=vec3(.16,.18,.27)*max(0.,-n.z);
+    }
+    vec3 camp=p-vec3(plaza-60.,0.,28.);
+    if(abs(camp.x)<14. && abs(camp.z)<13.){
+      vec3 glow=vec3(abs(camp.x)-2.4,camp.y-3.54,camp.z+7.2);
+      vec3 tea=vec3(abs(camp.x)-8.,camp.y-2.25,camp.z+2.);
+      light+=vec3(1.,.56,.23)*(2.2/(1.+dot(glow,glow))+3.15/(1.9+dot(tea,tea)));
+    }
+    if(abs(hall.x)<18.2&&hall.z>15.5&&hall.z<29.4&&hall.y<9.8){
+      float level=clamp(floor(hall.y/3.4),0.,2.);
+      float ceiling=level*3.4+2.85;
+      float centerX=abs(hall.x)<3.3?0.:sign(hall.x)*9.8;
+      float centerZ=hall.z<22.5?19.4:25.6;
+      vec3 warm=vec3(centerX,ceiling,centerZ)-hall;
+      float pool=5.5/(3.5+dot(warm,warm));
+      light+=vec3(.56,.43,.30)+vec3(.78,.47,.20)*pool*(.5+.5*max(0.,dot(n,normalize(warm+vec3(.001)))));
+    }
     vColor.rgb*=light;
   `)
   surfaces(shader,isAsphalt)
@@ -451,6 +473,16 @@ export function present(draw,n,x,y,z,wick){
 // The same right hand carries the glass, food and gifts. All joint positions
 // are in palm space. Connect the cuff to the heel of the palm, then extend
 // the sleeve towards the lower right of the view.
+const skin=new T.Color(),warm=new T.Color(),tip=new T.Color()
+const indigo=new T.Color(),cuff=new T.Color()
+export function dressHands(style){
+  warm.set(style.skin)
+  skin.copy(warm).multiplyScalar(.72)
+  tip.copy(warm).lerp(new T.Color('#fff3dd'),.22)
+  cuff.set(style.coat)
+  indigo.copy(cuff).multiplyScalar(.65)
+}
+dressHands({skin:'#eb9c6a',coat:blue})
 export function servingHand(scene,camera){
   const root=group(scene)
   root.visible=false
@@ -458,8 +490,7 @@ export function servingHand(scene,camera){
   mesh.frustumCulled=false
   mesh.raycast=()=>{}
   root.add(mesh)
-  const skin=new T.Color('#d58458'),warm=new T.Color('#eb9c6a'),tip=new T.Color('#ffc18c')
-  const indigo=new T.Color('#194969'),thread=new T.Color(gold),cuff=new T.Color(blue)
+  const thread=new T.Color(gold)
   const joint=new T.Object3D(),axis=new T.Vector3(0,0,1),delta=new T.Vector3()
   let index=0
   function bone(x,y,z,X,Y,Z,w,h,c){

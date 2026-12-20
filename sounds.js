@@ -74,6 +74,8 @@ export function renderCue(name){
     case 'campDrum': knock(0,102,.14);knock(.22,196,.11);knock(.42,196,.09);knock(.65,103,.15);break
     case 'campFire': crackle(0,19,.78,.038,490);rustle(0,.88,.075,150,1800,.035);break
     case 'rug': rustle(0,.22,.21,100,960,.022);knock(.023,81,.08);break
+    case 'snowThrow': rustle(.06,.22,.21,480,3700,.095);rustle(.135,.16,.13,100,860,.046);break
+    case 'snowBurst': knock(0,121,.12);rustle(.006,.21,.24,270,2850,.01);crackle(.022,14,.18,.037,2550);break
     case 'snow': rustle(0,.28,.21,130,2200,.036);crackle(.017,19,.15,.043,1940);knock(.02,92,.07);break
     case 'stone': knock(0,115,.135);knock(.085,169,.079);rustle(.06,.17,.097);break
     case 'sit': rustle(0,.41,.29,170,1350,.048);knock(.13,83,.19);break
@@ -169,7 +171,7 @@ export function createPlayer(enabled){
     for(const source of voices)source.stop()
     voices.clear()
   }
-  function play(name){
+  function play(name,spatial=null){
     if(!ctx||ctx.state!=='running'||!enabled())return
     if(!cache.has(name)){
       const pcm=renderCue(name),buffer=ctx.createBuffer(1,pcm.length,rate)
@@ -179,8 +181,9 @@ export function createPlayer(enabled){
     const source=ctx.createBufferSource()
     source.buffer=cache.get(name)
     source.playbackRate.value=.957+.086*Math.random()
-    source.connect(ctx.destination)
-    source.onended=()=>voices.delete(source)
+    let gain,pan
+    if(spatial){gain=ctx.createGain();gain.gain.value=Math.max(0,Math.min(.4,spatial.volume||0));source.connect(gain);if(ctx.createStereoPanner){pan=ctx.createStereoPanner();pan.pan.value=Math.max(-1,Math.min(1,spatial.pan||0));gain.connect(pan);pan.connect(ctx.destination)}else gain.connect(ctx.destination)}else source.connect(ctx.destination)
+    source.onended=()=>{voices.delete(source);source.disconnect();gain?.disconnect();pan?.disconnect()}
     if(voices.size>=8){
       const oldest=voices.values().next().value
       oldest.stop();voices.delete(oldest)

@@ -1,6 +1,8 @@
 import {changeFridge,emptyFridge} from '../pantry.js'
 import {updatePresence} from '../presence.js'
+import {validHomeTheme} from '../home-themes.js'
 import {readLayout,saveLayout} from '../home-layout.js'
+import {validLook} from '../appearance.js'
 import {get,put} from '../supabase-storage.js'
 import {createHash,randomUUID} from 'node:crypto'
 import {isMayor,normalizePowers,publicTown,playerBlock,mayorPrivate,mayorCommand,mayorPublicMap} from '../mayor.js'
@@ -89,7 +91,12 @@ export function change(world,hash,action,input,ready,now=Date.now(),context={}){
   const blocked=playerBlock(player,now)
   if(blocked)return {save:false,data:blocked}
   if(action==='mayorStatus')return isMayor(player)?{save:false,data:mayorPrivate(world,player,now)}:undefined
-  if(action==='mayorCommand')return mayorCommand(world,player,input,now,randomUUID)??undefined
+  if(action==='mayorCommand'){
+    const result=mayorCommand(world,player,input,now,randomUUID)
+    if(!result)return undefined
+    // Return the committed municipal state with the acknowledgement, without a second request.
+    return {...result,data:{...result.data,municipal:mayorPrivate(world,player,now)}}
+  }
   const expired=expireDoors(world,now)
   const rename=!!player&&prohibitedName(player.name)
   const setup=()=>({save:expired,data:{setup:true,previous:rename?'':player?.name||'',renameRequired:rename}})
@@ -112,9 +119,17 @@ export function change(world,hash,action,input,ready,now=Date.now(),context={}){
   if(!player)return
   const {actor,inbox,sent,mine}=player
   const result=(data={ok:true},save=true)=>({data,save:save||expired})
+  // Keep the shared build with the oldest resident in the same conditional write.
+  const owner=world[0],stored=owner.campBuild
+  const snowman=stored?.until>now?stored:{stage:0,until:0}
+  if(action==='snowman'&&player.personal){
+    if(input.stage!==snowman.stage||snowman.stage===3)return result({snowman},false)
+    owner.campBuild={stage:snowman.stage+1,until:now+1800000}
+    return result({snowman:owner.campBuild})
+  }
   if(action==='saveHomeLayout'){
     const saved=saveLayout(player,input,context.insideOwn)
-    if(!saved)return
+    if(!saved)return undefined
     return result(saved,!saved.error)
   }
   if(action==='groceries'){
@@ -149,7 +164,7 @@ export function change(world,hash,action,input,ready,now=Date.now(),context={}){
     }
     const homes={},themes={},doors={},decor={},homeLayouts={}
     for(const p of world){
-      homes[p.actor]=publicName(p);themes[p.actor]=p.theme;doors[p.actor]=!!p.doorOpen&&!prohibitedName(p.name)
+      homes[p.actor]=publicName(p);themes[p.actor]=validHomeTheme(p.theme)?p.theme:0;doors[p.actor]=!!p.doorOpen&&!prohibitedName(p.name)
       if(doors[p.actor]||p.actor===requestedHome){const l=readLayout(p.homeLayout);if(l.items.length)homeLayouts[p.actor]=l.items}
       // Only publicly visible, placed decoration models. Never share letters,
       // gift IDs, senders, or unplaced/ unopened packages.
@@ -167,9 +182,9 @@ export function change(world,hash,action,input,ready,now=Date.now(),context={}){
     }
     const visible=inbox.map(({body,...item})=>item)
     return result({
-      live:true,fridge:player.fridge??emptyFridge(),actor,home:requestedHome,homeName:publicName(host),homes,themes,ready,sent,
+      live:true,fridge:player.fridge??emptyFridge(),actor,snowman,home:requestedHome,homeName:publicName(host),homes,themes,ready,sent,look:validLook(player.look)?player.look:actor%5,
       ...(publicTown(world,now)?{town:publicTown(world,now)}:{}),
-      ...(isMayor(player)?{mayor:true,mayorPowers:normalizePowers(player.townSettings?.powers)}:{}),
+      ...(isMayor(player)?{mayor:true,mayorPowers:normalizePowers(player.townSettings?.powers),mayorRevision:mayorPrivate(world,player,now).revision}:{}),
       mine:mine&&{id:mine.id,posted:0,gift:mine.gift,design:mine.design},
       inbox:visible,outgoing,doors,decor,homeLayouts,homeLayout:readLayout(host.homeLayout),doorOpen:!!host.doorOpen
     },fresh||entered||!!renewed)
@@ -186,7 +201,12 @@ export function change(world,hash,action,input,ready,now=Date.now(),context={}){
     delete player.visitingHome
     return result({left},left)
   }
-  if(action==='theme'&&[0,1,2,3].includes(theme)){
+  if(action==='look'&&player.personal&&validLook(input.look)){
+    player.look=input.look
+    delete player.avatar
+    return result({look:player.look})
+  }
+  if(action==='theme'&&validHomeTheme(theme)){
     player.theme=theme
     return result()
   }
@@ -288,6 +308,7 @@ export function createHandler({read=get,write=put,wait=delay}={}){
       // Derived exclusively from authenticated account and persisted settings.
       player={actor:player.actor,name:player.name, ...(isMayor(player)?{mayor:true,powers:normalizePowers(player.townSettings?.powers)}:{})}
       const account=accountsWorld.find(p=>p.hash===hash)
+      player.pairAllowed=new Set(accountsWorld.filter(p=>p.personal&&!prohibitedName(p.name)&&!playerBlock(p,Date.now())&&(input.home==null||p.actor===input.home||p.visitingHome===input.home)).map(p=>p.actor))
       if(input.home!=null){
         const host=Number.isSafeInteger(input.home)&&accountsWorld.find(p=>p.actor===input.home)
         const allowed=host&&(input.home===player.actor||account.visitingHome===input.home)
@@ -313,14 +334,20 @@ export function createHandler({read=get,write=put,wait=delay}={}){
       const world=file?await new Response(file.stream).json():[]
       const now=Date.now()
       const nearby=player&&updatePresence(world,player,input,now)
-      const result=player?(nearby&&{save:nearby.save,data:{players:nearby.players,taxis:nearby.taxis,...(nearby.chatAck?{chatAck:nearby.chatAck}:{}),...(input.campSeat!=null?{campSeat:nearby.campSeat}: {})}}):
+      const result=player?(nearby&&{save:nearby.save,data:{players:nearby.players,taxis:nearby.taxis,...(nearby.chatAck?{chatAck:nearby.chatAck}:{}),...(nearby.pairAck?{pairAck:nearby.pairAck}:{}),...(nearby.selfPair?{selfPair:nearby.selfPair}:{}),...(input.campSeat!=null?{campSeat:nearby.campSeat}: {})}}):
         change(world,hash,input.action,input,now>=release,now,{insideOwn:indoorActor!==null&&indoorActor===input.home})
       if(!result)return res.status(input.action==='mayorStatus'||input.action==='mayorCommand'?403:409).json({})
       if(result.data.code==='TOWN_BLOCKED')return res.status(403).json(result.data)
-      if(input.action==='mayorStatus'){
-        const file=await read('street-presence-v1.json',{access:'private',useCache:false})
-        const rows=file?await new Response(file.stream).json():[]
-        result.data.map=mayorPublicMap(world,rows,now)
+      if(input.action==='mayorStatus'&&input.map!==false){
+        // A missing/unavailable presence feed must not disable municipal commands.
+        try{
+          const file=await read('street-presence-v1.json',{access:'private',useCache:false})
+          const rows=file?await new Response(file.stream).json():[]
+          result.data.map=mayorPublicMap(world,rows,now)
+        }catch(error){
+          console.warn('Municipal map unavailable:',error?.name||'Error')
+          result.data.map=[];result.data.mapUnavailable=true
+        }
       }
       if(player&&input.home!=null){
         const host=accountsWorld.find(p=>p.actor===input.home)
@@ -329,10 +356,7 @@ export function createHandler({read=get,write=put,wait=delay}={}){
       }
       if(player){
         const allowedNames=new Map(accountsWorld.filter(p=>!prohibitedName(p.name)&&!playerBlock(p,now)).map(p=>[p.actor,p]))
-        result.data.players=result.data.players.filter(p=>allowedNames.has(p.actor)&&!p.invisible).map(p=>{
-          const account=allowedNames.get(p.actor)
-          return {...p,name:account.name,mayor:isMayor(account)}
-        })
+        result.data.players=result.data.players.filter(p=>allowedNames.has(p.actor)&&!p.invisible).map(p=>({...p,name:allowedNames.get(p.actor).name,look:validLook(allowedNames.get(p.actor).look)?allowedNames.get(p.actor).look:p.actor%5,mayor:isMayor(allowedNames.get(p.actor))}))
         result.data.taxis=result.data.taxis.filter(t=>allowedNames.has(t.actor)).map(t=>({...t,mayor:isMayor(allowedNames.get(t.actor))&&t.mayor===true}))
       }
       if(result.save){
@@ -340,12 +364,19 @@ export function createHandler({read=get,write=put,wait=delay}={}){
           await write(path,JSON.stringify(nearby?.rows||world),{access:'private',addRandomSuffix:false,
             ...(file?{allowOverwrite:true,ifMatch:strongETag(file.blob.etag)}:{allowOverwrite:false})})
         }catch(error){
-          if(!isConflict(error))throw error
+          if(!isConflict(error)){
+            console.error('Game storage write failed:',error?.name||'Error')
+            res.setHeader('Retry-After','2')
+            return res.status(503).json({code:'STORAGE_UNAVAILABLE',retryable:true})
+          }
           if(n===7){res.setHeader('Retry-After','2');return res.status(503).json({code:'RETRY_JOIN'})}
           await wait(Math.min(800,80*2**n)+Math.random()*200)
           continue
         }
       }
+      // A mayor acknowledgement is emitted only after the authoritative write
+      // succeeded, or after an idempotent retry found the same request in audit.
+      if(input.action==='mayorCommand')result.data.committed=true
       if(input.action==='join'||input.action==='state')result.data.serverTime=Date.now()
       return res.json(result.data)
     }
