@@ -203,6 +203,41 @@ const tiles=new Map(),horizon=new Map()
 let weather,offset=0,market=20,exteriorObstacleStart=0
 const exteriorMarkers=[]
 const built=new Map(),vents=[]
+// Animate visual groups only; the street, ground and collision data stay put.
+const risingScenery=new Map(),revealedScenery=new Map()
+function sceneryRiseY(rest,depth,age,duration){
+  const progress=Math.max(0,Math.min(1,age/duration))
+  return rest-depth*(1-progress)**3
+}
+function revealScenery(root,kind,at,z,depth,duration,near){
+  const key=kind+':'+at
+  if(revealedScenery.has(key))return
+  const rest=root.position.y
+  const age=-Math.min(.115,Math.abs(at-center)*.025)
+  const dx=camera.position.x+offset-at*10
+  if(!prefs.motion||reduced.matches||photoSession||Math.hypot(dx,camera.position.z-z)<near){
+    revealedScenery.set(key,at)
+    return
+  }
+  risingScenery.set(root,{key,at,z,rest,depth,duration,near,age})
+  root.position.y=sceneryRiseY(rest,depth,age,duration)
+}
+function tickSceneryRise(dt,still){
+  const playerX=camera.position.x+offset
+  for(const [root,reveal] of risingScenery){
+    const {key,at,z,rest,depth,duration,near}=reveal
+    const distance=Math.hypot(playerX-at*10,camera.position.z-z)
+    if(distance<=42)reveal.age+=dt
+    const final=still||reduced.matches||photoSession||distance<near||reveal.age>=duration
+    root.position.y=final?rest:sceneryRiseY(rest,depth,reveal.age,duration)
+    if(final){risingScenery.delete(root);revealedScenery.set(key,at)}
+  }
+}
+function retireSceneryRise(root){
+  const pending=risingScenery.get(root)
+  if(pending&&pending.age>=0)revealedScenery.set(pending.key,pending.at)
+  risingScenery.delete(root)
+}
 function neighborhood(data){
   const previousHome=layout?.homeAt
   publicDecor=data.decor||{}
@@ -314,6 +349,7 @@ function neighborhood(data){
 function discard(root){
   root.removeFromParent()
   root.traverse(o=>{
+    retireSceneryRise(o)
     if(o.isInstancedMesh)o.dispose()
     if(Array.isArray(o.material)){
       o.geometry.dispose()
@@ -547,6 +583,7 @@ function stream(force=false){
   const next=Math.round((camera.position.x+offset)/10)
   if(next===center&&!force)return
   center=next
+  for(const [key,at] of revealedScenery)if(Math.abs(at-center)>18)revealedScenery.delete(key)
   // Landscape persists beyond either street end and is independent of home count.
   const distant=new Set(scenerySlots(center))
   for(const [at,tile] of horizon)if(!distant.has(at)){discard(tile);horizon.delete(at)}
@@ -573,10 +610,15 @@ function stream(force=false){
     if(!tiles.has(at)&&Math.abs(at-center)<=8){
       const tile=group(x,0,0)
       if(Math.abs(at)>7)extension(tile,at)
-      if((at-2)%3===0&&at!==2)directions(tile,at)
+      if((at-2)%3===0&&at!==2){
+        const marker=group(0,0,0,tile)
+        directions(marker,at)
+        revealScenery(marker,'marker',at,4.52,.62,.34,4)
+      }
       if(!layout.homes.has(at)){
         const trees=group(0,0,0,tile)
         vacantPlot(trees,at)
+        revealScenery(trees,'trees',at,1,.95,.48,5)
         tile.userData.trees=trees
       }
       tiles.set(at,tile)
@@ -585,6 +627,7 @@ function stream(force=false){
     if(!layout.homes.has(at)&&tile&&!tile.userData.trees){
       const trees=group(0,0,0,tile)
       vacantPlot(trees,at)
+      revealScenery(trees,'trees',at,1,.95,.48,5)
       tile.userData.trees=trees
     }
     if(built.has(at)||!layout.homes.has(at))continue
@@ -619,6 +662,7 @@ function stream(force=false){
       inside.rotation.y=Math.PI
       sign(0,0,0,name,inside,id)
     }
+    if(!room)revealScenery(house,'house',at,3,1.42,.58,5.4)
     built.set(at,{house,theme,name,inside,room,own,remoteDoor,preview:null})
   }
   // Only nearby open houses need a rendered interior. The preview has no
@@ -1127,6 +1171,7 @@ renderer.setAnimationLoop(now=>{
     else if(guestEntered||camera.position.z>4.3||Math.abs(camera.position.x)>1.5)doorwayAction('walkLeave')
   }
   stream()
+  tickSceneryRise(paused()?0:dt,still)
   otherTaxis.tick(dt,still)
   people.tick(dt,still)
   companion.tick(dt,still,communityLevel===2?7.04:communityLevel*3.4+.12)

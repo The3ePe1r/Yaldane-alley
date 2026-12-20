@@ -1085,6 +1085,40 @@ test('finishing shader never copies bright scene text from neighboring pixels',a
 })
 
 
+test('streamed scenery rises smoothly without moving ground or obstructing a nearby door',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const {runInNewContext}=await import('node:vm')
+  const src=readFileSync(new URL('./room.js',import.meta.url),'utf8')
+  const camera={position:{x:0,z:7}}
+  const ctx={camera,offset:0,prefs:{motion:true},reduced:{matches:false},photoSession:null,center:0}
+  const a=src.indexOf('const risingScenery'),b=src.indexOf('function neighborhood',a)
+  runInNewContext(src.slice(a,b),ctx)
+  const house={position:{y:.2}}
+  ctx.revealScenery(house,'house',2,3,1.42,.58,5.4)
+  const start=house.position.y
+  assert.ok(start<-.9)
+  ctx.tickSceneryRise(.25,false)
+  const mid=house.position.y
+  assert.ok(mid>start&&mid<.2)
+  ctx.tickSceneryRise(.5,false)
+  assert.equal(house.position.y,.2)
+  const rebuilt={position:{y:0}}
+  ctx.revealScenery(rebuilt,'house',2,3,1.42,.58,5.4)
+  assert.equal(rebuilt.position.y,0)
+  const distant={position:{y:0}}
+  ctx.revealScenery(distant,'house',7,3,1.42,.58,5.4)
+  ctx.tickSceneryRise(.4,false)
+  assert.equal(distant.position.y,-1.42)
+  ctx.offset=40;camera.position.x=30;camera.position.z=3.5
+  ctx.tickSceneryRise(0,false)
+  assert.equal(distant.position.y,0)
+  ctx.reduced.matches=true
+  const tree={position:{y:0}}
+  ctx.revealScenery(tree,'trees',-5,1,.95,.48,5)
+  assert.equal(tree.position.y,0)
+  assert.doesNotMatch(src,/revealScenery\(tile|revealScenery\(door/)
+  assert.match(src,/tickSceneryRise\(paused\(\)\?0:dt,still\)/)
+})
 test('render tiers keep display bounds and use the active camera depth range',async()=>{
   const {readFileSync}=await import('node:fs')
   const {runInNewContext}=await import('node:vm')
