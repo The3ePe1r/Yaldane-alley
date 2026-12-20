@@ -1,6 +1,7 @@
 // Shared city primitives. The future district allocator is intentionally opt-in:
 // existing accounts and their world coordinates remain unchanged until migration approval.
 import {lot,roadCenter,ROAD_STEP,CAMP_AREA,CINEMA_AREA} from './street.js'
+import {COMMUNITY_SEATS} from './community.js'
 export const DISTRICT_CAPACITY=32
 export const SQUARE={id:'square',name:'میدان انار',x:20,z:8}
 const names=['سرو','انارستان','چنار','ماهتاب','برف‌دانه','نارون','ترنج','فانوس']
@@ -66,7 +67,6 @@ const snowSeats=[-33.7,-31.9].map((x,i)=>seat('snow',i,x,38,-32,34,'logs'))
 export const COMPLEX=Object.freeze({...CAMP_AREA,seats:Object.freeze([...ring,...teaSeats,...roofSeats,...musicSeats,...snowSeats])})
 // Only one destination. The old fires remain ordinary square seating.
 export const CAMPS=Object.freeze([COMPLEX])
-// Dedicated 70-seat auditorium. Ten seats per row, split around a clear centre aisle.
 export {CINEMA_AREA}
 // Keep a clear central aisle and one open space by the rear entrance.
 export const CINEMA_SEATS=Object.freeze([6,6,5].flatMap((count,row)=>
@@ -76,13 +76,31 @@ export const CINEMA_SEATS=Object.freeze([6,6,5].flatMap((count,row)=>
       x:CINEMA_AREA.x+side*(1.65+index*1.12),z:CINEMA_AREA.z+1.5-row*2,
       yaw:Math.PI,elevation:row*.32,row:row+1})
   })))
-export const CAMP_SEATS=Object.freeze([...SQUARE_FIRES.flatMap(c=>c.seats),...COMPLEX.seats,...CINEMA_SEATS])
-export function campSeat(id){return CAMP_SEATS.find(s=>s.id===id)}
+// Public seating uses the same server-authoritative seat leases as the camp.
+export const SQUARE_BENCH_SEATS=Object.freeze([-1,1].flatMap((side,i)=>[-1,1].map((k,j)=>seat('square-bench',i*2+j,20+side*6+k*.52,14,20+side*6+k*.52,13,'bench'))))
+export const CAMP_SEATS=Object.freeze([...SQUARE_FIRES.flatMap(c=>c.seats),...COMPLEX.seats,...SQUARE_BENCH_SEATS,...CINEMA_SEATS])
+// Home seat coordinates are local to the currently visited house.
+export function homeSofaSeats(home){
+  if(!Number.isSafeInteger(home)||home<=0)return []
+  return [-1,1].flatMap(side=>[-1,1].map((half,i)=>({
+    id:'home-sofa-'+home+'-'+(side<0?'left':'right')+'-'+i,
+    home,zone:'home',x:side*3.4,z:.1+half*.55,yaw:side*Math.PI/2,kind:'sofa'
+  })))
+}
+export function homeSofaSeat(id,home){
+  return homeSofaSeats(home).find(s=>s.id===id)
+}
+export function claimHomeSofaSeat(id,home,x,z,others,old){
+  const s=homeSofaSeat(id,home)
+  if(!s||![x,z].every(Number.isFinite)||Math.hypot(x-s.x,z-s.z)>(old?.campSeat===id&&old.home===home?2.6:2.2))return null
+  return others.some(p=>p.home===home&&p.campSeat===id)?null:s
+}
+export function campSeat(id){return CAMP_SEATS.find(s=>s.id===id)||COMMUNITY_SEATS.find(s=>s.id===id)}
 // Called inside the existing compare-and-swap presence write. A lease is
 // inherited from the active presence row and disappears on leave/expiry.
-export function claimCampSeat(id,x,z,others,old){
+export function claimCampSeat(id,x,z,others,old,floor){
   const seat=campSeat(id)
-  if(!seat||!Number.isFinite(x)||!Number.isFinite(z))return null
+  if(!seat||!Number.isFinite(x)||!Number.isFinite(z)||seat.floor!==floor)return null
   const distance=Math.hypot(x-seat.x,z-seat.z)
   if(distance>(old?.campSeat===id?2.6:2.2)||others.some(p=>p.campSeat===id))return null
   return seat

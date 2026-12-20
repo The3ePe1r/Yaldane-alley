@@ -1,4 +1,6 @@
-import {mist} from './effects.js'
+import {mist,hearthShape,fire as hearthFire} from './effects.js'
+import {communityBuilding} from './community-building.js'
+import {COMMUNITY,communityPlot} from './community.js'
 import {roadSamples,ROAD_STEP,CAMP_AREA} from './street.js'
 import {SQUARE_FIRES,COMPLEX,CINEMA_SEATS,CINEMA_AREA} from './city.js'
 import {courtyard,boutique} from './winter.js'
@@ -10,14 +12,21 @@ export function random(seed){
 }
 const plaster=['#bf7660','#ae695c','#d49a71','#905169','#d28a59']
 function pine(b,x,z,h){
-  b(x,h*.22,z,.23,h*.44,.23,dark)
+  const seed=Math.sin(x*13+z*4.17),tilt=seed*.4
+  b(x,h*.22,z,.23,h*.44,.23,'#513139')
+  b(x,h*.14,z+.112,.071,h*.28,.018,'#905949')
   for(let i=0;i<8;i++){
-    const w=h*(.32-.036*i),y=h*(.29+i*.096)
-    for(const a of [0,.785]){
-      b(x,y,z,w,h*.12,w,i%2?'#164755':'#103243',0,a)
-      b(x,y+h*.062,z,w*.99,.11,w*.99,snow,0,a)
+    const a=tilt+i*.69,w=h*(.34-.039*i)*(1+.064*Math.sin(i+seed)),y=h*(.29+i*.096)
+    for(const angle of [a,a+.785]){
+      b(x,y,z,w,h*.118,w,i%2?'#165354':'#103947',0,angle)
+      b(x,y+h*.063,z,w*.98,h*.026,w*.98,i%3?'#dce7ff':'#b8d5ef',0,angle)
+    }
+    if(i<6){
+      const xx=x+w*.62*Math.cos(a+.785),zz=z-w*.62*Math.sin(a+.785)
+      b(xx,y+.026*h,zz,w*.18,h*.071,w*.19,'#bcd5ef',0,a)
     }
   }
+  b(x,h*1.028,z,h*.045,h*.09,h*.045,snow,0,tilt)
 }
 function lattice(b,x,y,z,w){
   b(x,y,z,w,1.14,.11,dark)
@@ -455,12 +464,11 @@ export function campfireParticle(kind,i,count,t,seed=0){
   if(kind==='flame'){
     const layer=Math.min(3,Math.floor(i/count*4)),rank=mod(i*.618034+.37)
     const radius=[.245,.18,.108,.052][layer]*(.45+.55*rank)
-    const height=[.39,.51,.64,.48][layer],base=[.31,.33,.32,.32][layer]
-    const wave=Math.sin(t*(5.2+rank*3)+phase),sway=Math.sin(t*2.4+phase)
-    const rise=mod(rank+.31),y=base+rise*height*.7
-    const w=[.105,.095,.078,.058][layer]*(.82+.24*Math.cos(t*6.2+phase))
-    return {x:Math.cos(phase)*radius+sway*.06*rise,y:y+wave*.065,z:Math.sin(phase)*radius+Math.cos(t*2.1+phase)*.045*rise,
-      w,h:height*(.35+.24*rank)*(1+.22*wave),d:w*.9,yaw:phase+.13*sway,roll:.19*sway,pitch:.12*wave}
+    const wave=Math.sin(t*(4.2+rank*2)+phase),sway=Math.sin(t*2.4+phase)
+    const w=(.079+.036*rank)*(1+.12*wave)
+    const height=[.46,.63,.85,.67][layer]*(.75+.42*rank)
+    return {x:Math.cos(phase)*radius,y:.18+.043*rank,z:Math.sin(phase)*radius,
+      w,h:height*(1+.18*wave),d:w*.88,yaw:phase,roll:.13*sway,pitch:.1*wave}
   }
   if(kind==='ember'){
     const f=mod(t*(.4+.12*mod(i*.47))+i/count)
@@ -520,10 +528,19 @@ function campScene(land,camp,offset,solid){
       else b(x,.12,-.36,.27,.25,.28,snow)
     }
     // Tea tray, samovar and seasonal fruit, kept off the footpath.
-    b(.72,.22,-.48,.46,.12,.43,wood)
-    b(.72,.36,-.48,.32,.23,.29,gold)
-    b(.72,.53,-.48,.23,.14,.23,gold)
-    b(.9,.39,-.48,.13,.06,.06,gold)
+    // Copper samovar with a curved belly, dark handles and enamel teapot.
+    b(.72,.195,-.48,.46,.085,.43,wood)
+    for(const [y,w,h,c] of [[.257,.31,.05,dark],[.313,.205,.065,gold],[.38,.29,.085,'#b4653c'],[.46,.332,.09,gold],[.528,.27,.051,'#e9ad67'],[.573,.178,.043,dark],[.61,.27,.035,gold],[.661,.143,.078,blue],[.708,.104,.024,cream]]){
+      for(const a of [0,.785])b(.72,y,-.48,w,h,w*.66,c,0,a)
+    }
+    for(const s of [-1,1]){
+      b(.72+s*.179,.465,-.48,.104,.032,.06,gold)
+      b(.72+s*.22,.43,-.48,.032,.094,.069,dark)
+      b(.72+s*.096,.665,-.48,.078,.029,.031,cream,s*.46)
+    }
+    b(.72,.37,-.29,.043,.043,.172,gold)
+    b(.72,.355,-.22,.04,.087,.042,cream)
+    b(.72,.43,-.24,.032,.078,.029,dark)
     b(-.72,.23,-.48,.39,.09,.34,blue)
     for(let j=0;j<3;j++)jewel(b,-.84+j*.12,.34,-.48,.105,red)
   })
@@ -545,29 +562,27 @@ function campScene(land,camp,offset,solid){
     })
     solid(seat.x-offset,seat.z,.8,.55)
   }
-  // Three batched effects: stepped voxel flames, flying embers and
+  // Three batched effects: tapered flames, flying embers and
   // translucent expanding smoke. No per-particle meshes or frame allocations.
   const large=!!camp.large,mobile=matchMedia('(pointer:coarse)').matches
-  const flameCount=large?44:32,sparkCount=large?(mobile?20:32):(mobile?12:20)
+  const flameCount=large?(mobile?17:24):(mobile?12:18),sparkCount=large?(mobile?20:32):(mobile?12:20)
   const smokeCount=large?(mobile?22:34):(mobile?14:22)
-  const geometry=new T.BoxGeometry(1,1,1)
+  const geometry=new T.IcosahedronGeometry(.46,0)
   const material=new T.MeshBasicMaterial({color:0xffffff})
-  const flames=new T.InstancedMesh(geometry,material,flameCount)
+  const flames=new T.InstancedMesh(hearthShape,hearthFire,flameCount)
   const sparks=new T.InstancedMesh(geometry,material,sparkCount)
   for(const mesh of [flames,sparks]){
     mesh.raycast=()=>{};mesh.frustumCulled=false
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);root.add(mesh)
   }
-  const smoke=mist(root,smokeCount,'#9594ac',large?.37:.32)
+  const smoke=mist(root,smokeCount,'#9594ac',large?.23:.19)
   smoke.instanceMatrix.setUsage(T.DynamicDrawUsage)
   const density=smoke.geometry.attributes.density
   density.setUsage(T.DynamicDrawUsage)
   const obj=new T.Object3D(),color=new T.Color()
-  const palette=['#ff7130','#ff9d38','#ffd36d','#fff3b7']
   const emberPalette=['#ff8b38','#ffc35b','#fff1ac']
-  for(let i=0;i<flameCount;i++)flames.setColorAt(i,color.set(palette[Math.floor(i/flameCount*4)]))
   for(let i=0;i<sparkCount;i++)sparks.setColorAt(i,color.set(emberPalette[i%3]))
-  flames.instanceColor.needsUpdate=sparks.instanceColor.needsUpdate=true
+  sparks.instanceColor.needsUpdate=true
   let crackleAt=-1
   const lightIndex=large?2:SQUARE_FIRES.findIndex(c=>c.x===camp.x&&c.z===camp.z)
   const light=campLights.value[lightIndex]
@@ -603,17 +618,19 @@ function campScene(land,camp,offset,solid){
 
 // Camera-following snowfall uses absolute coordinates so rebasing does not
 // restart the storm. All particles have bounded, deterministic lifetimes.
-export function snowflakePose(i,t,px,pz,offset,out){
+export function windStrength(t){return Math.max(0,Math.min(1,.48+.30*Math.sin(t/12)+.19*Math.sin(t/3.7+.8)))}
+export function snowflakePose(i,t,px,pz,offset,out,wind=0){
   const wrap=(v,m)=>v-Math.floor(v/m)*m
   const seed=wrap(i*.61803398875,1),phase=i*2.399963
   const speed=.36+seed*.8
-  const drift=.19*t+.32*Math.sin(t*.72+phase)+.12*Math.sin(t*1.6+phase)
+  const drift=.19*t+.32*Math.sin(t*.72+phase)+.12*Math.sin(t*1.6+phase)+wind*1.5*Math.sin(t*.4+phase*.06)
   const x=px+wrap(i*5.371+drift-px+12,24)-12
   const z=pz+wrap(i*7.837+.17*t+.28*Math.sin(t*.57+phase)-pz+12,24)-12
   const y=wrap(i*3.153-t*speed,10)
   const localX=wrap(x+5,10)-5
   const inside=(z>-3.28&&z<3.28&&Math.abs(localX)<4.8)||(Math.abs(x-CINEMA_AREA.x)<5.15&&Math.abs(z-CINEMA_AREA.z)<6.2)
-  out.x=x-offset;out.y=inside?-2:y;out.z=z
+  const underCommunityRoof=Math.abs(x-COMMUNITY.x)<17.55&&z>15.65&&z<29.35&&y<6.95
+  out.x=x-offset;out.y=inside||underCommunityRoof?-2:y;out.z=z
   out.size=.014+.025*seed*seed
   out.angle=t*(.35+seed*.6)+phase
   return out
@@ -703,6 +720,7 @@ export function landscape(scene,offset,solid,vents){
     }
     for(let j=0;j<32;j++){
       const x=rnd()*148-74,z=(j%2?1:-1)*(37+rnd()*25),h=z<0?4+rnd()*5:8+rnd()*11
+      if(z>0&&z<52&&Math.abs(x-COMMUNITY.x)<26)continue
       if(z>0&&(Math.abs(x-CAMP_AREA.x)<26&&z<52||Math.abs(x-CINEMA_AREA.x)<30&&z<66))continue
       for(let i=0;i<12;i++){
         const w=(13-i)*1.61
@@ -711,7 +729,7 @@ export function landscape(scene,offset,solid,vents){
     }
     for(let j=0;j<90;j++){
       const x=rnd()*123-61,z=j%2?-13-rnd()*23:24+rnd()*14,h=z<0?1.3+rnd()*.85+Math.abs(z)*.04:2+rnd()*4+Math.abs(z)*.08
-      if(z<0 && z>-23 || z>0 && Math.abs(x-20)<19 || z>0&&z<45&&Math.abs(x-CAMP_AREA.x)<19 || z>8&&z<55&&Math.abs(x-CINEMA_AREA.x)<16)continue
+      if(z>0&&z<45&&Math.abs(x-COMMUNITY.x)<23||z<0 && z>-23 || z>0 && Math.abs(x-20)<19 || z>0&&z<45&&Math.abs(x-CAMP_AREA.x)<19 || z>8&&z<55&&Math.abs(x-CINEMA_AREA.x)<16)continue
       b(x,h/2,z,4,h,4,plaster[j%5])
       b(x,h,z,4.19,.25,4.27,snow)
       for(const a of [-1,1])b(x+a,h-1.3,z+(j%2?2:-2),.48,.76,.14,'!#ffba61')
@@ -720,7 +738,7 @@ export function landscape(scene,offset,solid,vents){
     for(let i=-7;i<=7;i++){
       const x=i*10+5
       for(const s of [-1,1]){
-        if(s===1 && (x>10 && x<30||Math.abs(x-CINEMA_AREA.x)<15))continue
+        if(s===1 && (x>=35&&x<=75||x>10 && x<30||Math.abs(x-CINEMA_AREA.x)<15))continue
         const z=s===1?11.8:4.26
         pine(b,x,z,3+rnd()*3.4);solid(x-offset,z,1,1)
         if(i%2===0){
@@ -740,11 +758,12 @@ export function landscape(scene,offset,solid,vents){
     // The street continues into streamed lots beyond the original boundaries.
   })
   for(let i=-7;i<=7;i++){
-    if(i>=1&&i<=3||i*10===CAMP_AREA.entryX||Math.abs(i*10-CINEMA_AREA.x)<16)continue
+    if(communityPlot(i)||i>=1&&i<=3||i*10===CAMP_AREA.entryX||Math.abs(i*10-CINEMA_AREA.x)<16)continue
     frontage(group(land,i*10,0,13,Math.PI),i+13,false)
   }
   fruitShop(group(land,29.74,0,12.36,Math.PI))
   solid(29.74-offset,11.89,2.36,1.38)
+  communityBuilding(land)
   for(const s of [-1,1])stall(group(land,17.5+s*2.52,0,21,Math.PI),s)
   courtyard(group(land,20,0,14))
   boutique(group(land,25,0,21,Math.PI))
@@ -828,7 +847,8 @@ export function landscape(scene,offset,solid,vents){
     smoke.instanceMatrix.needsUpdate=true
     const offset=-land.position.x,px=pos.x+offset
     const density={off:0,light:.36,normal:1,heavy:1.45}[town?.weather]??1
-    flakes.count=Math.floor(baseFlakes*density)
+    const wind=t>0?windStrength(realNow/1000):0
+    flakes.count=Math.floor(baseFlakes*Math.min(1.45,density*(.88+.20*wind)))
     const event=town?.event
     fireworks.count=t>0&&event&&event.until>realNow&&Math.abs(px-20)<65&&pos.z>=3.35?96:0
     for(let i=0;i<fireworks.count;i++){
@@ -841,7 +861,7 @@ export function landscape(scene,offset,solid,vents){
     }
     fireworks.instanceMatrix.needsUpdate=true
     for(let i=0;i<flakes.count;i++){
-      const p=snowflakePose(i,t,px,pos.z,offset,flakePose)
+      const p=snowflakePose(i,t,px,pos.z,offset,flakePose,wind)
       flakeObject.position.set(p.x,p.y,p.z)
       flakeObject.scale.set(p.size,p.size*(i%3===0?1.65:.9),p.size)
       flakeObject.rotation.set(p.angle*.37,p.angle,p.angle*.6)
@@ -852,6 +872,7 @@ export function landscape(scene,offset,solid,vents){
   }
   animate.rebase=delta=>{land.position.x+=delta}
   animate.campActivity=complex.act
+  animate.snowBuild=complex.snowBuild
   return animate
 }
 
@@ -897,6 +918,7 @@ export function scenery(tile,slot){
   build(tile,b=>{
     b(0,-.43,3,10,.80,185,'#a8b9dc')
     for(const side of [-1,1]){
+      if(side===1&&slot>=3&&slot<=8)continue
       for(let k=0;k<2;k++){
         const x=-3+k*6+(rnd()-.5)*3,z=side*(39+rnd()*22)
         const h=side<0?5+rnd()*6:9+rnd()*11
@@ -1132,6 +1154,31 @@ function complexCamp(land,offset,solid){
     arch(b,0,5.05,-7.2,6.1,1.2,wood)
     b(0,5.15,-7.2,6.85,.17,.48,snow)
     for(let i=0;i<9;i++){const x=-2.56+i*.64;b(x,4.86,-7.04,.10,.14,.12,gold);jewel(b,x,4.67,-7.04,.14,i%2?red:blue)}
+    // Woven valance, paired lanterns and a carved snow-covered entrance.
+    for(let i=-8;i<=8;i++){
+      const x=i*.346,h=.21+.009*i*i
+      b(x,5.02-h/2,-7.41,.349,h,.12,i%2?'#852b47':'#b63946')
+      b(x,5.02-h,-7.44,.352,.062,.136,gold)
+      b(x,5.11-h,-7.515,.104,.104,.034,i%2?cream:blue,.785)
+    }
+    for(const s of [-1,1]){
+      const x=s*3.15
+      for(const y of [.64,1.12,3.98,4.46,5.23])b(x,y,-7.2,.436,.091,.44,gold)
+      for(let i=0;i<6;i++)b(x,1.37+i*.34,-7.377,.146,.146,.036,i%2?blue:gold,.785)
+      for(let i=0;i<4;i++)b(x,5.28+i*.105,-7.2,.94-i*.18,.115,.93-i*.18,i%2?snow:wood)
+      for(let j=0;j<3;j++){
+        const u=s*(2.61-j*.44),y=3.31+j*.36
+        b(u,(y+4.99)/2,-7.23,.023,4.99-y,.023,dark)
+        b(u,y,-7.23,.238,.38,.238,['!#ffad56','!#ef5062','!#ffdc8a'][j],0,.785)
+        for(const dy of [-.2,.2])b(u,y+dy,-7.23,.29,.066,.29,wood)
+        b(u,y-.316,-7.23,.042,.185,.042,gold)
+      }
+      for(let i=0;i<14;i++){
+        const z=-15.3+i*.55
+        b(s*1.34,.058,z,.115,.015,.52,i%2?blue:'#b45243')
+        if(i%3===0)b(s*1.34,.074,z,.14,.024,.14,gold,0,.785)
+      }
+    }
     // The main string spans two dedicated timber poles beside the fence.
     for(const x of [-12.95,12.95]){
       b(x,2.12,1.5,.25,4.24,.25,wood)
@@ -1174,7 +1221,14 @@ function complexCamp(land,offset,solid){
     // Household tea glasses and snacks are added by the room's original controllers.
     b(-8,.781,-2,1.38,.023,2.05,'#99435a')
     for(const z of [-2.94,-1.06])b(-8,.794,z,1.36,.017,.05,gold)
-    lamp(b,-10.65,.17,-4.45,.49);lamp(b,-5.35,.17,-4.45,.49)
+    for(const x of [-10.65,-5.35]){
+      b(x,.43,-4.45,.36,.46,.34,wood)
+      b(x,.69,-4.45,.42,.07,.42,gold)
+      b(x,.933,-4.45,.23,.396,.23,'!#ffd587')
+      for(const s of [-1,1])for(const k of [-1,1])b(x+s*.128,.93,-4.45+k*.128,.031,.45,.031,dark)
+      b(x,1.16,-4.45,.36,.08,.36,wood)
+      b(x,1.226,-4.45,.39,.061,.39,snow)
+    }
   })
   block(-8,-2,1.52,2.27)
   // 2. Snow-covered wooden gazebo with a genuinely walkable interior.
@@ -1256,7 +1310,7 @@ function complexCamp(land,offset,solid){
   })
   for(const x of [-11.6,11.6])for(const z of [-4,2.2,8.5])block(x,z,.55,.53)
   for(const x of [-11.25,11.25])block(x,-6.8,.72,.62)
-  // 4. Snowplay arena: existing multiplayer snowballs plus local snowman.
+  // 4. Snowplay arena: existing multiplayer snowballs plus a shared snowman.
   build(root,b=>{
     for(const x of [5.1,11.1])for(const z of [4.1,8.25]){
       b(x,.18,z,1.58,.35,.73,'#9badd0')
@@ -1267,21 +1321,77 @@ function complexCamp(land,offset,solid){
       b(8+i*.36,.08,9.3,.55,.17,1.15,snow)
       b(8+i*.36,.16+i*.058,9.4,.51,.19,1.04,snow)
     }
-    // Two small lantern posts, visible from the central fire.
-    lamp(b,4.55,.12,3.4,.48);lamp(b,11.55,.12,3.4,.48)
+    // Ice lanterns, woven pennants and blue shadows on the snow banks.
+    for(const x of [5.1,11.1])for(const z of [4.1,8.25]){
+      for(let j=-2;j<=2;j++){
+        b(x+j*.272,.39,z-.325,.245,.21,.062,j%2?'#82b5d3':'#aed6eb')
+        b(x+j*.272,.59,z-.331,.24,.055,.05,'#dbedff')
+      }
+      b(x,1.02,z,.34,.36,.33,'!#ffc677')
+      for(const k of [-1,1])b(x+k*.164,1.04,z-.17,.04,.45,.04,wood)
+      b(x,1.26,z,.47,.09,.46,wood);b(x,1.34,z,.49,.09,.48,snow)
+    }
+    for(const x of [8.14,10.26]){
+      b(x,1.68,9.3,.14,3.36,.14,wood)
+      b(x,3.36,9.3,.28,.16,.28,snow)
+      b(x,2.52,9.3,.23,.09,.23,gold)
+    }
+    for(let i=-5;i<=5;i++){
+      const y=3.03+.009*i*i,x=9.2+i*.202
+      b(x,y,9.3,.215,.035,.04,wood)
+      b(x,y-.14,9.3,.148,.24,.047,i%2?red:blue)
+      b(x,y-.31,9.3,.076,.087,.07,'!#ffd385')
+    }
   })
   for(const x of [5.1,11.1])for(const z of [4.1,8.25])block(x,z,1.58,.73)
   block(9.1,9.4,2.7,1.2)
   const snowman=action(9.4,0,6.1,'snowman',b=>{
-    for(const [y,w] of [[.42,.85],[1.08,.62],[1.59,.48]]){
-      b(0,y,0,w,w,w,snow)
-      b(0,y,0,w*.83,w*1.08,w*.83,'#e9f1ff',0,.785)
-    }
-    b(0,1.4,0,.61,.13,.57,red);b(.21,1.2,.22,.15,.38,.12,red)
-    for(const x of [-.1,.1])b(x,1.65,.245,.07,.07,.06,dark)
-    b(0,1.52,.33,.09,.09,.23,'#d58b46')
-    b(0,1.87,0,.64,.10,.64,dark);b(0,2,0,.41,.23,.41,dark)
-    for(const s of [-1,1])b(s*.46,1.11,0,.42,.075,.07,wood,s*.6)
+    b(0,.082,0,1.04,.18,1.04,'#b2d8ed',0,.22)
+    b(0,.192,0,.92,.105,.94,snow,0,.45)
+  })
+  snowman.rotation.y=-2.18
+  const stages=[0,1,2,3].map(stage=>{
+    const g=group(snowman)
+    build(g,b=>{
+      if(!stage){
+        for(const [x,z,r] of [[-.19,.18,.22],[.17,.04,.27],[-.13,-.19,.18]]){
+          b(x,.27,z,r*1.6,r*1.5,r*1.6,snow,0,.45)
+          b(x,.27+r*.78,z,r,.07,r,'#eff8ff')
+        }
+        b(0,.51,0,.47,.08,.45,blue);b(0,.61,0,.33,.15,.32,red)
+        b(0,.72,0,.106,.106,.106,cream)
+        return
+      }
+      const [,cy,r]=[[0],[1,.59,.49],[2,1.26,.39],[3,1.83,.32]][stage]
+      for(let j=-4;j<=4;j++){
+        const w=1.82*r*Math.sqrt(1-(j/4.7)**2)
+        for(const a of [0,.785])b(0,cy+j*r*.208,0,w,r*.215,w,j<-2?'#bad5ef':j<1?snow:'#edf7ff',0,a)
+      }
+      if(stage===2){
+        for(const s of [-1,1]){
+          b(s*.55,1.35,0,.57,.064,.071,wood,s*.49)
+          b(s*.742,1.54,0,.063,.20,.067,wood)
+          b(s*.79,1.627,0,.165,.19,.156,red,-s*.34)
+          b(s*.772,1.535,0,.184,.065,.17,cream)
+        }
+        for(const y of [1.09,1.31])b(0,y,.354,.085,.085,.056,dark,.785)
+        for(let i=0;i<5;i++)b(.19-i*.018,1.482-i*.095,.391,.148,.097,.083,i%2?gold:red)
+        for(const a of [0,.785])b(0,1.548,0,.595,.149,.595,red,0,a)
+      }
+      if(stage===3){
+        for(const s of [-1,1]){
+          b(s*.116,1.86,.301,.073,.08,.044,dark)
+          b(s*.115,1.882,.328,.019,.018,.014,'!#ffffff')
+          b(s*.20,1.778,.248,.084,.047,.061,'#ef9998')
+        }
+        for(let j=-2;j<=2;j++)b(j*.052,1.683+.011*j*j,.257,.033,.031,.048,dark)
+        for(let j=0;j<5;j++)b(0,1.805-j*.007,.332+j*.056,.113-j*.019,.11-j*.018,.06,j%2?'#ff8e27':'#e76620')
+        for(let i=0;i<5;i++)b(-i*.021,2.054+i*.061,0,.64-i*.087,.092,.64-i*.087,i===0?blue:i===2?gold:red,0,.13)
+        b(-.116,2.39,0,.162,.162,.162,cream,.52)
+        for(let i=-3;i<=3;i++)b(i*.078,2.055,.33-i*.01,.039,.039,.02,cream,.785)
+      }
+    })
+    return g
   })
   block(9.4,6.1,.92,.92)
   // All 26 original interactive targets retain their IDs and coordinates.
@@ -1295,27 +1405,19 @@ function complexCamp(land,offset,solid){
   }
   const warm=new T.PointLight(0xffbe83,2.6,8);warm.position.set(-8,2.3,-2);root.add(warm)
   const roofLight=new T.PointLight(0xffb875,2.8,8);roofLight.position.set(8,2.7,-2);root.add(roofLight)
-  let last=0,mode=0,time=0,playing=false
-  function animate(pos,t){
+  const tick=(pos,t)=>{
     root.visible=Math.abs(pos.x-c.x-land.position.x)<65
     warm.visible=roofLight.visible=root.visible
     fire(pos,t)
-    if(!playing)return
-    if(!t){snowman.scale.y=1;playing=false;return}
-    const u=Math.max(0,Math.min(1,(t-last)/1.45))
-    snowman.scale.y=.74+.26*u
-    if(u>=1){snowman.scale.y=1;playing=false}
   }
-  const tick=(pos,t)=>{time=t;animate(pos,t)}
+  tick.snowBuild=(stage,remaining)=>{
+    stages.forEach((g,i)=>{g.visible=i===0?!stage:i<=stage})
+    snowman.scale.y=stage ? .19+.81*T.MathUtils.smoothstep(remaining,0,90000):1
+  }
+  tick.snowBuild(0,0)
   tick.act=(id,pos)=>{
     const target=id==='music'?radio:id==='snowman'?snowman:null
-    if(!target||Math.hypot(pos.x-(target.position.x+c.x+land.position.x),pos.z-(target.position.z+c.z))>3.7)return false
-    if(id==='music')return true
-    if(playing)return false
-    playing=true;last=time
-    mode=(mode+1)%3
-    snowman.rotation.y=mode*Math.PI/5;snowman.scale.y=.74
-    return true
+    return !!target&&Math.hypot(pos.x-(target.position.x+c.x+land.position.x),pos.z-(target.position.z+c.z))<=3.7
   }
   return tick
 }

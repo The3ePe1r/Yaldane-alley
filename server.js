@@ -1,5 +1,6 @@
 import {changeFridge,emptyFridge} from './pantry.js'
 import { DatabaseSync } from 'node:sqlite'
+import {validHomeTheme} from './home-themes.js'
 import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -8,9 +9,16 @@ import { createInterface } from 'node:readline'
 export const release = Date.parse('2026-12-21T18:00:00+03:30')
 
 const assets = {
-  '/mayor-panel.js':'mayor-panel.js','/cinema-video.js':'cinema-video.js','/cinema-upload.js':'cinema-upload.js',
+  '/appearance.js':'appearance.js',
+  '/pair-actions.js':'pair-actions.js',
+  '/remote-motion.js':'remote-motion.js',
+  '/photo-orbit.js':'photo-orbit.js',
+  '/mayor.js':'mayor.js',
+  '/cinema-video.js':'cinema-video.js',
+  '/cinema-upload.js':'cinema-upload.js',
+
   '/pantry.js':'pantry.js',
-  '/':'index.html', '/room.js':'room.js', '/ui.js':'ui.js', '/home-layout.js':'home-layout.js', '/home-decor.js':'home-decor.js', '/home-editor.js':'home-editor.js', '/chat-history.js':'chat-history.js',
+  '/':'index.html', '/library-books.js':'library-books.js', '/community.js':'community.js', '/community-building.js':'community-building.js', '/home-themes.js':'home-themes.js', '/home-layout.js':'home-layout.js', '/home-decor.js':'home-decor.js',  '/home-editor.js':'home-editor.js', '/room.js':'room.js', '/ui.js':'ui.js', '/chat-history.js':'chat-history.js', '/mayor-panel.js':'mayor-panel.js',
   '/app.webmanifest':'app.webmanifest',
   '/logo.svg':'logo.svg',
   '/tehran.js':'tehran.js',
@@ -60,6 +68,7 @@ export function instance(file, now) {
     homes[100+Object.keys(homes).length]=name
   }
   const keys = new Map(Object.keys(homes).map(n=>[randomUUID(), Number(n)]))
+  let snowman={stage:0,until:0}
   const visiting=new Map()
   function request(actor, action, input) {
     const ready = now() >= release
@@ -80,6 +89,11 @@ export function instance(file, now) {
         AND ((posted=0 AND ? IS NULL) OR (posted=1 AND recipient=?))`).run(actor,input.id,input.recipient,input.recipient)
       return removed.changes?{ok:true}:undefined
     }
+    if(snowman.until<=now())snowman={stage:0,until:0}
+    if(action==='snowman'){
+      if(input.stage===snowman.stage&&snowman.stage<3)snowman={stage:snowman.stage+1,until:now()+1800000}
+      return {snowman}
+    }
     if(action==='state'){
       const home=input.home==null?actor:input.home
       if(!Number.isSafeInteger(home)||!homes[home])return
@@ -92,7 +106,7 @@ export function instance(file, now) {
       const outgoing=ready?[]:db.prepare('SELECT id,recipient,gift FROM deliveries WHERE sender=? AND posted=1 AND collected=0 AND opened=0 AND seen=0').all(actor)
       const sent=db.prepare('SELECT DISTINCT recipient FROM deliveries WHERE sender=? AND posted=1 ORDER BY recipient').all(actor).map(row=>row.recipient)
       const doors=Object.fromEntries(Object.keys(homes).map(id=>[id,!!db.prepare('SELECT is_open FROM door_state WHERE owner=?').get(Number(id))?.is_open]))
-      return {fridge:readFridge(),actor,home,homeName:homes[home],homes,themes,ready,sent,outgoing,mine,inbox,received:inbox[0],doors,doorOpen}
+      return {fridge:readFridge(),snowman,actor,home,homeName:homes[home],homes,themes,ready,sent,outgoing,mine,inbox,received:inbox[0],doors,doorOpen}
     }
     if(action==='doorState'&&typeof input.open==='boolean'){
       db.prepare('INSERT INTO door_state(owner,is_open) VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET is_open=excluded.is_open').run(actor,Number(input.open))
@@ -100,7 +114,7 @@ export function instance(file, now) {
     }
     if(action==='visitLeave')return {left:visiting.delete(actor)}
     const received=inbox.find(item=>item.id===input.id)
-    if(action==='theme' && [0,1,2,3].includes(input.theme)){
+    if(action==='theme' && validHomeTheme(input.theme)){
       db.prepare('INSERT INTO themes VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET theme=excluded.theme').run(actor,input.theme)
       return {ok:true}
     }

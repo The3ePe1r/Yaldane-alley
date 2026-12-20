@@ -1,6 +1,7 @@
 import * as T from './three.module.js'
+import {mayorMotion} from './mayor.js'
 export const touch=matchMedia('(pointer:coarse)').matches
-export const prefs={speed:1,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,quality:touch?.74:1,sound:true}
+export const prefs={view:1,speed:1,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,quality:touch?.74:1,sound:true,remoteSteps:true}
 try{Object.assign(prefs,JSON.parse(localStorage.getItem('winter-prefs')))}catch{}
 const panel=document.querySelector('#menu')
 const portrait=matchMedia('(pointer:coarse) and (orientation:portrait)')
@@ -8,8 +9,9 @@ const portrait=matchMedia('(pointer:coarse) and (orientation:portrait)')
 export function paused(){return (portrait.matches&&!document.querySelector('#chatPanel[open]'))||!panel.hidden}
 // A fast dialog close can precede the browser's pointerlockchange event.
 let releasing=false
+const photoActive=()=>!!document.querySelector('#photoMode:not([hidden])')
 // Each action has its own physical keyboard code (works with Persian layouts).
-export const shortcutButtons=Object.freeze({
+export const shortcutButtons=Object.freeze({KeyZ:'#homeEdit',F2:'#cycleView',
   Space:'#jump',KeyT:'#chat',KeyV:'#voice',KeyB:'#emote',KeyF:'#snowball',
   KeyI:'#bag',KeyM:'#taxiPhoneButton',KeyK:'#taxiBoard',KeyJ:'#taxiExit',KeyX:'#taxiCancel'
 })
@@ -20,7 +22,7 @@ export function unlockForUI(){
   document.exitPointerLock()
 }
 export function lock(){
-  if(!touch && !paused() && !releasing && !document.querySelector('dialog[open]')){
+  if(!touch && !paused() && !releasing && !photoActive() && !document.querySelector('dialog[open]')){
     try{document.querySelector('canvas').requestPointerLock()?.catch(()=>{})}catch{}
   }
 }
@@ -126,7 +128,7 @@ export function controls(canvas,camera,delivery,hit,free,elevation=()=>0){
   document.addEventListener('visibilitychange',()=>{if(document.hidden){clear();if(document.documentElement.dataset.micPermission!=='pending')pause()}})
   let air=0
   function jump(){
-    if(air||modal()||paused()||delivery.placing||camera.userData.seat||camera.userData.taxiRide)return
+    if(air||photoActive()||modal()||paused()||delivery.placing||camera.userData.seat||camera.userData.taxiRide)return
     air=.66
     document.dispatchEvent(new Event('leap'))
   }
@@ -142,7 +144,7 @@ export function controls(canvas,camera,delivery,hit,free,elevation=()=>0){
   // Physical pointers already jumped on pointerdown.
   jumpButton.onclick=e=>{if(e.detail===0)jump()}
   window.onkeydown=e=>{
-    if(modal()||paused())return
+    if(photoActive()||modal()||paused())return
     if(e.code==='KeyH'&&!e.repeat)document.body.classList.toggle('photo')
     if(delivery.placing){
       const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-4,ArrowDown:4}[e.code]
@@ -181,7 +183,7 @@ export function controls(canvas,camera,delivery,hit,free,elevation=()=>0){
     camera.rotation.x=T.MathUtils.clamp(camera.rotation.x-y,-1.34,1.35)
   }
   document.onmousemove=e=>{
-    if(document.pointerLockElement===canvas&&!paused()&&!modal()&&!delivery.placing)
+    if(document.pointerLockElement===canvas&&!photoActive()&&!paused()&&!modal()&&!delivery.placing)
       look(e.movementX*.00235*prefs.speed,e.movementY*.00235*prefs.speed)
   }
   const pad=stick.parentElement
@@ -193,7 +195,7 @@ export function controls(canvas,camera,delivery,hit,free,elevation=()=>0){
     stick.style.transform='translate('+dx*38+'px,'+dz*38+'px)'
   }
   pad.onpointerdown=e=>{
-    if(walking!=null||e.button!==0||paused()||modal()||delivery.placing)return
+    if(walking!=null||e.button!==0||photoActive()||paused()||modal()||delivery.placing)return
     e.preventDefault()
     walking=e.pointerId
     pad.setPointerCapture(walking)
@@ -206,13 +208,13 @@ export function controls(canvas,camera,delivery,hit,free,elevation=()=>0){
   }
   pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=releaseWalk
   canvas.onpointerdown=e=>{
-    if(paused()||modal()||pointer||e.button!==0)return
+    if(photoActive()||paused()||modal()||pointer||e.button!==0)return
     if(document.pointerLockElement===canvas)return hit(innerWidth/2,innerHeight/2)
     canvas.setPointerCapture(e.pointerId)
     pointer={id:e.pointerId,x:e.clientX,y:e.clientY,d:0}
   }
   canvas.onpointermove=e=>{
-    if(document.pointerLockElement||paused())return
+    if(photoActive()||document.pointerLockElement||paused())return
     if(!pointer||delivery.placing){
       canvas.style.cursor=delivery.aim(e.clientX,e.clientY)?'pointer':'grab'
       return
@@ -239,7 +241,7 @@ export function controls(canvas,camera,delivery,hit,free,elevation=()=>0){
   }
   const pressed=k=>Number(keys.has(k))
   return dt=>{
-    if(paused()||modal()||delivery.placing){clear();return}
+    if(photoActive()||paused()||modal()||delivery.placing){clear();return}
     const p=camera.position
     look((pressed('ArrowRight')-pressed('ArrowLeft'))*dt*2,(pressed('ArrowDown')-pressed('ArrowUp'))*dt)
     const v=new T.Vector3(dx+pressed('KeyD')-pressed('KeyA'),0,dz+pressed('KeyS')-pressed('KeyW'))
@@ -250,7 +252,7 @@ export function controls(canvas,camera,delivery,hit,free,elevation=()=>0){
       velocity.setScalar(0)
       if(v.lengthSq()>.01&&!seat.leaving){
         seat.leaving=true
-        if(seat.campSeat?.startsWith('yalda-'))document.dispatchEvent(new Event('campSeatChanged'))
+        if(seat.campSeat)document.dispatchEvent(new Event('campSeatChanged'))
       }
       const goal=seat.leaving?seat.origin:seat.target
       p.lerp(goal,prefs.motion?1-Math.exp(-9*dt):1)
@@ -260,7 +262,7 @@ export function controls(canvas,camera,delivery,hit,free,elevation=()=>0){
       }
       return
     }
-    const powers=p.z>=3.35?camera.userData.mayorPowers:null
+    const powers=elevation()>0||p.z>12.24&&camera.userData.communityInside?null:mayorMotion(p,camera.userData.mayorPowers)
     v.clampLength(0,1).multiplyScalar((p.z>4.5?5:2.6)*(powers?.speed||1)).applyAxisAngle(new T.Vector3(0,1,0),camera.rotation.y)
     velocity.lerp(v,1-Math.exp(-dt*(v.lengthSq()?10:16)))
     const stride=velocity.length()*dt

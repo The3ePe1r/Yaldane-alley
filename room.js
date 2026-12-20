@@ -1,6 +1,10 @@
 import {groceries} from './pantry.js'
+import {servingHand} from './models.js'
+import {mist} from './effects.js'
 import {ticker,tehranSun} from './tehran.js'
-import {crowd} from './people.js'
+import {COMMUNITY,COMMUNITY_FLOORS,COMMUNITY_ROOMS,COMMUNITY_TEA,communityGround,communityRoomAt,communityArea,communityInterior,communityWalkable,communityFloorAllowed,communityFloorHeight,nearCommunityLift} from './community.js'
+import {crowd,photoAvatar,localPet} from './people.js'
+import {observerView,playView,photoOrbit,photoCameraPose,initialPhotoOrbit} from './photo-orbit.js'
 import {clock,finish} from './lighting.js'
 import {feast} from './feast.js'
 import {details,paint,teaTime} from './winter.js'
@@ -11,9 +15,9 @@ import {plaza,ownHomeX,build,wood,dark,gold,red,blue,cream,parcel,present,envelo
 import {furnish} from './house.js'
 import {readLayout,floorBounds} from './home-layout.js'
 import {renderHomeDecor} from './home-decor.js'
-import {street,nearby,rebaseX,nearDoor,snowballPath,scenerySlots,campWalkable,cinemaWalkable,cinemaElevation,cinemaCanClimb,outdoorWalkable,CINEMA_AREA,CAMP_AREA} from './street.js'
+import {street,nearby,rebaseX,nearDoor,ownDoorNearby,doorwayPassage,ownInteriorSpawn,retreatFromClosedDoor,snowballPath,scenerySlots,campWalkable,cinemaWalkable,cinemaElevation,cinemaCanClimb,outdoorWalkable,CINEMA_AREA,roadCenter,CAMP_AREA} from './street.js'
 import {frontage,landscape,extension,grove,vacantPlot,scenery} from './village.js'
-import {campSeat,CAMPS,taxiPreview} from './city.js'
+import {campSeat,homeSofaSeat,homeSofaSeats,CAMPS,taxiPreview} from './city.js'
 import {taxiController,remoteTaxis} from './taxi.js'
 const canvas=document.querySelector('canvas')
 const renderer=new T.WebGLRenderer({canvas})
@@ -144,6 +148,15 @@ furnish(interior,solid)
 const roomDecor=group(0,0,0)
 const customDecor=group(0,0,0)
 let committedDecor=[],draftDecor=null,customBounds=[]
+export function canEditHome(){return !!layout&&layout.homeAt===layout.origin&&Math.abs(camera.position.x)<4.09&&camera.position.z>=-2.26&&camera.position.z<2.72&&!seated()&&!table.busy&&!tea.busy&&!delivery.placing&&!camera.userData.taxiRide&&!photoSession&&!paused()&&!document.hidden}
+export function previewHomeDecor(items){draftDecor=items;renderHomeDecor(customDecor,items??committedDecor);painted=false}
+function applyHomeDecor(data){
+  committedDecor=readLayout(data.homeLayout).items
+  customBounds=floorBounds(committedDecor)
+  if(data.home!==data.actor)draftDecor=null
+  renderHomeDecor(customDecor,draftDecor??committedDecor)
+}
+function customBlocked(x,z){return z<2.72&&customBounds.some(([a,b,w,d])=>Math.abs(x-a)<w&&Math.abs(z-b)<d&&!(Math.abs(camera.position.x-a)<w&&Math.abs(camera.position.z-b)<d&&Math.hypot(x-a,z-b)>Math.hypot(camera.position.x-a,camera.position.z-b)))}
 export const life=details(roomDecor)
 solid(-1.8,-.71,1,.62)
 export const table=feast(roomDecor,camera,solid)
@@ -160,16 +173,8 @@ function renderCopy(source){
   return copy
 }
 const roomTemplate=renderCopy(interior),decorTemplate=renderCopy(roomDecor)
+export function homePreviewDecor(){return renderCopy(decorTemplate)}
 let guestEntered=false,publicDecor={},publicLayouts={}
-export function canEditHome(){return !!layout&&layout.homeAt===layout.origin&&Math.abs(camera.position.x)<4.09&&camera.position.z>=-2.26&&camera.position.z<2.72&&!seated()&&!table.busy&&!tea.busy&&!delivery.placing&&!camera.userData.taxiRide&&!paused()&&!document.hidden}
-export function previewHomeDecor(items){draftDecor=items;renderHomeDecor(customDecor,items??committedDecor);painted=false}
-function applyHomeDecor(data){
-  committedDecor=readLayout(data.homeLayout).items
-  customBounds=floorBounds(committedDecor)
-  if(data.home!==data.actor)draftDecor=null
-  renderHomeDecor(customDecor,draftDecor??committedDecor)
-}
-function customBlocked(x,z){return z<2.72&&customBounds.some(([a,b,w,d])=>Math.abs(x-a)<w&&Math.abs(z-b)<d&&!(Math.abs(camera.position.x-a)<w&&Math.abs(camera.position.z-b)<d&&Math.hypot(x-a,z-b)>Math.hypot(camera.position.x-a,camera.position.z-b)))}
 const guestDecor=group(0,0,0)
 function showShelfDecor(root,items){
   const key=JSON.stringify(items||[])
@@ -184,7 +189,7 @@ function showShelfDecor(root,items){
 }
 // Only indoor solids participate in the overhead shadow pass.
 scene.traverse(o=>{if(o.isMesh&&!o.material.transparent)o.layers.enable(1)})
-let layout,center
+let layout,center,communityLevel=0
 const woods=[-1,1].map(side=>({side,root:group(0,0,0),target:null}))
 function moveWoods(dt,still){
   for(const end of woods){
@@ -206,6 +211,7 @@ function neighborhood(data){
   layout=street(data)
   // The camp stays reachable even when few accounts have registered.
   layout.left=Math.min(layout.left,-5)
+  layout.right=Math.max(layout.right,8)
   if(previousHome!==layout.homeAt)guestEntered=false
   showShelfDecor(guestDecor,layout.home!==data.actor?publicDecor[layout.home]:[])
   if(!weather){
@@ -225,6 +231,13 @@ function neighborhood(data){
       tea.addCampCup(x-.29-offset,y+.016,z-.92,-1)
       tea.addCampCup(x+.27-offset,y+.016,z+.9,1)
     }
+    for(const cup of COMMUNITY_TEA)tea.addCampCup(cup.x-offset,cup.y,cup.z,cup.side)
+    const hallSign=group(COMMUNITY.x-offset,3.56,14.99);exteriorMarkers.push(hallSign)
+    hallSign.rotation.y=Math.PI;sign(0,0,0,'خانهٔ انار',hallSign).scale.set(2.05,1.5,1)
+    for(let level=0;level<3;level++){const marker=group(COMMUNITY.x-offset,communityFloorHeight(level)+2.55,26.18);exteriorMarkers.push(marker);marker.rotation.y=Math.PI;sign(0,0,0,'آسانسور · انتخاب طبقه',marker).userData.action='communityLift'}
+    const notice=group(57.76-offset,2.78,17.4);exteriorMarkers.push(notice);notice.rotation.y=-Math.PI/2;sign(0,0,0,'تابلوی اعلانات',notice).userData.action='communityNotice'
+    const officeSign=group(58.2-offset-.23,6.32,25.6);exteriorMarkers.push(officeSign);officeSign.rotation.y=-Math.PI/2;sign(0,0,0,'دفتر شهردار',officeSign)
+    for(const r of COMMUNITY_ROOMS.filter(r=>r.id!=='mayor')){const marker=group(r.doorX-offset-r.side*.23,communityFloorHeight(r.floor)+2.92,r.doorZ);exteriorMarkers.push(marker);marker.rotation.y=-r.side*Math.PI/2;sign(0,0,0,r.name,marker)}
     const cinemaSign=group(CINEMA_AREA.x-offset,4.68,CINEMA_AREA.z-6.42)
     exteriorMarkers.push(cinemaSign)
     cinemaSign.rotation.y=Math.PI
@@ -233,33 +246,6 @@ function neighborhood(data){
     campSign.rotation.y=Math.PI
     campEntranceSign(campSign)
     for(const x of [-2.46,2.46])solid(CAMP_AREA.x+x-offset,13.1,.49,.49)
-    // Public-facing municipal pavilion, not a residential lot or private room.
-    const office=group(31.7-offset,0,11.55);exteriorMarkers.push(office)
-    office.userData.action='mayorOffice'
-    build(office,b=>{
-      b(0,.12,0,3.55,.24,1.42,'#ba9b7d')
-      b(0,1.37,.52,3.32,2.42,.22,'#45615b')
-      for(const x of [-1.52,1.52]){
-        b(x,1.4,-.48,.23,2.5,.23,wood)
-        b(x,1.4,.50,.23,2.5,.23,wood)
-        b(x,.28,-.48,.36,.32,.36,dark)
-        b(x,2.51,-.48,.37,.14,.37,gold)
-        b(x,1.98,-.58,.17,.33,.15,'!#ffc978')
-      }
-      b(0,.70,-.31,2.91,.85,.39,wood)
-      b(0,1.16,-.33,3.13,.14,.55,'#af784d')
-      b(0,2.65,0,3.70,.22,1.68,wood)
-      b(0,2.80,0,3.80,.12,1.76,'#dce7ff')
-      b(0,2.34,-.65,3.17,.48,.12,'#273b3b')
-      for(const x of [-1.28,1.28])jewel(b,x,2.34,-.74,.15,gold)
-      b(0,1.46,.37,1.10,.66,.085,'#293a3e')
-      for(const x of [-.47,.47])b(x,1.46,.31,.055,.65,.06,gold)
-      for(const x of [-.98,.98])b(x,1.27,-.28,.19,.09,.16,red)
-    })
-    const plaque=sign(0,2.34,-.74,'شهرداری',office)
-    plaque.rotation.y=Math.PI
-    plaque.scale.set(1.40,.89,1)
-    solid(31.7-offset,11.55,3.35,1.25)
     for(const [x,title,action] of [[15,'هدیه‌سرا','shop'],[20,'ادارهٔ پست','post'],[25,'خانهٔ رنگ','theme']]){
       const marker=group(x-offset,2.7,19.61)
       exteriorMarkers.push(marker)
@@ -307,11 +293,12 @@ function neighborhood(data){
     for(const old of built.values()){discard(old.house);if(old.inside)discard(old.inside)}
     built.clear()
     camera.position.x=rebaseX(camera.position.x,offset+delta,offset)
-    if(camera.userData.seat?.campSeat?.startsWith('yalda-')){
+    if(camera.userData.seat?.campSeat?.startsWith('yalda-')||camera.userData.seat?.campSeat?.startsWith('community-')){
       camera.userData.seat.origin.x+=delta
       camera.userData.seat.target.x+=delta
     }
-    showNeighbors([])
+    people.rebase(delta)
+    snowPeers=snowPeers.filter(p=>p.home==null)
     center=undefined
   }
   ownHomeX.value=Number.isFinite(layout.origin)?layout.origin*10-offset:-1e8
@@ -337,6 +324,14 @@ function discard(root){
   })
 }
 const otherTaxis=remoteTaxis(scene,camera,()=>offset,discard)
+const companion=localPet(scene,camera,discard,free)
+let localStyle,playerModel
+export function changeCompanion(person){
+  companion.change(person)
+  if(localStyle?.look===person.look&&localStyle?.actor===person.actor)return
+  localStyle={actor:person.actor,look:person.look}
+  if(playerModel){discard(playerModel.root);playerModel=null}
+}
 const people=crowd(scene,camera,discard,(actor,id)=>otherTaxis.pose(actor,id),()=>offset)
 export function outsidePosition(){
   const {x,z}=camera.position
@@ -345,20 +340,33 @@ export function outsidePosition(){
 }
 let pendingCampSeat=null
 export function requestCampSeat(id){
+  if(id.startsWith('home-sofa-'))return requestHomeSeat(id)
   const seat=campSeat(id),pos=outsidePosition()
-  if(!seat||!pos||seated()||table.busy||tea.busy||delivery.placing||(camera.position.y>1.8&&!id.startsWith('cinema-'))||camera.userData.mayorPowers?.invisible||Math.hypot(pos.x-seat.x,pos.z-seat.z)>2.2)return false
+  if(!seat||!pos||seated()||table.busy||tea.busy||delivery.placing||(seat.zone==='community'?(seat.floor!==communityLevel||camera.position.y>communityFloorHeight(seat.floor)+1.8):camera.position.y>1.8&&!id.startsWith('cinema-'))||camera.userData.mayorPowers?.invisible||Math.hypot(pos.x-seat.x,pos.z-seat.z)>2.2)return false
   // New camp chairs respond immediately; the exclusive presence lease is
   // still checked by the server, without a separate visible reservation step.
   if(seat.zone){
     if(snowPeers.some(p=>p.campSeat===id))return false
     const origin=camera.position.clone()
-    const target=new T.Vector3(seat.x-offset,1.39+(seat.elevation||0),seat.z)
+    const target=new T.Vector3(seat.x-offset,seat.zone==='community'?communityFloorHeight(seat.floor)+1.52:1.39+(seat.elevation||0),seat.z)
     camera.userData.seat={origin,target,campSeat:seat.id,optimistic:true}
     camera.position.copy(target)
     camera.rotation.set(-.09,seat.yaw,0,'YXZ')
   }
   pendingCampSeat=id
   if(seat.zone)document.dispatchEvent(new Event('campSeatChanged'))
+  return true
+}
+function requestHomeSeat(id){
+  const seat=homeSofaSeat(id,layout?.home),p=camera.position
+  if(!seat||p.z>=3.35||p.y>1.63||seated()||table.busy||tea.busy||delivery.placing||Math.hypot(p.x-seat.x,p.z-seat.z)>2.2)return false
+  if(snowPeers.some(peer=>peer.home===seat.home&&peer.campSeat===id))return false
+  const origin=p.clone(),target=new T.Vector3(seat.x,1.24,seat.z)
+  camera.userData.seat={origin,target,campSeat:id,optimistic:true}
+  p.copy(target)
+  camera.rotation.set(-.18,seat.yaw,0,'YXZ')
+  pendingCampSeat=id
+  document.dispatchEvent(new Event('campSeatChanged'))
   return true
 }
 export function confirmCampSeat(requested,granted){
@@ -377,91 +385,149 @@ export function confirmCampSeat(requested,granted){
   camera.rotation.set(-.09,seat.yaw,0,'YXZ')
   return true
 }
+let presenceStarted=false
 export function presencePosition(home){
   const {x,z}=camera.position
-  if(!layout||paused()||document.hidden){pendingCampSeat=null;if(camera.userData.seat?.campSeat)camera.userData.seat.leaving=true;return null}
+  if(!paused()&&layout&&!document.hidden)presenceStarted=true
+  if(!layout||!presenceStarted||document.hidden){pendingCampSeat=null;if(camera.userData.seat?.campSeat)camera.userData.seat.leaving=true;return null}
   const active=camera.userData.seat
   if(active?.campSeat&&active.leaving&&pendingCampSeat===active.campSeat)pendingCampSeat=null
   const candidate=active?.campSeat&&!active.leaving?active.campSeat:pendingCampSeat
-  const seat=campSeat(candidate)
-  if(pendingCampSeat&&(!seat||z<3.35||Math.hypot(x+offset-seat.x,z-seat.z)>2.2))pendingCampSeat=null
+  const indoors=z<3.35
+  const seat=indoors?homeSofaSeat(candidate,Number(home)):campSeat(candidate)
+  if(pendingCampSeat&&(!seat||Math.hypot(x+(indoors?0:offset)-seat.x,z-seat.z)>2.2))pendingCampSeat=null
   const requested=active?.campSeat&&!active.leaving?active.campSeat:pendingCampSeat
   const position={x,z,yaw:camera.rotation.y,seated:seated()&&!(active?.campSeat&&active.leaving)}
-  return z<3.35?{...position,home:Number(home)}:{...position,x:x+offset,...(requested?{campSeat:requested}:{}),taxi:taxi.snapshot()}
+  return indoors?{...position,home:Number(home),...(requested&&homeSofaSeat(requested,Number(home))?{campSeat:requested}:{})}:{...position,x:x+offset,...(communityInterior(x+offset,z)?{communityFloor:communityLevel}:{}),...(requested?{campSeat:requested}:{}),taxi:taxi.snapshot()}
 }
 let snowPeers=[]
 export function showNeighbors(players,taxis=[]){snowPeers=players;otherTaxis.update(taxis);people.update(players,offset)}
 export function cancelUnconfirmedCampSeat(){
   const active=camera.userData.seat
-  if(active?.optimistic&&active.campSeat?.startsWith('yalda-')){
+  if(active?.optimistic&&active.campSeat){
     active.leaving=true
     pendingCampSeat=null
   }
 }
-// Reusable particle meshes; projectiles use world coordinates so a room
-// origin change cannot move a snowball to another house.
-const snowGeometry=new T.IcosahedronGeometry(.115,1)
-const snowMaterial=new T.MeshBasicMaterial({color:0xe9f4ff})
-const snowEffects=[]
-let packedSnow=false
-const snowHand=group(0,0,0)
-const heldSnow=new T.Mesh(snowGeometry,snowMaterial)
-heldSnow.scale.setScalar(1.25)
+// Fixed pools for powder and fragments, shared by local and remote throws.
+const snowGeometry=new T.IcosahedronGeometry(.106,2)
+const vertices=snowGeometry.attributes.position
+const frost=[]
+for(let i=0;i<vertices.count;i++){
+  const x=vertices.getX(i),y=vertices.getY(i),z=vertices.getZ(i)
+  const grain=Math.sin(x*147+y*105)*Math.cos(z*185)
+  const k=1+.047*grain,light=.5+4*y-1.6*x+.08*grain
+  vertices.setXYZ(i,x*k,y*k,z*k)
+  frost.push(.48+.5*light,.65+.34*light,.88+.12*light)
+}
+snowGeometry.setAttribute('color',new T.Float32BufferAttribute(frost,3))
+const snowMaterial=new T.MeshBasicMaterial({vertexColors:true})
+const snowEffects=[],particle=new T.Object3D()
+const fragments=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshBasicMaterial({color:'#e4f2ff'}),40*20)
+const powder=mist(scene,40*6,'#ddeaff',.35)
+fragments.frustumCulled=false
+fragments.raycast=()=>{}
+fragments.count=powder.count=0
+scene.add(fragments)
+const snowHand=group(0,0,0),heldSnow=new T.Mesh(snowGeometry,snowMaterial)
+const palmLayer=group(0,0,0)
+const palm=servingHand(palmLayer,camera)
+heldSnow.position.y=.083
 snowHand.add(heldSnow)
 snowHand.visible=false
-snowHand.traverse(o=>o.raycast=()=>{})
-export function setPackedSnow(value){packedSnow=!!value;snowHand.visible=false}
-export function playSnowball(shot){
-  if(!shot||!Number.isFinite(shot.duration)||shot.duration<=0||shot.duration>1.2)return
-  if(snowEffects.length>=40){const old=snowEffects.shift();old.root.removeFromParent()}
-  const root=group(0,0,0)
+heldSnow.raycast=()=>{}
+let packedSnow=false,packing=0,releaseTime=0
+export function setPackedSnow(value){
+  packedSnow=!!value
+  if(value)packing=0
+}
+export function playSnowball(shot,local=false,impact=null){
+  if(!shot||!Number.isFinite(shot.duration)||shot.duration<=0||shot.duration>1.201)return
+  if(snowEffects.length>=40)snowEffects.shift().ball.removeFromParent()
   const ball=new T.Mesh(snowGeometry,snowMaterial)
-  root.add(ball)
-  const pieces=Array.from({length:10},(_,i)=>{
-    const mesh=new T.Mesh(snowGeometry,snowMaterial)
-    mesh.scale.setScalar(.23+(i%3)*.10)
-    mesh.visible=false
-    root.add(mesh)
-    return mesh
-  })
-  root.traverse(o=>o.raycast=()=>{})
-  snowEffects.push({root,ball,pieces,shot,age:0})
+  ball.visible=false
+  ball.raycast=()=>{}
+  scene.add(ball)
+  snowEffects.push({ball,shot,local,impact,age:prefs.motion?-.18:0})
 }
 export function throwSnowball(){
   const pos=outsidePosition()
-  if(!pos||seated()||table.busy||tea.busy||delivery.placing)return null
+  if(!pos||communityInterior(pos.x,pos.z)||seated()||table.busy||tea.busy||delivery.placing)return null
   const pitch=camera.rotation.x
   const shot=snowballPath(pos.x,pos.z,pos.yaw,pitch,snowPeers)
-  playSnowball(shot)
+  playSnowball(shot,true)
+  releaseTime=prefs.motion?.46:0
   setPackedSnow(false)
   return {pitch,yaw:pos.yaw}
 }
 function tickSnow(dt){
-  snowHand.visible=packedSnow&&!!outsidePosition()
-  if(snowHand.visible){
-    snowHand.position.set(.32,-.28,-.63).applyQuaternion(camera.quaternion).add(camera.position)
+  packing=Math.min(1,packing+dt*3.6)
+  releaseTime=Math.max(0,releaseTime-dt)
+  const motion=prefs.motion
+  const draw=(packedSnow||releaseTime>0)&&!!outsidePosition()&&!tea.busy&&!table.busy&&!delivery.placing&&!seated()
+  snowHand.visible=draw&&(!releaseTime||releaseTime>.28)
+  if(draw){
+    const t=.46-releaseTime
+    const load=motion?1-T.MathUtils.smoothstep(packing,0,1):0
+    const reach=releaseTime?T.MathUtils.smoothstep(t,.055,.21):0
+    const lower=releaseTime?T.MathUtils.smoothstep(t,.21,.46):0
+    const wind=releaseTime?Math.sin(Math.PI*Math.min(1,t/.16)):0
+    snowHand.position.set(.236+.06*wind-.17*reach,-.248-.29*load-.09*wind+.13*reach-.62*lower,-.62+.1*wind-.19*reach)
+      .applyQuaternion(camera.quaternion).add(camera.position)
     snowHand.quaternion.copy(camera.quaternion)
-  }
+    heldSnow.scale.setScalar(.96-.22*load)
+    heldSnow.rotation.x=-load*1.6
+    palm(snowHand,1,.62*(1-reach),.068,1.45)
+  }else palm(snowHand,0)
+  let chips=0,fog=0
   for(let i=snowEffects.length-1;i>=0;i--){
-    const effect=snowEffects[i],{root,ball,pieces,shot}=effect
+    const effect=snowEffects[i],{ball,shot}=effect
     effect.age+=dt
-    const t=Math.min(effect.age,shot.duration),burst=effect.age-shot.duration
-    root.visible=camera.position.z>=3.35
+    const t=effect.age,burst=t-shot.duration
+    const outside=camera.position.z>=3.35
+    ball.visible=outside&&t>=0&&burst<0
+    if(t<0)continue
     if(burst<0){
-      root.position.set(shot.x+shot.vx*t-offset,Math.max(.08,shot.y+shot.vy*t-7*t*t),shot.z+shot.vz*t)
-      ball.rotation.x+=dt*8
-    }else{
-      root.position.set(shot.endX-offset,shot.endY,shot.endZ)
-      ball.visible=false
-      pieces.forEach((p,j)=>{
-        const a=j*2.399
-        p.visible=true
-        p.position.set(Math.sin(a)*burst*(.8+j%3*.38),Math.max(-shot.endY,.7*burst-2.4*burst*burst),Math.cos(a)*burst*(.8+j%3*.38))
-        p.scale.setScalar((.23+j%3*.10)*Math.max(0,1-burst/.45))
-      })
+      const blend=1-T.MathUtils.smoothstep(t,0,Math.min(.24,shot.duration))
+      const speed=Math.hypot(shot.vx,shot.vz)||1
+      const forward=Math.min(effect.local?.76:.32,shot.duration*speed*.52)*blend
+      ball.position.set(shot.x-offset+shot.vx*(t+forward/speed)-shot.vz*.066*blend/speed,
+        Math.max(.09,shot.y+shot.vy*t-7*t*t+blend*(.20+forward*(shot.vy-2)/speed)),
+        shot.z+shot.vz*(t+forward/speed)+shot.vx*.066*blend/speed)
+      ball.rotation.x=t*10
+      ball.scale.setScalar(1-.32*blend)
+      continue
     }
-    if(burst>.48){root.removeFromParent();snowEffects.splice(i,1)}
+    const x=shot.endX-offset,y=shot.endY,z=shot.endZ
+    if(!effect.done){
+      effect.done=true
+      if(outside&&Math.hypot(x-camera.position.x,z-camera.position.z)<14){
+        document.dispatchEvent(new CustomEvent('gameSound',{detail:'snowBurst'}))
+        effect.impact?.()
+      }
+    }
+    if(burst>.64){ball.removeFromParent();snowEffects.splice(i,1);continue}
+    if(!outside||Math.abs(x-camera.position.x)>36)continue
+    const fade=1-T.MathUtils.smoothstep(burst,.12,.64)
+    for(let j=0;j<(motion?20:5);j++){
+      const a=j*2.39996,r=(motion?burst:.05)*(.45+(j%7)*.32)
+      const h=motion?(1+j%5*.53)*burst-5.8*burst*burst:0
+      particle.position.set(x+Math.sin(a)*r,Math.max(.024,y+h),z+Math.cos(a)*r)
+      particle.scale.setScalar((.024+j%4*.009)*fade)
+      particle.updateMatrix()
+      fragments.setMatrixAt(chips++,particle.matrix)
+      if(j<6&&motion){
+        particle.position.y=Math.max(.08,y)+burst*.37
+        particle.scale.setScalar(.08+burst*.51)
+        particle.updateMatrix()
+        powder.geometry.attributes.density.setX(fog,fade)
+        powder.setMatrixAt(fog++,particle.matrix)
+      }
+    }
   }
+  fragments.count=chips;powder.count=fog
+  if(chips)fragments.instanceMatrix.needsUpdate=true
+  if(fog)powder.instanceMatrix.needsUpdate=powder.geometry.attributes.density.needsUpdate=true
 }
 
 function directions(tile,at){
@@ -582,11 +648,15 @@ function stream(force=false){
   vents.length=0
   for(const {house} of built.values())vents.push(house.userData.vent)
 }
+let buildState={stage:0,until:0}
+export function setBuildState(value){if(value)buildState=value}
+export function snowStage(){return buildState.until>Date.now()+serverOffset?buildState.stage:0}
 export function campActivity(action){return weather?.campActivity?.(action,camera.position)??false}
 function destinationX(place){
   if(!layout)return null
   if(place==='square')return 20
   if(place==='cinema')return CINEMA_AREA.entryX
+  if(place==='community')return COMMUNITY.x
   if(place==='home')return layout.origin*10
   if(typeof place==='string'&&place.startsWith('camp:'))return CAMPS.find(c=>c.id===place.slice(5))?.x
   const slot=layout.plates.get(String(place))
@@ -599,7 +669,7 @@ export function taxiQuote(place){
   let reason=''
   if(taxi.active())reason='یک تاکسی هنوز در حال انجام سفر است.'
   else if(camera.position.z<3.35)reason='برای درخواست، اول از خانه بیرون بیا.'
-  else if(camera.position.z>12.24&&(cinemaWalkable(from,camera.position.z)||campWalkable(from,camera.position.z)))reason='به خیابان اصلی برگرد.'
+  else if(camera.position.z>12.24&&(cinemaWalkable(from,camera.position.z)||campWalkable(from,camera.position.z)||communityArea(from,camera.position.z)))reason='به خیابان اصلی برگرد.'
   else if(camera.userData.mayorPowers?.fly||camera.userData.mayorPowers?.invisible)reason='برای تاکسی اول پرواز یا حالت نامرئی رو خاموش کن.'
   else if(seated()||table.busy||tea.busy||delivery.placing)reason='اول کار فعلی را تمام کن و بلند شو.'
   else if(place!=null&&!preview)reason='مقصد در دسترس نیست.'
@@ -616,19 +686,21 @@ export function taxiInfo(){return taxi.info()}
 export function travel(place){
   if(!layout||table.busy||tea.busy||delivery.placing)return false
   const slot=layout.plates.get(place)
-  if(place!=='square'&&place!=='home'&&slot==null)return false
+  if(place!=='square'&&place!=='community'&&place!=='home'&&slot==null)return false
+  communityLevel=0
   delete camera.userData.seat
   pendingCampSeat=null
   taxi.abort()
   const square=place==='square'
-  camera.position.set(square?market:place==='home'?layout.origin*10-offset:slot*10-offset,1.59,square?8:7)
-  camera.rotation.set(.05,square?Math.PI:0,0,'YXZ')
+  camera.position.set(square?market:place==='community'?COMMUNITY.x-offset:place==='home'?layout.origin*10-offset:slot*10-offset,1.59,square?8:place==='community'?12:7)
+  camera.rotation.set(.05,square||place==='community'?Math.PI:0,0,'YXZ')
   stream()
   return true
 }
 export function outsideDoor(host){
   const slot=layout?.plates.get(String(host))
   if(slot==null)return false
+  communityLevel=0
   taxi.abort()
   delete camera.userData.seat
   camera.position.set(slot*10-offset,1.59,3.8)
@@ -636,12 +708,30 @@ export function outsideDoor(host){
   stream(true)
   return true
 }
+export function restoreOwnInterior(){
+  const spawn=ownInteriorSpawn(layout,offset)
+  if(!spawn||table.busy||tea.busy||delivery.placing)return false
+  communityLevel=0
+  taxi.abort();delete camera.userData.seat;pendingCampSeat=null
+  camera.position.set(spawn.x,spawn.y,spawn.z)
+  camera.rotation.set(-.164,0,0,'YXZ')
+  // The furnished room is persistent, independent of streamed exterior shells.
+  interior.visible=true;roomDecor.visible=true
+  door.rotation.y=doorOpen?-Math.PI/2:0
+  stream(true);painted=false
+  document.dispatchEvent(new Event('campSeatChanged'))
+  return true
+}
+export function ownDoorAccess(){
+  return ownDoorNearby(layout,camera.position.x,camera.position.z,offset)&&!table.busy&&!tea.busy&&!delivery.placing&&!seated()
+}
 export function canWalkEntry(host){
   const slot=layout?.plates.get(String(host))
   return slot!=null&&nearDoor(camera.position.x,camera.position.z,offset,slot)&&!table.busy&&!tea.busy&&!delivery.placing
 }
 export function enterHouse(){
   if(!layout)return false
+  communityLevel=0
   taxi.abort()
   delete camera.userData.seat
   windowOpen=true
@@ -670,7 +760,7 @@ build(door,b=>{
     for(const y of [.5,1.22,1.94])jewel(b,.18+i*.36,y,s*.102,.148,i%2?blue:dark)
   }
 })
-export const delivery=mail(scene,camera,canvas)
+export const delivery=mail(scene,camera,canvas,()=>activeView)
 const sky=heavens(scene)
 let doorOpen=false,windowOpen=true
 export function setMayorState(data){
@@ -684,7 +774,7 @@ export function setMayorState(data){
     // Land at a free public road point instead of inside a solid object.
     const x=Math.max(layout.left*10-3,Math.min(layout.right*10+3,camera.position.x+offset))
     for(const dx of [0,.8,-.8,1.6,-1.6,2.4,-2.4]){
-      if(free(x+dx-offset,8)){camera.position.set(x+dx-offset,1.59,8);break}
+      if(free(x+dx-offset,8)){communityLevel=0;camera.position.set(x+dx-offset,1.59,8);break}
     }
   }
 }
@@ -695,6 +785,7 @@ export function mayorTeleport(x,z){
   const target=candidates.map(([dx,dz])=>[x+dx,z+dz]).find(([xx,zz])=>outdoorWalkable(xx,zz)&&free(xx-offset,zz))
   if(!target)return false
   taxi.abort();delete camera.userData.seat;pendingCampSeat=null
+  communityLevel=0
   camera.position.set(target[0]-offset,1.59,target[1])
   stream(true)
   document.dispatchEvent(new Event('campSeatChanged'))
@@ -702,34 +793,52 @@ export function mayorTeleport(x,z){
 }
 export function update(data){
   painted=false
+  const wasOpen=doorOpen
   doorOpen=!!data.doorOpen
   setMayorState(data)
+  const previousRoom=layout?.homeAt
   neighborhood(data)
+  setBuildState(data.snowman)
+  changeCompanion(data)
   applyHomeDecor(data)
+  if(wasOpen&&!doorOpen&&previousRoom===layout.homeAt&&!seated()){
+    const retreat=retreatFromClosedDoor(camera.position.x,camera.position.z)
+    if(retreat)camera.position.set(retreat.x,1.59,retreat.z)
+  }
   delivery.update(data.home===data.actor?data:{...data,inbox:[],mine:null,hidePrivate:true})
 }
 export function setDoorOpen(open){doorOpen=!!open;return doorOpen}
 export function toggle(which){
   if(which==='window')return windowOpen=!windowOpen
   // Opening is always safe; only prevent closing on the player's body.
-  if(doorOpen&&Math.abs(camera.position.z-3)<.27 && Math.abs(camera.position.x)<1)return null
+  if(doorOpen&&retreatFromClosedDoor(camera.position.x,camera.position.z))return null
   return doorOpen=!doorOpen
 }
-const advance=controls(canvas,camera,delivery,hit,free,()=>cinemaElevation(camera.position.x+offset,camera.position.z))
+const advance=controls(canvas,camera,delivery,hit,free,()=>cinemaElevation(camera.position.x+offset,camera.position.z)+communityGround(camera.position.x+offset,camera.position.z,communityLevel))
+export function communityLocation(){if(!layout||!communityInterior(camera.position.x+offset,camera.position.z))return null;return {floor:communityLevel,room:communityRoomAt(camera.position.x+offset,camera.position.z,communityLevel)?.id??'hall'}}
+export function communityLiftAvailable(){return !!layout&&!seated()&&!table.busy&&!tea.busy&&!delivery.placing&&communityInterior(camera.position.x+offset,camera.position.z)&&nearCommunityLift(camera.position.x+offset,camera.position.z)}
+export function communityGoFloor(floor){if(!communityLiftAvailable()||!Number.isInteger(floor)||floor<0||floor>=COMMUNITY_FLOORS.length)return false;communityLevel=floor;camera.position.set(COMMUNITY.liftX-offset,1.59+communityFloorHeight(floor),COMMUNITY.liftZ);camera.rotation.set(.03,0,0,'YXZ');document.dispatchEvent(new Event('campSeatChanged'));return true}
 const ray=new T.Raycaster()
 function hit(x,y,expected){
   if(camera.userData.taxiRide)return
+  if(expected==='door'&&ownDoorAccess()){canvas.dispatchEvent(new CustomEvent('use',{detail:'door'}));return}
   const action=delivery.aim(x,y)
   if(delivery.placing || (windowOpen && action)){
     if(action&&(!expected||action.split(':')[0]===expected))canvas.dispatchEvent(new CustomEvent('use',{detail:action}))
     return
   }
-  ray.setFromCamera({x:x/innerWidth*2-1,y:1-y/innerHeight*2},camera)
+  ray.setFromCamera({x:x/innerWidth*2-1,y:1-y/innerHeight*2},activeView)
   for(const h of ray.intersectObjects(scene.children)){
+    if(activeView!==camera)h.distance=camera.position.distanceTo(h.point)
     if(!h.object.visible || h.object.parent.visible===false || h.object.parent.parent?.visible===false)continue
     for(let o=h.object;o;o=o.parent){
       if(o.userData.action){
-        const action=o.userData.action
+        let action=o.userData.action
+        if(o.userData.seatIds){
+          const slots=o.userData.seatIds.map(campSeat).filter(s=>s&&!snowPeers.some(p=>p.campSeat===s.id))
+          slots.sort((a,b)=>Math.abs(a.x-h.point.x-offset)-Math.abs(b.x-h.point.x-offset))
+          if(slots.length)action='campSeat:'+slots[0].id
+        }
         if(expected&&action.split(':')[0]!==expected&&!(expected==='door'&&action.startsWith('entry:')))return
         if(['hafez','anar','orange','nuts','seeds','melon','cake','stove'].includes(action) && h.distance>3.5)return
         if(['hafez','anar','orange','nuts','seeds','melon','cake'].includes(action) && (tea.busy||!table.take(o)))return
@@ -746,14 +855,23 @@ function hit(x,y,expected){
           table.counter.copy(counter)
         }
         if(action.startsWith('campSeat:')&&h.distance>3.7)return
+        if(action.startsWith('libraryBook:')&&(communityLocation()?.room!=='library'||communityLevel!==1||h.distance>3.7))return
+        if(action==='communityMayor'&&(communityLevel!==1||communityLocation()?.room!=='mayor'||h.distance>3.5))return
         if(action==='sit'){
           if(camera.position.y>1.63 || camera.userData.seat || h.distance>3.7)return
           const target=o.getWorldPosition(new T.Vector3())
-          const outside=target.z>4
-          target.y=outside?1.39:1.24
-          target.x+=.12*o.userData.facing
-          camera.userData.seat={origin:camera.position.clone(),target}
-          camera.rotation.set(outside?-.09:-.18,-o.userData.facing*Math.PI/2,0,'YXZ')
+          if(target.z<3.35){
+            if(camera.position.z>=3.35)return
+            const slots=homeSofaSeats(layout?.home).filter(s=>Math.sign(s.x)===Math.sign(target.x)&&!snowPeers.some(p=>p.home===s.home&&p.campSeat===s.id))
+            slots.sort((a,b)=>Math.abs(a.z-h.point.z)-Math.abs(b.z-h.point.z))
+            if(slots.length)action='campSeat:'+slots[0].id
+            else return
+          }else{
+            target.y=1.39
+            target.x+=.12*o.userData.facing
+            camera.userData.seat={origin:camera.position.clone(),target}
+            camera.rotation.set(-.09,-o.userData.facing*Math.PI/2,0,'YXZ')
+          }
         }
         if(action==='sugar' && (h.distance>3.4||table.busy||!tea.sweeten(o)))return
         if(action==='tea' && (h.distance>3.4||table.busy||!tea.drink(o)))return
@@ -787,6 +905,8 @@ function guestExitDoor(){
 }
 function free(x,z,mayorMove=false){
   const powers=mayorMove?camera.userData.mayorPowers:null
+  const worldX=x+offset
+  if(communityLevel>0||z>12.24&&(communityArea(worldX,z)||communityInterior(camera.position.x+offset,camera.position.z)))return communityWalkable(worldX,z,communityLevel,!!camera.userData.mayorPowers)
   if(powers&&camera.position.z>=3.35){
     if((powers.fly||powers.noclip)&&z<3.35)return false
     if((powers.noclip||powers.fly&&camera.position.y>3)&&layout&&x>=woods[0].root.position.x+.5&&x<=woods[1].root.position.x-.5&&outdoorWalkable(x+offset,z))return true
@@ -799,7 +919,6 @@ function free(x,z,mayorMove=false){
     }
   }
   if(z< -2.26 || (z<3.32 && Math.abs(x)>4.09))return false
-  const worldX=x+offset
   const post=Math.round(worldX/10)
   if(post!==2&&(post-2)%3===0&&Math.abs(worldX-post*10-2.2)<.26&&Math.abs(z-4.52)<.26)return false
   if(layout&&(x<woods[0].root.position.x+.5||x>woods[1].root.position.x-.5))return false
@@ -812,12 +931,16 @@ function free(x,z,mayorMove=false){
   if(z>(Math.abs(x-market)<9.36?19.39:12.24))return false
   const passage=doorOpen||guestExitDoor()
   if(Math.abs(z-3)<.28 && (!passage||Math.abs(x)>.68))return false
+  // Keep the real doorway corridor clear even when decorative solids overlap.
+  // Only the active room's open doorway qualifies; guest authorization is unchanged.
+  if(doorwayPassage(x,z,passage))return true
   if(passage && Math.abs(x+.9)<.24 && z>2.8 && z<5)return false
   if(customBlocked(x,z))return false
   return !obstacles.some(([a,b,w,d])=>Math.abs(x-a)<w&&Math.abs(z-b)<d)
 }
 const taxi=taxiController(scene,camera,()=>offset,free,message=>document.dispatchEvent(new CustomEvent('taxiNote',{detail:message})),name=>document.dispatchEvent(new CustomEvent('gameSound',{detail:name})))
-window.addEventListener('offline',()=>taxi.abort())
+// A short connection outage does not cancel the local taxi trip. The next
+// authenticated presence frame reconciles it with the server.
 document.addEventListener('visibilitychange',()=>{if(document.hidden)taxi.abort()})
 camera.position.set(0,1.59,2.17)
 camera.rotation.x=-.164
@@ -832,17 +955,183 @@ resize()
 let serverOffset=0
 export function syncTime(ms){serverOffset=ms-Date.now()}
 const readClock=ticker(),displayTime=document.querySelector('#time')
+// A single instanced mesh stores short-lived tracks in world coordinates.
+// Footprints are decorative, do not write to storage, and never affect physics.
+const footprintMesh=new T.InstancedMesh(new T.PlaneGeometry(.14,.28),new T.MeshBasicMaterial({color:0x7082aa,transparent:true,opacity:.30,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}),160)
+footprintMesh.count=0;footprintMesh.frustumCulled=false;footprintMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);scene.add(footprintMesh)
+const footprintMarks=[],footprintObject=new T.Object3D();let footprintSide=1,walkDistance=0,previousFoot=null,lastFootCount=-1,lastFootOffset=null
+function leaveFootprint(x,z,yaw,actor){
+  if(!prefs.motion||!outdoorWalkable(x,z)||Math.abs(z-roadCenter(x))<2.15)return
+  const side=actor==null?(footprintSide*=-1):((Math.floor(performance.now()/300)+actor)%2?1:-1)
+  const px=x+Math.cos(yaw)*side*.105,pz=z-Math.sin(yaw)*side*.105
+  if(!outdoorWalkable(px,pz))return
+  footprintMarks.push({x:px,z:pz,yaw,until:performance.now()+24000})
+  if(footprintMarks.length>160)footprintMarks.shift()
+  lastFootCount=-1
+}
+document.addEventListener('remoteStep',e=>{const p=e.detail;if(p.home==null&&Number.isFinite(p.x)&&Number.isFinite(p.z))leaveFootprint(p.x,p.z,p.yaw,p.actor)})
+function tickFootprints(){
+  const x=camera.position.x+offset,z=camera.position.z,now=performance.now(),grounded=!paused()&&!seated()&&!camera.userData.taxiRide&&camera.position.y<1.78&&z>=3.35
+  if(grounded&&previousFoot){const d=Math.hypot(x-previousFoot.x,z-previousFoot.z);if(d<.8)walkDistance+=d;else walkDistance=0;if(walkDistance>.72){walkDistance=0;leaveFootprint(x,z,camera.rotation.y,null)}}else walkDistance=0
+  previousFoot=grounded?{x,z}:null
+  while(footprintMarks.length&&footprintMarks[0].until<=now)footprintMarks.shift()
+  footprintMesh.visible=prefs.motion&&z>=3.35
+  if(lastFootCount===footprintMarks.length&&lastFootOffset===offset)return
+  lastFootCount=footprintMarks.length;lastFootOffset=offset
+  footprintMarks.forEach((m,i)=>{footprintObject.position.set(m.x-offset,.105,m.z);footprintObject.rotation.set(-Math.PI/2,0,-m.yaw);footprintObject.updateMatrix();footprintMesh.setMatrixAt(i,footprintObject.matrix)})
+  footprintMesh.count=footprintMarks.length;footprintMesh.instanceMatrix.needsUpdate=true
+}
+const photoCamera=new T.PerspectiveCamera(60,1,.04,80)
+let photoSession=null,photoJob=null
+function photoAnchor(){
+  const p=camera.position,seat=seated(),ground=seat?(camera.userData.seat?.campSeat?.startsWith('community-')?communityFloorHeight(communityLevel)+.18:0):Math.max(0,p.y-1.59)
+  return {x:p.x,y:ground+(seat?1.03:1.24),z:p.z,ground}
+}
+function photoAllowed(anchor,p){
+  const outside=anchor.z>=3.35
+  if(p.y<.35||p.y>(outside?11:2.79))return false
+  if(outside){if(p.z<3.45||!outdoorWalkable(p.x+offset,p.z))return false
+    if(communityInterior(anchor.x+offset,anchor.z)&&!communityWalkable(p.x+offset,p.z,communityLevel,!!camera.userData.mayorPowers))return false}
+  else if(Math.abs(p.x)>4.02||p.z< -2.05||p.z>3.1)return false
+  // Do not orbit through walls/furniture. An obstacle already containing the
+  // subject (e.g. a seat) is ignored so the camera can move away from it.
+  const blocks=([x,z,w,d])=>Math.abs(p.x-x)<w+.08&&Math.abs(p.z-z)<d+.08&&!(Math.abs(anchor.x-x)<w&&Math.abs(anchor.z-z)<d)
+  return !obstacles.some(blocks)&&!customBounds.some(blocks)
+}
+export function beginGroupPhoto(person){
+  if(photoSession||!layout||paused()||document.hidden||delivery.placing||camera.userData.taxiRide||table.busy||tea.busy)return null
+  const anchor=photoAnchor(),allowed=p=>photoAllowed(anchor,p)
+  const orbit=initialPhotoOrbit(anchor,camera.rotation.y,allowed)
+  const pose=photoCameraPose(anchor,orbit,allowed)
+  if(pose.distance<1.15)return null
+  const avatar=photoAvatar(scene,person)
+  photoSession={avatar,orbit,pose,anchor,offset,homeAt:layout.homeAt,outside:anchor.z>=3.35}
+  return {...orbit}
+}
+export function changeGroupPhoto(change){
+  if(!photoSession)return null
+  const orbit=photoOrbit(photoSession.orbit,change),anchor=photoAnchor()
+  const pose=photoCameraPose(anchor,orbit,p=>photoAllowed(anchor,p))
+  // Retain the last usable view instead of putting the camera in the avatar.
+  if(pose.distance>=1.15)Object.assign(photoSession,{orbit,pose,anchor,offset})
+  return {...photoSession.orbit}
+}
+export function endGroupPhoto(){
+  if(photoJob){clearTimeout(photoJob.timer);photoJob.reject(Error('عکس لغو شد.'));photoJob=null}
+  if(photoSession){discard(photoSession.avatar.root);photoSession=null}
+}
+export function captureGroupPhoto(){
+  if(!photoSession||photoJob||paused()||document.hidden)return Promise.reject(Error('دوربین آماده نیست.'))
+  return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>{if(photoJob?.resolve===resolve){photoJob=null;reject(Error('ثبت عکس انجام نشد.'))}},3000)
+    photoJob={resolve,reject,timer}
+  })
+}
+function renderGroupPhoto(){
+  const session=photoSession,anchor=photoAnchor(),avatar=session.avatar
+  avatar.root.position.set(anchor.x,anchor.ground,anchor.z)
+  avatar.body.rotation.y=camera.rotation.y+Math.PI
+  const sit=seated();avatar.body.position.y=sit?-.15:0
+  for(const {limb,arm} of avatar.limbs)limb.rotation.x=sit?(arm?-.31:-1.35):0
+  if(session.offset!==offset||Math.hypot(anchor.x-session.anchor.x,anchor.y-session.anchor.y,anchor.z-session.anchor.z)>.03){
+    const allowed=p=>photoAllowed(anchor,p)
+    let orbit=session.orbit,pose=photoCameraPose(anchor,orbit,allowed)
+    if(pose.distance<1.15){orbit=initialPhotoOrbit(anchor,camera.rotation.y,allowed);pose=photoCameraPose(anchor,orbit,allowed)}
+    if(pose.distance<1.15){endGroupPhoto();document.dispatchEvent(new Event('groupPhotoEnded'));drawWorld(prefs.quality);return}
+    Object.assign(session,{orbit,pose,anchor,offset})
+  }
+  const pose=session.pose
+  if(photoCamera.aspect!==camera.aspect){photoCamera.aspect=camera.aspect;photoCamera.updateProjectionMatrix()}
+  photoCamera.position.set(pose.x,pose.y,pose.z)
+  photoCamera.lookAt(anchor.x,anchor.y,anchor.z)
+  photoCamera.updateMatrixWorld()
+  const snowVisible=snowHand.visible
+  palmLayer.visible=false
+  snowHand.visible=false
+  try{
+    drawWorld(prefs.quality,photoCamera)
+    if(photoJob){
+      const job=photoJob;photoJob=null;clearTimeout(job.timer)
+      // Copy the rendered framebuffer during the same frame; WebGL may clear
+      // its drawing buffer after compositing. The UI never enters this canvas.
+      try{
+        const snapshot=document.createElement('canvas');snapshot.width=canvas.width;snapshot.height=canvas.height
+        const context=snapshot.getContext('2d')
+        if(!context)throw Error('ساخت تصویر ممکن نشد.')
+        context.drawImage(canvas,0,0)
+        snapshot.toBlob(blob=>blob?job.resolve({blob,selfIncluded:true}):job.reject(Error('ساخت فایل عکس ناموفق بود.')),'image/png')
+      }catch(e){job.reject(e)}
+    }
+  }finally{snowHand.visible=snowVisible;palmLayer.visible=true}
+}
 let last=0
 let elapsed=0,painted=false
 window.addEventListener("resize",()=>painted=false)
+const playCamera=new T.PerspectiveCamera(64,1,camera.near,camera.far)
+let activeView=camera,observerId,viewDistance=0,lastMode=0
+const previousPlayer=new T.Vector3(),aimPoint=new T.Vector3()
+function renderPlayerView(dt,still){
+  const mode=prefs.view
+  if(!localStyle||!layout||!(mode===2||mode===3)||camera.userData.taxiRide||delivery.placing||delivery.carrying||packedSnow||releaseTime>0||table.busy||tea.busy){
+    viewDistance=lastMode=0;observerId=null
+    return false
+  }
+  const anchor=photoAnchor(),yaw=camera.rotation.y
+  const insideHall=communityInterior(anchor.x+offset,anchor.z)
+  const allowed=p=>photoAllowed(anchor,p)&&communityInterior(p.x+offset,p.z)===insideHall
+  const other=mode===2&&observerView(anchor,people.visiblePeers(),communityLevel,observerId,allowed)
+  const pose=other||playView(anchor,yaw,camera.rotation.x,mode,allowed)
+  const observer=pose.observer
+  if(pose.distance<1.12){viewDistance=lastMode=0;observerId=null;return false}
+  const reset=lastMode!==mode||observerId!==observer?.actor
+  observerId=observer?.actor
+  lastMode=mode
+  if(!playerModel){
+    playerModel=photoAvatar(scene,localStyle)
+    playerModel.root.traverse(o=>{o.raycast=()=>{}})
+    if(playerModel.friend)playerModel.friend.pet.visible=false
+  }
+  const model=playerModel,sit=seated(),pos=camera.position
+  const gap=Math.hypot(pos.x-previousPlayer.x,pos.z-previousPlayer.z)
+  previousPlayer.copy(pos)
+  const stride=still||sit||reset||gap>.9?0:Math.min(1,gap/Math.max(.001,dt)/3)
+  model.phase+=stride*dt*10
+  model.root.position.set(anchor.x,anchor.ground,anchor.z)
+  model.body.rotation.y=yaw+Math.PI
+  model.body.position.y=sit?-.15:0
+  model.head.rotation.x=-camera.rotation.x*.48
+  for(const {limb,arm,s} of model.limbs)limb.rotation.x=sit?(arm?-.31:-1.35):s*(arm?1:-1)*.52*stride*Math.sin(model.phase)
+  if(playCamera.aspect!==camera.aspect){playCamera.aspect=camera.aspect;playCamera.updateProjectionMatrix()}
+  // Pull in instantly at a wall, then ease back when the path clears.
+  viewDistance=reset||still||observer?pose.distance:Math.min(pose.distance,T.MathUtils.damp(viewDistance,pose.distance,9,dt))
+  aimPoint.set(anchor.x,anchor.y,anchor.z)
+  playCamera.position.set(pose.x,pose.y,pose.z).sub(aimPoint).multiplyScalar(viewDistance/pose.distance).add(aimPoint)
+  if(mode===3)aimPoint.y+=Math.min(.33,viewDistance*.11)
+  playCamera.lookAt(aimPoint)
+  playCamera.updateMatrixWorld()
+  activeView=playCamera
+  model.root.visible=true
+  if(observer)observer.root.visible=false
+  try{drawWorld(prefs.quality,playCamera)}
+  finally{
+    model.root.visible=false
+    if(observer)observer.root.visible=true
+  }
+  return true
+}
 renderer.setAnimationLoop(now=>{
   const dt=Math.max(0,Math.min(.12,(now-last)/1000)),still=!prefs.motion
   last=now
+  if(photoSession&&(paused()||document.hidden||!layout||layout.homeAt!==photoSession.homeAt||(camera.position.z>=3.35)!==photoSession.outside)){
+    endGroupPhoto();document.dispatchEvent(new Event('groupPhotoEnded'))
+  }
+  if(document.querySelector('#homeEditor[open]')){painted=false;return}
   if(paused()&&painted)return
   painted=paused()
   if(!paused())elapsed+=dt*1000
   const ms=elapsed
   moveWoods(dt,still)
+  camera.userData.communityInside=communityArea(camera.position.x+offset,camera.position.z)&&camera.position.z>12.24
   advance(dt)
   if(!paused()&&!document.hidden)taxi.tick(dt,still)
   if(layout&&layout.homeAt!==layout.origin){
@@ -852,6 +1141,8 @@ renderer.setAnimationLoop(now=>{
   stream()
   otherTaxis.tick(dt,still)
   people.tick(dt,still)
+  companion.tick(dt,still,communityLevel===2?7.04:communityLevel*3.4+.12)
+  tickFootprints()
   tickSnow(dt)
   life.tick(ms*.001,still)
   table.tick(ms*.001,still)
@@ -868,8 +1159,13 @@ renderer.setAnimationLoop(now=>{
   const time=readClock(townTime)
   if(displayTime.textContent!==time.label)displayTime.textContent=time.label
   if(time.ring&&!paused()&&!document.hidden)document.dispatchEvent(new CustomEvent('gameSound',{detail:'tower'}))
+  weather?.snowBuild(snowStage(),buildState.until-realNow)
   weather?.(camera.position,still?0:ms*.001,time,table.fire.on,townView,realNow,sun.night)
   clock.value=still?0:ms*.001
-  drawWorld(prefs.quality)
-  if(!tea.busy&&!table.busy)delivery.overlay(renderer)
+  activeView=camera
+  if(photoSession)renderGroupPhoto()
+  else if(!renderPlayerView(dt,still)){
+    drawWorld(prefs.quality)
+    if(!tea.busy&&!table.busy)delivery.overlay(renderer)
+  }
 })

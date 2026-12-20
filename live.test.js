@@ -711,7 +711,7 @@ test('one camp destination, old square fires and all seats have stable valid pos
   assert.equal(SQUARE_FIRES.length,2)
   assert.equal(COMPLEX.seats.length,26)
   assert.equal(CINEMA_SEATS.length,17)
-  assert.equal(new Set(CAMP_SEATS.map(s=>s.id)).size,47)
+  assert.equal(new Set(CAMP_SEATS.map(s=>s.id)).size,51)
   assert.deepEqual([1,2,3].map(row=>CINEMA_SEATS.filter(s=>s.row===row).length),[6,6,5])
   const {cinemaElevation}=await import('./street.js')
   assert.equal(new Set(CINEMA_SEATS.map(s=>[s.x,s.z].join())).size,17)
@@ -856,7 +856,7 @@ test('shared game dialogs write their title and content only inside the actual d
   const title={},content={},installGate={innerHTML:'install preserved'},submit={},close={},alert={},form={},dialog={dataset:{},open:false,querySelector:()=>alert,showModal(){this.open=true},close(){this.open=false}}
   let unlocked=0,saved=false
   const fn=source.slice(source.indexOf('let dialogRevision=0'),source.indexOf("$('#close').onclick"))
-  const ctx={dialog,dialogTitle:title,dialogContent:content,form,busy:false,$:id=>id==='#submit'?submit:id==='#close'?close:installGate,unlockForUI:()=>unlocked++,FormData:class{},sync:async()=>{}}
+  const ctx={doorRevision:0,dialog,dialogTitle:title,dialogContent:content,form,busy:false,$:id=>id==='#submit'?submit:id==='#close'?close:installGate,unlockForUI:()=>unlocked++,FormData:class{},sync:async()=>{}}
   runInNewContext(fn,ctx)
   for(const [name,markup] of [['chat','<textarea name="text"></textarea>'],['gift','<input name="gift">'],['letter','<textarea name="body"></textarea>'],['inventory','<div id="inventory"></div>']]){
     ctx.show(name,markup,'send',async()=>{saved=true})
@@ -1153,7 +1153,7 @@ test('dialog save disables duplicate submission and restores controls after fail
   const s=readFileSync(new URL('./ui.js',import.meta.url),'utf8')
   const src=s.slice(s.indexOf('let dialogRevision=0'),s.indexOf("$('#close').onclick"))
   const title={},content={},submit={},close={},alert={},form={},dialog={dataset:{},open:false,querySelector:()=>alert,showModal(){this.open=true},close(){this.open=false}}
-  const ctx={dialog,dialogTitle:title,dialogContent:content,form,busy:false,$:id=>id==='#submit'?submit:close,unlockForUI(){},FormData:class{},sync:async()=>{},note(){}}
+  const ctx={doorRevision:0,dialog,dialogTitle:title,dialogContent:content,form,busy:false,$:id=>id==='#submit'?submit:close,unlockForUI(){},FormData:class{},sync:async()=>{},note(){}}
   runInNewContext(src,ctx)
   let calls=0,reject
   ctx.show('test','body','save',()=>{calls++;return new Promise((resolve,r)=>{reject=r})})
@@ -1271,7 +1271,7 @@ test('both square fires and the camp use the same batched detailed fire and actu
   const v=read('./village.js'),m=read('./models.js'),f=v.slice(v.indexOf('function campScene('),v.indexOf('export function landscape'))
   assert.match(v,/SQUARE_FIRES\.map\(camp=>campScene/)
   assert.match(v,/const fire=campScene\(land,\{x:c.x,z:c.z-2,kind:'rug',seats:\[\],large:true\}/)
-  assert.match(f,/new T\.InstancedMesh\(geometry,material,flameCount\)/)
+  assert.match(f,/new T\.InstancedMesh\(hearthShape,hearthFire,flameCount\)/)
   assert.match(f,/new T\.InstancedMesh\(geometry,material,sparkCount\)/)
   assert.match(f,/mist\(root,smokeCount/)
   assert.match(f,/smoke\.count=t\?smokeCount:0/)
@@ -1317,7 +1317,7 @@ test('winter snowfall remains bounded, varied and stable across world rebases',a
   const {runInNewContext}=await import('node:vm')
   const s=readFileSync(new URL('./village.js',import.meta.url),'utf8')
   // Imports are stripped from the isolated VM, so provide the exact world constant.
-  const ctx={CINEMA_AREA:{x:-12,z:31}}
+  const ctx={CINEMA_AREA:(await import("./city.js")).CINEMA_AREA,COMMUNITY:(await import("./community.js")).COMMUNITY}
   runInNewContext(s.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'\nthis.pose=snowflakePose',ctx)
   const sizes=new Set()
   for(const px of [-10000000,-1000,0,1000,10000000])for(const time of [0,1.3,1e7]){
@@ -1768,6 +1768,733 @@ test('3D home studio shares furniture geometry, has responsive visual selection 
   assert.match(d,/export function createFurnitureModel/)
   assert.match(css,/#homeScene\{position:absolute/)
   assert.match(e,/studio\?\.close\(\);preview\(null\)/)
+})
+test('mayor command API persists before acknowledgement and rehydrates from storage',async()=>{
+  const {createHash}=await import('node:crypto')
+  const token=crypto.randomUUID(),hash=createHash('sha256').update('Bearer '+token).digest('hex')
+  let world=[{actor:101,name:'سپهر',personal:true,hash,inbox:[],sent:[]}],version=1,writes=0
+  const read=async key=>key==='village-v1.json'?{blob:{etag:'W/"v'+version+'"'},stream:JSON.stringify(world)}:null
+  const write=async(key,data,options)=>{
+    assert.equal(key,'village-v1.json')
+    assert.equal(options.ifMatch,'"v'+version+'"')
+    world=JSON.parse(data);version++;writes++
+  }
+  const handler=createHandler({read,write,wait:async()=>{}})
+  async function call(body){
+    const res={code:200,setHeader(){},status(code){this.code=code;return this},json(body){this.body=body;return this},end(){return this}}
+    await handler({method:'POST',headers:{authorization:'Bearer '+token},body},res)
+    return res
+  }
+  const powers={fly:true,noclip:true,invisible:true,speed:3,jump:2,altitude:6,taxi:false}
+  const command=await call({action:'mayorCommand',command:'powers',requestId:crypto.randomUUID(),powers})
+  assert.equal(command.code,200);assert.equal(command.body.committed,true);assert.equal(writes,1)
+  assert.deepEqual(world[0].townSettings.powers,powers)
+  assert.equal(world[0].townSettings.revision,1)
+  const status=await call({action:'mayorStatus'})
+  assert.equal(status.body.revision,1);assert.deepEqual(status.body.powers,powers)
+  assert.equal(status.body.audit.length,1)
+  const state=await call({action:'state'})
+  assert.deepEqual(state.body.mayorPowers,powers)
+})
+
+test('concurrent mayor commands preserve both settings and both audit entries',async()=>{
+  const {createHash}=await import('node:crypto')
+  const token=crypto.randomUUID(),hash=createHash('sha256').update('Bearer '+token).digest('hex')
+  let world=[{actor:101,name:'سپهر',personal:true,hash,inbox:[],sent:[]}],version=1,initialReads=0,writes=0,conflicts=0,release
+  const barrier=new Promise(resolve=>{release=resolve})
+  const read=async key=>{
+    if(key!=='village-v1.json')return null
+    const snapshot={blob:{etag:'W/"v'+version+'"'},stream:JSON.stringify(world)}
+    if(initialReads<2){initialReads++;if(initialReads===2)release();await barrier}
+    return snapshot
+  }
+  const write=async(key,data,options)=>{
+    if(options.ifMatch!=='"v'+version+'"'){conflicts++;const e=Error('ETag mismatch');e.name='BlobPreconditionFailedError';throw e}
+    world=JSON.parse(data);version++;writes++
+  }
+  const handler=createHandler({read,write,wait:async()=>{}})
+  async function call(body){
+    const res={code:200,setHeader(){},status(code){this.code=code;return this},json(body){this.body=body;return this},end(){return this}}
+    await handler({method:'POST',headers:{authorization:'Bearer '+token},body},res);return res
+  }
+  const [a,b]=await Promise.all([
+    call({action:'mayorCommand',command:'powers',requestId:crypto.randomUUID(),powers:{speed:3,fly:true}}),
+    call({action:'mayorCommand',command:'weather',requestId:crypto.randomUUID(),value:'heavy'})
+  ])
+  assert.equal(a.code,200);assert.equal(b.code,200)
+  assert.equal(world[0].townSettings.powers.speed,3)
+  assert.equal(world[0].townSettings.powers.fly,true)
+  assert.equal(world[0].townSettings.weather,'heavy')
+  assert.equal(world[0].townSettings.revision,2)
+  assert.equal(world[0].townSettings.audit.length,2)
+  assert.equal(writes,2);assert.equal(conflicts,1)
+})
+
+test('mayor API never acknowledges a command when persistent storage fails',async()=>{
+  const {createHash}=await import('node:crypto')
+  const token=crypto.randomUUID(),hash=createHash('sha256').update('Bearer '+token).digest('hex')
+  const original=[{actor:101,name:'سپهر',personal:true,hash,inbox:[],sent:[]}]
+  const handler=createHandler({read:async key=>key==='village-v1.json'?{blob:{etag:'"v1"'},stream:JSON.stringify(original)}:null,write:async()=>{throw Error('offline')}})
+  const res={code:200,setHeader(){},status(code){this.code=code;return this},json(body){this.body=body;return this},end(){return this}}
+  await handler({method:'POST',headers:{authorization:'Bearer '+token},body:{action:'mayorCommand',command:'powers',requestId:crypto.randomUUID(),powers:{fly:true}}},res)
+  assert.equal(res.code,503);assert.equal(res.body.code,'STORAGE_UNAVAILABLE')
+  assert.equal(original[0].townSettings,undefined)
+})
+
+
+test('real mayor panel controls save automatically, refresh saves drafts, closing waits and reopening restores persisted powers',async()=>{
+  const {mayorPanel}=await import('./mayor-panel.js')
+  const {normalizePowers}=await import('./mayor.js')
+  const {createHash}=await import('node:crypto')
+  const token=crypto.randomUUID(),hash=createHash('sha256').update('Bearer '+token).digest('hex')
+  let world=[{actor:101,name:'سپهر',personal:true,hash,inbox:[],sent:[]}],version=1,commands=0,fail=false,holdStatus=true,releaseStatus
+  const handler=createHandler({
+    read:async key=>key==='village-v1.json'?{stream:JSON.stringify(world),blob:{etag:'"v'+version+'"'}}:null,
+    write:async(key,body)=>{if(fail)throw Error('offline');world=JSON.parse(body);version++},
+    wait:async()=>{}
+  })
+  async function api(action,data={}){
+    const res={code:200,setHeader(){},status(code){this.code=code;return this},json(body){this.body=body;return this},end(){return this}}
+    if(action==='mayorCommand')commands++
+    await handler({method:'POST',headers:{authorization:'Bearer '+token},body:{...data,action}},res)
+    if(action==='mayorStatus'&&holdStatus){holdStatus=false;await new Promise(r=>{releaseStatus=r})}
+    if(res.code>=400)throw Error('storage error')
+    return res.body
+  }
+  const nodes=new Map(),events={},oldDocument=globalThis.document,oldInterval=globalThis.setInterval
+  function element(){return {value:'',checked:false,hidden:false,append(){},replaceChildren(){},setAttribute(){}}}
+  const panel={...element(),open:false,querySelector(s){if(!nodes.has(s))nodes.set(s,element());return nodes.get(s)},querySelectorAll(){return []},
+    showModal(){this.open=true},close(){this.open=false;events.close?.()},addEventListener(n,f){events[n]=f}}
+  let current=await api('state'),applied
+  globalThis.document={querySelector:s=>s==='#mayorPanel'?panel:null,createElement:element,createElementNS:element}
+  globalThis.setInterval=()=>0
+  try{
+    const civic=mayorPanel({api,eligible:()=>true,teleport:()=>true,refreshState:async()=>{},applyState:m=>{applied=m;current={...current,mayorPowers:m.powers,town:m.town}},unlock(){},lock(){},titles:[],notify(){},callTaxi(){},currentState:()=>current})
+    const q=s=>panel.querySelector(s)
+    civic.open()
+    q('#mpFly').checked=true;q('#mpFly').oninput();await q('#mpFly').onchange()
+    assert.equal(world[0].townSettings.powers.fly,true)
+    assert.equal(commands,1)
+    // The delayed status was read before the write; it may not restore old powers.
+    releaseStatus?.();await Promise.resolve();await Promise.resolve()
+    q('#mpSpeed').value='3';q('#mpSpeed').oninput()
+    await q('#mpRefresh').onclick()
+    assert.equal(world[0].townSettings.powers.speed,3)
+    q('#mpJump').value='2.5';q('#mpJump').oninput()
+    await q('#mayorClose').onclick()
+    assert.equal(panel.open,false)
+    assert.equal(world[0].townSettings.powers.jump,2.5)
+    assert.equal(applied.powers.jump,2.5)
+    current=await api('state');civic.open()
+    assert.equal(Number(q('#mpSpeed').value),3);assert.equal(q('#mpFly').checked,true)
+    q('#mpAltitude').value='7';q('#mpAltitude').oninput()
+    fail=true;await q('#mayorClose').onclick()
+    assert.equal(panel.open,true);assert.equal(Number(q('#mpAltitude').value),7)
+    assert.notEqual(world[0].townSettings.powers.altitude,7)
+    fail=false;await q('#mayorClose').onclick()
+    assert.equal(panel.open,false);assert.equal(world[0].townSettings.powers.altitude,7)
+    current=await api('state');civic.open();await q('#mpReset').onclick()
+    assert.deepEqual(world[0].townSettings.powers,normalizePowers())
+    assert.deepEqual((await api('state')).mayorPowers,normalizePowers())
+    assert.equal(world[0].townSettings.audit.length,5)
+  }finally{globalThis.document=oldDocument;globalThis.setInterval=oldInterval}
+})
+
+test('municipal UI rejects stale responses after a newer server revision',async()=>{
+  const {acceptsMunicipalRevision}=await import('./mayor-panel.js')
+  assert.equal(acceptsMunicipalRevision(4,4),true)
+  assert.equal(acceptsMunicipalRevision(4,5),true)
+  assert.equal(acceptsMunicipalRevision(4,3),false)
+  assert.equal(acceptsMunicipalRevision(4,undefined),false)
+  assert.equal(acceptsMunicipalRevision(4,4.5),false)
+})
+
+test('owner doorway access works for new and distant plates without admitting other houses',async()=>{
+  const {street,ownDoorNearby,doorwayPassage}=await import('./street.js')
+  const homes=Object.fromEntries(Array.from({length:160},(_,i)=>[101+i,'خانه '+(101+i)]))
+  for(const actor of [101,102,115,116,117,130,159,260]){
+    const data={live:true,actor,home:actor,homes,themes:{},doors:{}}
+    const layout=street(data),offset=layout.origin*10
+    assert.equal(ownDoorNearby(layout,0,3.8,offset),true)
+    assert.equal(ownDoorNearby(layout,0,2.2,offset),true)
+    assert.equal(ownDoorNearby(layout,10,3.8,offset),false)
+    assert.equal(ownDoorNearby(layout,0,8,offset),false)
+    assert.equal(ownDoorNearby(street({...data,home:actor===101?102:101}),0,3.8,offset),false)
+    assert.equal(doorwayPassage(0,3,true),true)
+    assert.equal(doorwayPassage(0,3,false),false)
+    assert.equal(doorwayPassage(.8,3,true),false)
+  }
+})
+
+
+test('safe interior recovery is owner-only and avoids doorway clipping',async()=>{
+  const {street,ownInteriorSpawn,retreatFromClosedDoor}=await import('./street.js')
+  const homes={101:'سپهر',117:'آوا',160:'کیان'}
+  for(const actor of [101,117,160]){
+    const layout=street({live:true,actor,home:actor,homes,themes:{}})
+    assert.deepEqual(ownInteriorSpawn(layout,layout.homeAt*10),{x:0,y:1.59,z:2.1})
+    const guest=street({live:true,actor,home:actor===101?117:101,homes,themes:{}})
+    assert.equal(ownInteriorSpawn(guest,guest.homeAt*10),null)
+  }
+  assert.deepEqual(retreatFromClosedDoor(.4,2.9),{x:0,z:2.48})
+  assert.deepEqual(retreatFromClosedDoor(-.4,3.2),{x:0,z:3.72})
+  assert.equal(retreatFromClosedDoor(2,3),null)
+  assert.equal(retreatFromClosedDoor(0,2.1),null)
+})
+
+
+test('interaction UI applies confirmed gifts locally and queues door changes without blocking input',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const source=readFileSync(new URL('./ui.js',import.meta.url),'utf8')
+  assert.ok(source.includes('patchInbox(id,{opened:1})'))
+  assert.ok(source.includes('patchInbox(id,{opened:old})'))
+  assert.ok(source.includes('while(desiredDoor!==null'))
+  assert.ok(source.includes('desiredDoor=open'))
+  assert.ok(source.includes('delivery.update(state);inventory()'))
+})
+
+
+test('expanded emote catalog is validated and replicated with distinct avatar poses',async()=>{
+  const {EMOTES,extraEmotePose}=await import('./street.js')
+  const {updatePresence}=await import('./presence.js')
+  assert.equal(Object.keys(EMOTES).length,17)
+  const distinct=new Set()
+  for(const kind of Object.keys(EMOTES)){
+    const a=updatePresence([],{actor:1,name:'A'},{x:0,z:6,yaw:0,emote:kind},10000)
+    assert.equal(a.rows[0].emote.kind,kind)
+    const b=updatePresence(a.rows,{actor:2,name:'B'},{x:0,z:6,yaw:0},11000)
+    assert.equal(b.players[0].emote.kind,kind)
+    const poses=[.3,1.1,2.7].map(t=>extraEmotePose(kind,t))
+    if(poses[0]){distinct.add(JSON.stringify(poses));assert.equal(extraEmotePose(kind,1,true).lift,0);assert.equal(extraEmotePose(kind,1,true).leg,0)}
+  }
+  assert.equal(distinct.size,12)
+  const hidden=updatePresence([],{actor:1,name:'A',mayor:true,powers:{invisible:true}},{x:0,z:6,yaw:0,emote:'heart'},10000)
+  assert.equal(hidden.rows[0].emote,undefined)
+  for(const kind of ['__proto__','constructor','invalid'])assert.equal(updatePresence([],{actor:1,name:'A'},{x:0,z:6,yaw:0,emote:kind},10000).rows[0].emote,undefined)
+})
+
+
+test('all emotes use unique vector icons and plain text labels',async()=>{
+  const {EMOTES}=await import('./street.js')
+  const {readFileSync}=await import('node:fs')
+  const source=readFileSync(new URL('./ui.js',import.meta.url),'utf8')
+  const match=source.match(/const emoteIcons=Object\.freeze\(([^\n]+)\)/)
+  assert.ok(match)
+  const icons=JSON.parse(match[1])
+  assert.deepEqual(Object.keys(icons).sort(),Object.keys(EMOTES).sort())
+  assert.equal(new Set(Object.values(icons)).size,17)
+  for(const [id,label] of Object.entries(EMOTES)){assert.match(icons[id],/<(?:path|circle) /);assert.doesNotMatch(label,/\p{Extended_Pictographic}/u)}
+  assert.ok(source.includes('emoteIcon(id)'))
+})
+
+
+test('original wardrobe restores all 45 looks and persists only authenticated selections',async()=>{
+  const {appearance,validLook}=await import('./appearance.js')
+  const world=[]
+  const run=(hash,action,input={})=>change(world,hash,action,input,false,100000)?.data
+  const a=run('a','join',{name:'آوا'}),b=run('b','join',{name:'کیان'})
+  assert.equal(a.look,a.actor%5)
+  assert.equal(new Set(Array.from({length:45},(_,look)=>JSON.stringify(appearance({actor:101,look})))).size,45)
+  assert.equal(appearance({actor:101,look:22}).hat,1)
+  assert.equal(run('a','look',{look:22,actor:b.actor}).look,22)
+  assert.equal(run('a','state').look,22)
+  assert.equal(run('b','state').look,b.look)
+  for(const look of [-1,45,2.1,'22',null]){assert.equal(validLook(look),false);assert.equal(run('a','look',{look}),undefined)}
+  assert.equal(run('a','avatar',{avatar:{coat:1}}),undefined)
+  const legacy=world[0];legacy.avatar={coat:7};assert.equal(run('a','state').look,22)
+  run('a','look',{look:30});assert.equal(legacy.avatar,undefined)
+  assert.equal(run('a','state').look,30)
+})
+test('restored closet uses original 3D geometry and three original hat choices',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
+  const people=read('./people.js'),ui=read('./ui.js')
+  assert.ok(people.includes("['منگوله','گربه‌ای','گوش‌دار']"))
+  assert.ok(people.includes('b(s*.175,.43,0,.075,.05,.12,coat)'))
+  assert.ok(people.includes('b(s*.30,.055,0,.025,.104,.104,gold,0,0,.785)'))
+  assert.ok(people.includes('new T.WebGLRenderer({alpha:true,antialias:true})'))
+  assert.ok(ui.includes("api('look',{look})"))
+  assert.ok(!ui.includes('avatar-editor'))
+  assert.match(read('./server.js'),/appearance\.js/)
+})
+
+test('remote player snapshots interpolate continuously at irregular arrival intervals',async()=>{
+  const {remotePosition,remoteSnapshot,remoteYaw}=await import('./remote-motion.js')
+  let track=remoteSnapshot(null,{x:0,z:8,at:1000},0)
+  track=remoteSnapshot(track,{x:5,z:8,at:2000},1000)
+  assert.deepEqual(remotePosition(track,1000),{x:0,z:8})
+  assert.ok(remotePosition(track,1450).x>2&&remotePosition(track,1450).x<3)
+  const before=remotePosition(track,1500)
+  track=remoteSnapshot(track,{x:12,z:8,at:2600},1500)
+  assert.deepEqual(remotePosition(track,1500),before)
+  assert.equal(remotePosition(track,9000).x,12)
+  assert.equal(remoteSnapshot(track,{x:4,z:8,at:2100},9500),track)
+  const fast=remoteSnapshot(track,{x:27,z:8,at:3600},2500)
+  assert.equal(fast.duration,850)
+  const teleport=remoteSnapshot(fast,{x:100,z:8,at:4500},3400)
+  assert.equal(teleport.duration,0)
+  assert.equal(remotePosition(teleport,3400).x,100)
+  assert.equal(remoteSnapshot(teleport,{x:0,z:2,at:4600,home:101},3500).duration,0)
+  assert.ok(remoteYaw(Math.PI-.1,-Math.PI+.1,.1)>Math.PI-.1)
+})
+test('remote presence keeps network smoothing independent of rebase and failed polls',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
+  assert.match(read('./people.js'),/remote-motion/)
+  assert.match(read('./room.js'),/people\.rebase\(delta\)/)
+  assert.match(read('./people.js'),/remotePosition\(p\.track,now\)/)
+  assert.match(read('./ui.js'),/nearbyPeers\.length\)\?900:1500/)
+  assert.doesNotMatch(read('./ui.js'),/cancelUnconfirmedCampSeat\(\);clearStreet\(\)/)
+  const {updatePresence}=await import('./presence.js')
+  const a={actor:1,name:'A'},b={actor:2,name:'B'}
+  const world=updatePresence([],a,{x:0,z:8,yaw:0},1000).rows
+  assert.equal(updatePresence(world,b,{x:45,z:8,yaw:0},1100).players.length,1)
+  assert.equal(updatePresence(world,b,{x:49,z:8,yaw:0},1100).players.length,0)
+})
+
+test('remote breath, footsteps and wind keep the previous visual and audio budgets',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
+  assert.match(read('./people.js'),/breath\.count=puffCount/)
+  assert.match(read('./people.js'),/puffCount<80/)
+  assert.match(read('./ui.js'),/remoteAudio\.play/)
+  assert.match(read('./sounds.js'),/createStereoPanner/)
+  assert.match(read('./village.js'),/windStrength/)
+})
+
+test('two-player gestures require an actual nearby visible invitation and recipient consent',async()=>{
+  const {updatePresence}=await import('./presence.js')
+  const a={actor:101,name:'A'},b={actor:102,name:'B'},c={actor:103,name:'C'}
+  const pos={x:20,z:8,yaw:0},id=crypto.randomUUID()
+  let rows=updatePresence([],b,{...pos,x:21},1000).rows
+  rows=updatePresence(rows,c,{...pos,x:21.5},1100).rows
+  let response=updatePresence(rows,a,{...pos,pairInvite:{id,to:102,kind:'hug'}},1200)
+  assert.equal(response.pairAck.ok,true);rows=response.rows
+  assert.equal(updatePresence(rows,c,pos,1300).players.find(p=>p.actor===101).pairInvite,undefined)
+  const forged=updatePresence(rows,c,{...pos,pairReply:{id,from:101,accept:true}},1400)
+  assert.equal(forged.pairAck.ok,false)
+  const view=updatePresence(rows,b,{...pos,x:21},1500)
+  assert.equal(view.players.find(p=>p.actor===101).pairInvite.id,id)
+  assert.equal(view.selfPair,undefined)
+  const accepted=updatePresence(view.rows,b,{...pos,x:21,pairReply:{id,from:101,accept:true}},1600)
+  assert.equal(accepted.pairAck.accepted,true)
+  assert.equal(accepted.rows.find(p=>p.actor===101).pair.with,102)
+  assert.equal(accepted.selfPair.with,101)
+  assert.equal(accepted.players.find(p=>p.actor===101).pair.kind,'hug')
+  assert.equal(updatePresence(accepted.rows,b,{...pos,x:35},1700).selfPair,undefined)
+  const far=updatePresence(rows,b,{...pos,x:35,pairReply:{id,from:101,accept:true}},1700)
+  assert.equal(far.pairAck.ok,false)
+})
+
+test('paired gesture UI and group photo capture are wired without changing player location',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
+  assert.match(read('./ui.js'),/pairAccept.*replyPair\(true\)/)
+  assert.match(read('./ui.js'),/captureGroupPhoto\(\)/)
+  assert.match(read('./room.js'),/snapshot\.toBlob/)
+  assert.match(read('./room.js'),/drawWorld\(prefs\.quality,photoCamera\)/)
+  assert.doesNotMatch(read('./room.js'),/const office=group|mayorOffice/)
+  assert.match(read('./people.js'),/p\.pair\.kind==='hug'/)
+})
+
+test('snow footprints are bounded, world-locked and expire without a server write',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const r=readFileSync(new URL('./room.js',import.meta.url),'utf8')
+  assert.match(r,/footprintMarks\.length>160/)
+  assert.match(r,/until:performance\.now\(\)\+24000/)
+  assert.match(r,/m\.x-offset/)
+  assert.match(r,/Math\.abs\(z-roadCenter\(x\)\)<2\.15/)
+  assert.match(r,/tickFootprints\(\)/)
+})
+
+test('group photo orbit is bounded, reversible and never crosses camera-only obstacles',async()=>{
+  const {photoOrbit,photoCameraPose,initialPhotoOrbit}=await import('./photo-orbit.js')
+  const anchor={x:20,y:1.24,z:8}
+  const before=JSON.stringify(anchor)
+  const base=photoOrbit({yaw:0,pitch:.1,distance:4})
+  const pose=photoCameraPose(anchor,base,()=>true)
+  assert.ok(pose.z>11.8);assert.equal(pose.distance,4)
+  const turned=photoOrbit(base,{yaw:Math.PI,pitch:9,distance:100})
+  assert.equal(turned.distance,6.5);assert.equal(turned.pitch,.85)
+  assert.ok(photoCameraPose(anchor,turned,()=>true).z<8)
+  const allowed=p=>p.z<9
+  assert.ok(photoCameraPose(anchor,base,allowed).z<9)
+  assert.ok(photoCameraPose(anchor,initialPhotoOrbit(anchor,Math.PI,allowed),allowed).distance>=2.6)
+  assert.equal(JSON.stringify(anchor),before)
+})
+
+test('camera mode has live controls and the mayor shortcut checks authenticated actor and role',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const {runInNewContext}=await import('node:vm')
+  const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
+  const u=read('./ui.js'),h=read('./index.html'),r=read('./room.js'),c=read('./controls.js')
+  for(const id of ['photoMode','photoView','photoShutter','photoZoom','photoExit'])assert.match(h,new RegExp('id="'+id+'"'))
+  assert.match(u,/photoView\.onpointermove/);assert.match(u,/photoShutter\.onclick=async/)
+  assert.match(r,/const photoCamera=new T\.PerspectiveCamera/);assert.match(c,/photoActive\(\)\|\|paused\(\)\|\|modal\(\)/)
+  assert.doesNotMatch(read('./mayor-panel.js'),/data-go="31\.7,9\.1"/)
+  const src=u.slice(u.indexOf("// The server-authenticated mayor flag"),u.indexOf("async function updateSquareMusic"))
+  let handler,opened=0,prevented=0
+  const ctx={window:{addEventListener:(name,fn)=>handler=fn},touch:false,hosted:true,state:{actor:102,mayor:true},document:{querySelector:()=>null},$:()=>({hidden:true}),delivery:{placing:false},civicPanel:{open(){opened++}}}
+  runInNewContext(src,ctx)
+  const event={code:'KeyC',preventDefault(){prevented++}}
+  handler(event);assert.equal(opened,0)
+  ctx.state={actor:101,mayor:false};handler(event);assert.equal(opened,0)
+  ctx.state={actor:101,mayor:true};handler(event);assert.equal(opened,1);assert.equal(prevented,1)
+  handler({...event,target:{tagName:'INPUT'}});handler({...event,ctrlKey:true});assert.equal(opened,1)
+})
+
+test('photo mode refuses a view too close to the avatar and does not raycast every frame',async()=>{
+ const {readFileSync}=await import('node:fs')
+ const r=readFileSync(new URL('./room.js',import.meta.url),'utf8')
+ assert.match(r,/if\(pose\.distance>=1\.15\)Object\.assign\(photoSession/)
+ assert.match(r,/const pose=session\.pose/)
+})
+
+test('home editor trigger is independent of hidden gift footer and has desktop shortcut',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
+  const html=read('./index.html'),css=read('./style.css'),controls=read('./controls.js')
+  assert.match(html,/<\/footer>\s*<button id="homeEdit"/)
+  assert.doesNotMatch(html,/<footer>[^]*?id="homeEdit"[^]*?<\/footer>/)
+  assert.match(css,/#homeEdit\{position:fixed/)
+  assert.match(controls,/KeyZ:'#homeEdit'/)
+  assert.match(html,/<dt><kbd>Z<\/kbd><\/dt><dd>شخصی‌سازی/)
+  assert.doesNotMatch(controls,/KeyC:'#homeEdit'/)
+})
+
+test('sixteen house themes retain legacy ids and validate authenticated persistent changes',async()=>{
+  const {HOME_THEMES,validHomeTheme}=await import('./home-themes.js')
+  assert.equal(HOME_THEMES.length,16)
+  assert.deepEqual(HOME_THEMES.slice(0,4).map(t=>t.palette),[["#ac223c","#246b72","#974839","#80392e"],["#0c898d","#d8963f","#36636b","#4a383c"],["#525097","#24a79e","#614061","#432e51"],["#b95626","#46745b","#be7041","#834330"]])
+  assert.equal(new Set(HOME_THEMES.map(t=>t.name)).size,16)
+  assert.equal(new Set(HOME_THEMES.map(t=>t.palette.join(','))).size,16)
+  const world=[],run=(hash,action,input={})=>change(world,hash,action,input,false,1000)?.data
+  const owner=run('owner-theme','join',{name:'آوا'}),guest=run('guest-theme','join',{name:'کیان'})
+  for(const t of HOME_THEMES){
+    assert.ok(validHomeTheme(t.id));assert.equal(t.palette.length,4)
+    for(const c of t.palette)assert.match(c,/^#[a-f0-9]{6}$/)
+    assert.ok(run('owner-theme','theme',{theme:t.id}))
+    assert.equal(run('guest-theme','state').themes[owner.actor],t.id)
+  }
+  for(const theme of [-1,16,1.5,'1',null,{},'__proto__'])assert.equal(run('owner-theme','theme',{theme}),undefined)
+  assert.equal(run('unknown','theme',{theme:1}),undefined)
+  assert.equal(run('owner-theme','state').themes[owner.actor],15)
+  assert.equal(run('owner-theme','state').themes[guest.actor],0)
+  assert.equal(change(JSON.parse(JSON.stringify(world)),'owner-theme','state',{},false,1000).data.themes[owner.actor],15)
+})
+test('community hall occupies four decorative plots without changing any account addresses',async()=>{
+  const {COMMUNITY,communityPlot,communityWalkable,communityFloorAllowed,communityFloorHeight,COMMUNITY_SEATS,nearCommunityLift}=await import('./community.js')
+  const {lot,outdoorWalkable}=await import('./street.js')
+  assert.deepEqual(Array.from({length:9},(_,i)=>i).filter(communityPlot),[4,5,6,7])
+  assert.equal(lot(8),4);assert.equal(lot(14),7)
+  for(let z=12;z<=25;z+=.1)assert.ok(communityWalkable(55,z,0),String(z))
+  assert.equal(communityWalkable(45,16,0),false)
+  assert.ok(outdoorWalkable(55,24));assert.ok(nearCommunityLift(55,25.9))
+  assert.equal(communityFloorHeight(2),6.8)
+  assert.ok(communityFloorAllowed(45,20,2));assert.equal(communityFloorAllowed(68,26,1),false);assert.ok(communityFloorAllowed(68,26,1,true))
+  assert.equal(communityWalkable(55,15,2),false);assert.equal(communityWalkable(72,24,2),false)
+  assert.ok(COMMUNITY_SEATS.length>=40)
+})
+test('community presence isolates floors, rejects non-mayor office and allows exclusive hall chairs',async()=>{
+  const {COMMUNITY_SEATS}=await import('./community.js'),{updatePresence}=await import('./presence.js')
+  const a={actor:101,name:'A',mayor:true},b={actor:102,name:'B'},c={actor:103,name:'C'}
+  const pos={x:55,z:25,yaw:0},first=updatePresence([],a,{...pos,communityFloor:1},1000)
+  const second=updatePresence(first.rows,b,{...pos,communityFloor:0},1100)
+  assert.equal(second.players.length,0)
+  assert.equal(updatePresence(second.rows,b,{x:68,z:26,yaw:0,communityFloor:1},1200),undefined)
+  assert.equal(updatePresence(second.rows,b,{...pos,communityFloor:3},1200),undefined)
+  assert.equal(updatePresence(second.rows,c,{...pos,communityFloor:1},1200).players[0].actor,101)
+  const s=COMMUNITY_SEATS[0],packet={x:s.x,z:s.z,yaw:s.yaw,communityFloor:0,campSeat:s.id}
+  const seat=updatePresence([],b,packet,1300)
+  assert.equal(seat.campSeat,s.id)
+  assert.equal(updatePresence(seat.rows,c,packet,1400).campSeat,null)
+})
+
+test('community chat history preserves separate floors without accepting unknown scopes',async()=>{
+  const {mergeChatHistory}=await import('./chat-history.js')
+  const entry={actor:101,name:'A',text:'سلام',at:1000}
+  assert.deepEqual(mergeChatHistory([],['community:0','community:1','community:2','community:3','office'].map(scope=>({...entry,scope}))).map(m=>m.scope),['community:0','community:1','community:2'])
+})
+test('community hall is integrated into the decorative frontage, not a separate mayor building',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
+  assert.match(read('./village.js'),/communityPlot\(i\)\|\|/)
+  assert.match(read('./village.js'),/communityBuilding\(land\)/)
+  assert.match(read('./community-building.js'),/communityMayor/)
+  assert.match(read('./room.js'),/const officeSign=group/)
+  assert.match(read('./ui.js'),/communityGoFloor\(Number/)
+})
+
+test('community rooms have real walls, open doorways, independent furnishings and navigable routes',async()=>{
+  const {COMMUNITY_ROOMS,COMMUNITY_WALLS,COMMUNITY_SOLIDS,communityRoomAt,communityWalkable}=await import('./community.js')
+  assert.equal(COMMUNITY_ROOMS.length,8)
+  assert.equal(new Set(COMMUNITY_ROOMS.map(r=>r.colors.join(','))).size,8)
+  for(const r of COMMUNITY_ROOMS){
+    assert.equal(communityRoomAt(r.x,r.z,r.floor).id,r.id)
+    assert.ok(communityWalkable(r.doorX,r.doorZ,r.floor,true),r.id+' doorway')
+    assert.equal(communityWalkable(r.doorX,r.doorZ-2,r.floor,true),false,r.id+' partition')
+    assert.ok(COMMUNITY_SOLIDS.some(s=>s.floor===r.floor&&communityRoomAt(s.x,s.z,s.floor)?.id===r.id),r.id+' furniture')
+    // Flood-fill at 0.2m granularity from elevator through the actual walkable openings.
+    const origin=[275,130],q=[origin],seen=new Set([origin.join(',')])
+    let reached=false
+    for(let i=0;i<q.length;i++){
+      const [x,z]=q[i],wx=x/5,wz=z/5
+      if(communityRoomAt(wx,wz,r.floor)?.id===r.id&&Math.abs(wx-r.doorX)>1.2){reached=true;break}
+      for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){const next=[x+dx,z+dz],key=next.join(',');if(!seen.has(key)&&communityWalkable(next[0]/5,next[1]/5,r.floor,true)){seen.add(key);q.push(next)}}
+    }
+    assert.ok(reached,r.id+' reachable')
+  }
+  assert.ok(COMMUNITY_WALLS.length>=16)
+  assert.equal(communityWalkable(59,25.6,1,false),false)
+  assert.ok(communityWalkable(59,25.6,1,true))
+})
+test('community architecture shares partition data with geometry and emits finite detailed meshes',async()=>{
+  const {readFileSync}=await import('node:fs'),{runInNewContext}=await import('node:vm'),plan=await import('./community.js')
+  const code=readFileSync(new URL('./community-building.js',import.meta.url),'utf8')
+  let count=0
+  const context={...plan,...await import('./library-books.js'),wood:'#854035',dark:'#3b2030',gold:'#e49548',cream:'#ffda91',red:'#aa2138',blue:'#116477',snow:'#dce7ff',lamp(){},jewel(){},vase(){},arch(){},group:()=>({userData:{}}),build:(p,draw)=>draw((...a)=>{assert.ok(a.slice(0,6).every(Number.isFinite));assert.ok(a.slice(3,6).every(n=>n>0));assert.match(a[6],/^!?#[0-9a-f]{6}$/i);count++})}
+  runInNewContext(code.replace(/^import .*$/gm,'').replace(/export function/g,'function')+'\ncommunityBuilding({})',context)
+  assert.ok(count>1400&&count<12500,'bounded detailed building geometry including exterior relief: '+count)
+  assert.match(code,/for\(const w of COMMUNITY_WALLS\)/)
+})
+
+test('all community seats have a unique floor and auditorium chairs face the accessible stage',async()=>{
+ const {COMMUNITY_SEATS,COMMUNITY_STAGE,communityGround,communityWalkable,COMMUNITY_TEA}=await import('./community.js')
+ const {updatePresence}=await import('./presence.js')
+ assert.equal(new Set(COMMUNITY_SEATS.map(s=>s.id)).size,COMMUNITY_SEATS.length)
+ const event=COMMUNITY_SEATS.filter(s=>s.style==='event')
+ assert.equal(event.length,16)
+ for(const s of event){assert.equal(s.yaw,-Math.PI/2);assert.ok(s.x<COMMUNITY_STAGE.stepX)}
+ const z=24.9
+ for(let x=66.85;x<70;x+=.1)assert.ok(communityWalkable(x,z,0),String(x))
+ assert.equal(communityGround(69,z,0),.6);assert.equal(communityGround(66,z,0),0)
+ for(const s of COMMUNITY_SEATS){
+   const p={x:s.x,z:s.z,yaw:s.yaw,campSeat:s.id,communityFloor:s.floor},owner={actor:101,name:'A',mayor:true},guest={actor:102,name:'B',mayor:true}
+   const row=updatePresence([],owner,p,1000)
+   assert.equal(row?.campSeat,s.id,s.id)
+   assert.equal(updatePresence(row.rows,guest,p,1100)?.campSeat,null)
+   assert.notEqual(updatePresence([],owner,{...p,communityFloor:(s.floor+1)%3},1200)?.campSeat,s.id)
+ }
+ assert.equal(COMMUNITY_TEA.length,6)
+})
+test('community interactions wire real tea glasses, floor-specific seating and visible lift button',async()=>{
+ const {readFileSync}=await import('node:fs'),read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
+ assert.match(read('./room.js'),/for\(const cup of COMMUNITY_TEA\)tea\.addCampCup/)
+ assert.match(read('./room.js'),/seat\.floor!==communityLevel/)
+ assert.match(read('./community-building.js'),/group\(root,x\(s\.x\),y,s\.z,s\.yaw\)/)
+ assert.match(read('./index.html'),/id="communityLiftButton"/)
+ assert.match(read('./ui.js'),/liftButton\.onclick=\(\)=>use\('communityLift'\)/)
+})
+
+test('Anar shell and stage curtain cannot be crossed; a presenter can reach behind the lectern',async()=>{
+  const {COMMUNITY_STAGE,COMMUNITY_SOLIDS,communityWalkable,communityGround}=await import('./community.js')
+  for(let f=0;f<3;f++){
+    for(let z=16.7;z<28.8;z+=.1){
+      assert.equal(communityWalkable(71.62,z,f,true),false)
+      assert.equal(communityWalkable(38.35,z,f,true),false)
+    }
+    for(let x=38.6;x<71.4;x+=.1)assert.equal(communityWalkable(x,28.65,f,true),false)
+  }
+  const desk=COMMUNITY_SOLIDS.find(s=>s.kind==='lectern')
+  assert.ok(COMMUNITY_STAGE.curtainX-(desk.x+desk.w/2)>1.8)
+  assert.equal(communityWalkable(desk.x,desk.z,0),false)
+  // Approach the podium from the aisle and then pass along its far side.
+  const route=[[66.9,24.9],[70.25,24.9],[70.25,26.4],[69.75,26.4]]
+  for(let i=1;i<route.length;i++){
+    const [a,b]=route[i-1],[c,d]=route[i]
+    for(let t=0;t<=1;t+=.02)assert.ok(communityWalkable(a+(c-a)*t,b+(d-b)*t,0),'presenter aisle')
+  }
+  assert.equal(communityGround(70.25,25.65,0),.6)
+  assert.equal(communityWalkable(71.33,25.65,0),false)
+})
+test('side screens close the two scenery gaps without blocking the forecourt entrance',async()=>{
+  const {COMMUNITY_SIDE_SCREENS,communityWalkable}=await import('./community.js')
+  assert.equal(COMMUNITY_SIDE_SCREENS.length,2)
+  for(const screen of COMMUNITY_SIDE_SCREENS)for(let x=screen.x-screen.w/2;x<=screen.x+screen.w/2;x+=.1)assert.equal(communityWalkable(x,screen.z,0,true),false)
+  for(let z=12;z<=17;z+=.1)assert.ok(communityWalkable(55,z,0))
+})
+
+test('Anar library contains twelve complete readable retellings with bounded pages and physical shelf copies',async()=>{
+  const {LIBRARY_BOOKS,libraryBook,libraryPage,shelfVolumes}=await import('./library-books.js')
+  const {COMMUNITY_SOLIDS,communityRoomAt}=await import('./community.js')
+  assert.equal(LIBRARY_BOOKS.length,12)
+  assert.equal(new Set(LIBRARY_BOOKS.map(b=>b.id)).size,12)
+  for(const b of LIBRARY_BOOKS){assert.equal(libraryBook(b.id),b);assert.equal(b.pages.length,3);assert.ok(b.pages.every(p=>p.length>100));assert.equal(libraryPage(b,-10),0);assert.equal(libraryPage(b,99),2);assert.equal(libraryPage(b,NaN),0)}
+  const volumes=shelfVolumes(COMMUNITY_SOLIDS.filter(s=>s.kind==='bookshelf'))
+  assert.equal(volumes.length,36)
+  assert.equal(new Set(volumes.map(v=>v.book.id)).size,12)
+  for(const v of volumes)assert.equal(communityRoomAt(v.x,v.z,1)?.id,'library')
+})
+test('roof pavilions have twenty independent seats and navigable access from the lift',async()=>{
+  const {COMMUNITY_ROOF_TABLES,COMMUNITY_SEATS,communityWalkable}=await import('./community.js')
+  const {claimCampSeat}=await import('./city.js')
+  const seats=COMMUNITY_SEATS.filter(s=>s.floor===2)
+  assert.equal(seats.length,20)
+  assert.deepEqual(COMMUNITY_ROOF_TABLES.map(t=>t.capacity),[6,6,4,4])
+  const queue=[[275,129]],seen=new Set(['275,129'])
+  for(let i=0;i<queue.length;i++){
+    const [x,z]=queue[i]
+    for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const q=[x+a,z+b],key=q.join(',')
+      if(!seen.has(key)&&communityWalkable(q[0]/5,q[1]/5,2)){seen.add(key);queue.push(q)}
+    }
+  }
+  const occupied=[]
+  for(const s of seats){
+    const t=COMMUNITY_ROOF_TABLES.find(t=>s.id.startsWith('community-roof-'+t.id+'-'))
+    assert.ok(t)
+    assert.ok(Math.cos(s.yaw)*(s.z-t.z)+Math.sin(s.yaw)*(s.x-t.x)>0)
+    assert.ok(queue.some(([x,z])=>Math.hypot(x/5-s.x,z/5-s.z)<1.5),s.id+' reachable')
+    assert.equal(claimCampSeat(s.id,s.x,s.z,occupied,null,2)?.id,s.id)
+    occupied.push({campSeat:s.id})
+    assert.equal(claimCampSeat(s.id,s.x,s.z,occupied,null,2),null)
+  }
+})
+test('square keeps two continuous benches and removes all new public tables',async()=>{
+  const {SQUARE_BENCH_SEATS,CAMP_SEATS,claimCampSeat}=await import('./city.js')
+  const {outdoorWalkable}=await import('./street.js')
+  const {readFileSync}=await import('node:fs')
+  const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
+  assert.equal(SQUARE_BENCH_SEATS.length,4)
+  assert.ok(!CAMP_SEATS.some(s=>/square-(ruby|jade)/.test(s.id)))
+  assert.ok(!/PUBLIC_TABLE|publicTables\(/.test(read('./village.js')))
+  assert.ok(!/PUBLIC_TABLE/.test(read('./city.js')))
+  assert.match(read('./winter.js'),/bench.userData.seatIds=slots.map/)
+  for(const s of [-1,1]){
+    const slots=SQUARE_BENCH_SEATS.filter(q=>Math.sign(q.x-20)===s)
+    assert.equal(slots.length,2)
+    assert.ok(Math.abs(slots[0].x-slots[1].x)>=1)
+    const occupied=[]
+    for(const slot of slots){
+      assert.ok(outdoorWalkable(slot.x,slot.z))
+      assert.equal(claimCampSeat(slot.id,slot.x,slot.z,occupied,null)?.id,slot.id)
+      occupied.push({campSeat:slot.id})
+      assert.equal(claimCampSeat(slot.id,slot.x,slot.z,occupied,null),null)
+    }
+  }
+})
+test('roof corner tower footprints are open while the parapet and twenty pavilion seats remain',async()=>{
+  const {communityWalkable,COMMUNITY_SEATS}=await import('./community.js')
+  const {readFileSync}=await import('node:fs')
+  const b=readFileSync(new URL('./community-building.js',import.meta.url),'utf8')
+  assert.doesNotMatch(b,/Two square corner towers/)
+  for(const x of [39.9,70.1])assert.ok(communityWalkable(x,18.1,2))
+  assert.equal(communityWalkable(38.35,18.1,2),false)
+  assert.equal(COMMUNITY_SEATS.filter(s=>s.floor===2).length,20)
+})
+test('home sofa leases allow two guests, isolate houses, reject invalid claims and release on leave',async()=>{
+  const {homeSofaSeats}=await import('./city.js')
+  const {updatePresence}=await import('./presence.js')
+  const a={actor:101,name:'A'},b={actor:102,name:'B'},c={actor:103,name:'C'},d={actor:104,name:'D'}
+  const seats=homeSofaSeats(101),other=homeSofaSeats(102)
+  assert.equal(seats.length,4)
+  assert.equal(new Set([...seats,...other].map(s=>s.id)).size,8)
+  const packet=s=>({home:s.home,x:s.x,z:s.z,yaw:0,seated:true,campSeat:s.id})
+  const first=updatePresence([],a,packet(seats[0]),1000)
+  assert.equal(first.campSeat,seats[0].id)
+  const rejected=updatePresence(first.rows,b,packet(seats[0]),1100)
+  assert.equal(rejected.campSeat,null)
+  assert.equal(rejected.rows.find(p=>p.actor===b.actor).seated,false)
+  const second=updatePresence(rejected.rows,b,packet(seats[1]),1200)
+  assert.equal(second.campSeat,seats[1].id)
+  assert.ok(Math.abs(second.rows.find(p=>p.actor===a.actor).z-second.rows.find(p=>p.actor===b.actor).z)>=1)
+  assert.equal(second.players.find(p=>p.actor===a.actor).campSeat,seats[0].id)
+  const independent=updatePresence(second.rows,c,packet(other[0]),1300)
+  assert.equal(independent.campSeat,other[0].id)
+  assert.equal(independent.players.length,0)
+  assert.equal(updatePresence(independent.rows,d,{...packet(seats[0]),home:102},1400).campSeat,null)
+  assert.equal(updatePresence(independent.rows,d,{...packet(seats[0]),x:0},1400).campSeat,null)
+  const moved=updatePresence(independent.rows,a,{home:101,x:2,z:1,yaw:0,seated:false},1500)
+  assert.equal(updatePresence(moved.rows,d,packet(seats[0]),1600).campSeat,seats[0].id)
+  const left=updatePresence(independent.rows,a,{leave:true},1500)
+  assert.equal(updatePresence(left.rows,d,packet(seats[0]),1600).campSeat,seats[0].id)
+  assert.equal(updatePresence(independent.rows,d,packet(seats[0]),14000).campSeat,seats[0].id)
+})
+
+
+test('pomegranate facade relief leaves the original entrance, interior and roof clear',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const {runInNewContext}=await import('node:vm')
+  const {communityWalkable,COMMUNITY_SEATS}=await import('./community.js')
+  const src=readFileSync(new URL('./community-building.js',import.meta.url),'utf8')
+  const a=src.indexOf('export function pomegranateFacade(b){'),z=src.indexOf('export function communityBuilding(land){',a)
+  assert.ok(a>=0&&z>a)
+  const ctx={wood:'#874035',dark:'#3b2030'}
+  runInNewContext(src.slice(a,z).replace('export function','function'),ctx)
+  const parts=[];ctx.pomegranateFacade((...args)=>parts.push(args))
+  assert.ok(parts.length>300&&parts.length<5800,'bounded facade-only geometry: '+parts.length)
+  for(const [x,y,z,w,h,d] of parts){
+    assert.ok([x,y,z,w,h,d].every(Number.isFinite)&&w>0&&h>0&&d>0)
+    assert.ok(y+h/2<6.85)
+    assert.ok(z+d/2<16.12||z-d/2>28.81||Math.abs(x)-w/2>16.45,'outside shell')
+    if(z<16.12&&y-h/2<2.52)assert.ok(Math.abs(x)-w/2>2.34,'entry not blocked')
+  }
+  for(let z=12;z<=25;z+=.2)assert.ok(communityWalkable(55,z,0))
+  assert.equal(COMMUNITY_SEATS.filter(s=>s.floor===2).length,20)
+  assert.match(src,/pomegranateFacade\(b\)/)
+})
+
+
+test('community facade closes both entry jamb gaps and snowfall stays above roof',async()=>{
+ const {readFileSync}=await import('node:fs')
+ const {runInNewContext}=await import('node:vm')
+ const {COMMUNITY}=await import('./community.js')
+ const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
+ assert.match(read('./community-building.js'),/b\(sx\*9\.67,y\+1\.7,16,14\.66,3\.4,\.30,brick\)/)
+ assert.ok(9.67-14.66/2<=2.34+1e-8)
+ const src=read('./village.js'),a=src.indexOf('export function snowflakePose'),z=src.indexOf('export function landscape',a)
+ const ctx={COMMUNITY,CINEMA_AREA:(await import("./street.js")).CINEMA_AREA};runInNewContext(src.slice(a,z).replace('export function','function'),ctx)
+ let roof=0,hidden=0
+ for(let i=0;i<4000;i++){const p=ctx.snowflakePose(i,12,55,22,0,{},.5);if(Math.abs(p.x-55)<17.55&&p.z>15.65&&p.z<29.35){assert.ok(p.y<0||p.y>=6.95);if(p.y>=6.95)roof++;else hidden++}}
+ assert.ok(roof>0&&hidden>0)
+})
+
+test('snowball contacts the snow at the exact arc endpoint',async()=>{
+  const {snowballPath}=await import('./street.js')
+  for(const pitch of [-.5,0,.23]){
+    const p=snowballPath(0,8,-Math.PI/2,pitch)
+    assert.ok(Math.abs(p.endY-.08)<1e-6)
+    assert.ok(Math.abs(p.y+p.vy*p.duration-7*p.duration**2-p.endY)<1e-6)
+  }
+})
+test('shared snowman stages are idempotent and can restart after thaw',()=>{
+  let now=100000
+  const world=[],run=(h,a,d={})=>change(world,h,a,d,false,now)?.data
+  run('a','join',{name:'آوا'})
+  run('b','join',{name:'کیان'})
+  for(let stage=0;stage<3;stage++){
+    assert.equal(run('a','snowman',{stage}).snowman.stage,stage+1)
+    assert.equal(run('b','snowman',{stage}).snowman.stage,stage+1)
+  }
+  now+=1800000
+  assert.equal(run('b','state').snowman.stage,0)
+  assert.equal(run('b','snowman',{stage:0}).snowman.stage,1)
+  assert.equal(run('a','look',{look:2799}).look,2799)
+  assert.equal(run('a','look',{look:2800}),undefined)
+})
+test('play cameras respect obstacles, visibility and floors without moving players',async()=>{
+  const {observerView,playView}=await import('./photo-orbit.js')
+  const anchor=Object.freeze({x:0,y:1.24,z:8})
+  const peer=(actor,x)=>({actor,root:{visible:true,position:{x,y:0,z:8}}})
+  const a=peer(101,2),b=peer(102,-2.3),clear=()=>true
+  assert.equal(observerView(anchor,[a,b],0,null,clear).observer,a)
+  assert.equal(observerView(anchor,[a,b],0,b.actor,clear).observer,b)
+  assert.equal(observerView(anchor,[a,b],0,null,p=>p.x<1).observer,b)
+  a.root.visible=false;b.communityFloor=1
+  assert.equal(observerView(anchor,[a,b],0,null,clear),null)
+  assert.equal(observerView(anchor,[a],0,null,clear),null)
+  assert.ok(playView(anchor,0,0,2,clear).z<8)
+  assert.ok(playView(anchor,0,0,3,clear).z>8)
+  assert.ok(playView(anchor,0,0,3,p=>p.z<9).z<9)
+})
+test('saved identity restores independent slots while legacy avatars retain their companion',async()=>{
+ const {appearance,identityParts,encodeIdentity,validLook,wardrobe}=await import('./appearance.js')
+ const parts=Object.fromEntries(Object.entries(wardrobe).map(([k,items])=>[k,items.length-1]))
+ const id=encodeIdentity(2799,parts)
+ assert.ok(validLook(id))
+ assert.deepEqual(identityParts(id),{classic:2799,...parts})
+ assert.deepEqual(appearance({look:id,actor:101}),appearance({look:2799,actor:101}))
+ assert.equal(validLook(id+1),false)
 })
 
 test('active remote avatars have no dependency on the retired hand item',async()=>{
