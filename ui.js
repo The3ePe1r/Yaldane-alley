@@ -1530,10 +1530,13 @@ if(hosted){
   document.addEventListener('taxiChanged',publishTaxi)
   document.addEventListener('campSeatChanged',publishTaxi)
   let cinemaInside=false,cinemaLastPoll=0,cinemaMovieId=null,cinemaUrlAt=0,cinemaState=null,cinemaBusy=false
-  async function cinemaHeartbeat(){
+  // state.home identifies the loaded house even when walking outdoors.
+  function inAuditorium(){
     const p=state&&outsidePosition()
-    const inside=!!(p&&cinemaWalkable(p.x,p.z)&&state?.home==null&&!document.hidden)
-    if(!inside){
+    return !!(p&&!document.hidden&&cinemaWalkable(p.x,p.z))
+  }
+  async function cinemaHeartbeat(){
+    if(!inAuditorium()){
       if(cinemaInside){cinemaInside=false;cinemaMovieId=null;cinemaState=null;setCinemaInside(false)}
       return
     }
@@ -1545,6 +1548,7 @@ if(hosted){
       const previousUrl=cinemaState?.playUrl||null
       let data=await cinemaApi('state',{includeUrl})
       if(data.state?.movie_id&&data.state.movie_id!==cinemaMovieId&&!data.playUrl)data=await cinemaApi('state',{includeUrl:true})
+      if(!cinemaInside||!inAuditorium())return
       const freshUrl=!!data.playUrl
       if(!data.playUrl&&previousUrl&&data.state?.movie_id===cinemaMovieId)data.playUrl=previousUrl
       if(freshUrl)cinemaUrlAt=Date.now()

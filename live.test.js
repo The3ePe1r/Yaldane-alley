@@ -2502,3 +2502,23 @@ test('active remote avatars have no dependency on the retired hand item',async()
   const source=readFileSync(new URL('./people.js',import.meta.url),'utf8')
   assert.doesNotMatch(source,/smokingView|smoking-view\.js|info\.smoking/)
 })
+
+test('cinema heartbeat follows outdoor coordinates even with a loaded home and ignores late replies',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const {runInNewContext}=await import('node:vm')
+  const {CINEMA_SEATS}=await import('./city.js')
+  const {cinemaWalkable}=await import('./street.js')
+  const ui=readFileSync(new URL('./ui.js',import.meta.url),'utf8')
+  const code=ui.slice(ui.indexOf('let cinemaInside='),ui.indexOf('setInterval(cinemaHeartbeat'))
+  let location=CINEMA_SEATS[0],calls=0,plays=0,leave=false
+  const ctx={state:{home:101},document:{hidden:false},outsidePosition:()=>location,cinemaWalkable,
+    cinemaApi:async()=>{calls++;if(leave)location=null;return {state:{status:'playing'},playUrl:'fixture'}},
+    updateCinemaPlayback:()=>plays++,setCinemaInside(){},prefs:{sound:false},Date:{now:()=>3000*(calls+1)}}
+  runInNewContext(code,ctx)
+  await ctx.cinemaHeartbeat()
+  assert.deepEqual([calls,plays],[1,1])
+  leave=true
+  await ctx.cinemaHeartbeat()
+  await ctx.cinemaHeartbeat()
+  assert.deepEqual([calls,plays],[2,1])
+})
