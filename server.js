@@ -8,6 +8,7 @@ import { createInterface } from 'node:readline'
 export const release = Date.parse('2026-12-21T18:00:00+03:30')
 
 const assets = {
+  '/mayor-panel.js':'mayor-panel.js','/cinema-video.js':'cinema-video.js','/cinema-upload.js':'cinema-upload.js',
   '/pantry.js':'pantry.js',
   '/':'index.html', '/room.js':'room.js', '/ui.js':'ui.js', '/home-layout.js':'home-layout.js', '/home-decor.js':'home-decor.js', '/home-editor.js':'home-editor.js', '/chat-history.js':'chat-history.js',
   '/app.webmanifest':'app.webmanifest',

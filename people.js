@@ -1,5 +1,4 @@
 import {taxiPassengerPose} from './city.js'
-import {smokingView} from './smoking-view.js'
 import * as T from './three.module.js'
 import {build,group,cream,gold,dark} from './models.js'
 
@@ -91,7 +90,6 @@ export function crowd(scene,camera,discard,taxiPose=()=>null,currentOffset=()=>0
   function update(players,offset){
     for(const [id,p] of peers)if(!players.some(a=>a.actor===id)){
       disposeTag(p.label)
-      p.items.dispose()
       discard(p.root)
       peers.delete(id)
     }
@@ -105,8 +103,6 @@ export function crowd(scene,camera,discard,taxiPose=()=>null,currentOffset=()=>0
         p.root.add(p.label)
         p.name=info.name;p.mayor=!!info.mayor
       }
-      p.items??=smokingView(scene,camera,p.body,p.limbs)
-      p.items.set(info.smoking)
       p.home=info.home??null
       p.goal.set(p.home==null?info.x-offset:info.x,0,info.z)
       if(fresh||p.goal.distanceTo(p.root.position)>12)p.root.position.copy(p.goal)
@@ -177,7 +173,6 @@ export function crowd(scene,camera,discard,taxiPose=()=>null,currentOffset=()=>0
           limb.rotation.x=-.3
         }
       }
-      p.items.tick(dt,!root.visible||dist>13||!!emote||p.throwTime>0,still)
       label.position.y=passenger?2.19:sit?1.99:2.14
     }
   }

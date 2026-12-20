@@ -157,7 +157,7 @@ async function enterVisit(host){
     const next=await api('state',{home:host,enter:true})
     if(next.error)throw Error(next.error)
     activeHome=host
-    acceptState(next)
+    state=next
     update(state)
     if(!enterHouse())throw Error('ورود به خانه انجام نشد.')
     renderVisitControls()
@@ -173,7 +173,7 @@ async function leaveVisit(walking=false){
     await api('visitLeave')
     const next=await api('state',{home:state.actor})
     activeHome=state.actor
-    acceptState(next)
+    state=next
     update(state)
     if(!walking)outsideDoor(host)
     renderVisitControls()
@@ -467,7 +467,7 @@ async function sync(){
     }
     else if(next.ready&&!state.ready){play('yalda');note('یلدا رسید!')}
     else if(next.inbox.length>state.inbox.length){play('arrival');note('بسته توی صندوقه و نامه داره ستاره می‌شه!')}
-    acceptState(next)
+    state=next
     $('#name').textContent=state.homes[state.actor]
     $('#plate').textContent=(state.mayor?'شهردار · ':'')+'پلاک '+state.actor.toLocaleString('fa')
     update(state);inventory();renderVisitControls();updateTownUI()
@@ -479,7 +479,7 @@ async function sync(){
       activeHome=state.actor
       try{
         const home=await api('state',{home:activeHome})
-        acceptState(home)
+        state=home
         update(state)
         travel('home')
         renderVisitControls()

@@ -1769,3 +1769,9 @@ test('3D home studio shares furniture geometry, has responsive visual selection 
   assert.match(css,/#homeScene\{position:absolute/)
   assert.match(e,/studio\?\.close\(\);preview\(null\)/)
 })
+
+test('active remote avatars have no dependency on the retired hand item',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const source=readFileSync(new URL('./people.js',import.meta.url),'utf8')
+  assert.doesNotMatch(source,/smokingView|smoking-view\.js|info\.smoking/)
+})
