@@ -11,7 +11,7 @@ import {plaza,ownHomeX,build,wood,dark,gold,red,blue,cream,parcel,present,envelo
 import {furnish} from './house.js'
 import {readLayout,floorBounds} from './home-layout.js'
 import {renderHomeDecor} from './home-decor.js'
-import {street,nearby,rebaseX,nearDoor,snowballPath,scenerySlots,campWalkable,cinemaWalkable,cinemaElevation,cinemaCanClimb,outdoorWalkable,CAMP_AREA} from './street.js'
+import {street,nearby,rebaseX,nearDoor,snowballPath,scenerySlots,campWalkable,cinemaWalkable,cinemaElevation,cinemaCanClimb,outdoorWalkable,CINEMA_AREA,CAMP_AREA} from './street.js'
 import {frontage,landscape,extension,grove,vacantPlot,scenery} from './village.js'
 import {campSeat,CAMPS,taxiPreview} from './city.js'
 import {taxiController,remoteTaxis} from './taxi.js'
@@ -225,6 +225,10 @@ function neighborhood(data){
       tea.addCampCup(x-.29-offset,y+.016,z-.92,-1)
       tea.addCampCup(x+.27-offset,y+.016,z+.9,1)
     }
+    const cinemaSign=group(CINEMA_AREA.x-offset,4.68,CINEMA_AREA.z-6.42)
+    exteriorMarkers.push(cinemaSign)
+    cinemaSign.rotation.y=Math.PI
+    sign(0,0,0,CINEMA_AREA.name,cinemaSign)
     const campSign=group(CAMP_AREA.x-offset,3.62,13.1);exteriorMarkers.push(campSign)
     campSign.rotation.y=Math.PI
     campEntranceSign(campSign)
@@ -582,6 +586,7 @@ export function campActivity(action){return weather?.campActivity?.(action,camer
 function destinationX(place){
   if(!layout)return null
   if(place==='square')return 20
+  if(place==='cinema')return CINEMA_AREA.entryX
   if(place==='home')return layout.origin*10
   if(typeof place==='string'&&place.startsWith('camp:'))return CAMPS.find(c=>c.id===place.slice(5))?.x
   const slot=layout.plates.get(String(place))
@@ -594,7 +599,7 @@ export function taxiQuote(place){
   let reason=''
   if(taxi.active())reason='یک تاکسی هنوز در حال انجام سفر است.'
   else if(camera.position.z<3.35)reason='برای درخواست، اول از خانه بیرون بیا.'
-  else if(camera.position.z>12.24&&campWalkable(from,camera.position.z))reason='از کمپ به خیابان اصلی برگرد.'
+  else if(camera.position.z>12.24&&cinemaWalkable(from,camera.position.z)||campWalkable(from,camera.position.z))reason='از کمپ به خیابان اصلی برگرد.'
   else if(camera.userData.mayorPowers?.fly||camera.userData.mayorPowers?.invisible)reason='برای تاکسی اول پرواز یا حالت نامرئی رو خاموش کن.'
   else if(seated()||table.busy||tea.busy||delivery.placing)reason='اول کار فعلی را تمام کن و بلند شو.'
   else if(place!=null&&!preview)reason='مقصد در دسترس نیست.'

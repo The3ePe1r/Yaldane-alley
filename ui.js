@@ -778,6 +778,7 @@ const taxiNumber=n=>Math.round(n).toLocaleString('fa')
 function taxiChoices(){
   if(!state)return []
   return [{id:'home',name:'خانهٔ من',detail:'پلاک '+state.actor,icon:'house',quick:true},
+    {id:'cinema',name:'سینما مهتاب',detail:'غرب میدان انار',icon:'map-pin',quick:true},
     {id:'square',name:'میدان انار',detail:'مرکز کوچه',icon:'map-pin',quick:true},
     ...CAMPS.map(c=>({id:'camp:'+c.id,name:c.name,detail:'دورهمی یلدایی',icon:'tent-tree',quick:true})),
     ...Object.entries(state.homes).filter(([id])=>Number(id)!==Number(state.actor)).map(([id,name])=>({id,name,detail:'پلاک '+id,icon:'map-pin-house'}))]
