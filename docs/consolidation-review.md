@@ -18,7 +18,7 @@ The first draft targets main at baseline `10ab9612`. The second draft targets th
 
 Use Node 24 in a fresh checkout. Run `npm ci`, `npm test`, `node build-live.js` and `node scripts/check-client-modules.mjs`. The last check is required for the second draft. Repeat installation, tests and build separately inside prototype.
 
-The second draft is source-only pending approval for the browser asset list. A clean dist lacks appearance, community, community-building, home-themes, library-books, mayor, pair-actions, photo-orbit and remote-motion. The local fixture server exposes these files. Browser checks with synthetic account data supplied them directly from source. Never publish this incomplete dist.
+The approved asset list now includes appearance, community, community-building, home-themes, library-books, mayor, pair-actions, photo-orbit and remote-motion. A fresh build resolved all 37 browser modules. The Chromium smoke test loaded client assets solely from dist with synthetic account responses and opened the wardrobe and home studio.
 
 Validate real video, frame pacing, simultaneous mobile and desktop clients, voice, storage and existing saves before release. No production writes were used for testing. HTTP presence stays in place. WebSockets, alternative video providers, account recovery, four districts, alternate visit authorization and legacy hand items stay outside this migration.
 
