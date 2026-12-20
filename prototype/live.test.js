@@ -1112,6 +1112,18 @@ test('only scenery at the far streaming edge rises and the ground stays fixed',a
   const rebuilt={position:{y:0}}
   ctx.revealScenery(rebuilt,'skyline',8,2.4,.74)
   assert.equal(rebuilt.position.y,0)
+  ctx.forgetSceneryRise('skyline',8) // an actual unload, not a room rebase
+  ctx.offset=40;camera.position.x=-40
+  const reloaded={position:{y:0}}
+  ctx.revealScenery(reloaded,'skyline',8,2.4,.74)
+  assert.equal(reloaded.position.y,-2.4)
+  ctx.tickSceneryRise(.25,false)
+  assert.equal(reloaded.position.y,-2.4)
+  camera.position.x=-20
+  ctx.tickSceneryRise(.3,false)
+  assert.ok(reloaded.position.y>-2.4&&reloaded.position.y<0)
+  assert.ok(ctx.sceneryRiseY(0,1,.05,1)<-.98) // gradual start, not a first-frame leap
+  assert.ok(ctx.sceneryRiseY(0,1,.95,1)>-.02) // gradual arrival, no bounce
   ctx.reduced.matches=true
   const tree={position:{y:0}}
   ctx.revealScenery(tree,'trees',-5,1.05,.60)

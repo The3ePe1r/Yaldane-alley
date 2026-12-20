@@ -229,14 +229,15 @@ const SCENERY_RISE_NEAR=54,SCENERY_RISE_START=72
 const risingScenery=new Map(),revealedScenery=new Map()
 function sceneryRiseY(rest,depth,age,duration){
   const progress=Math.max(0,Math.min(1,age/duration))
-  return rest-depth*(1-progress)**3
+  const eased=progress*progress*(3-2*progress)
+  return rest-depth*(1-eased)
 }
 function revealScenery(root,kind,at,depth,duration){
   const key=kind+':'+at
   if(revealedScenery.has(key))return
   const rest=root.position.y
   const age=-Math.min(.10,Math.abs(at-center)*.012)
-  const distance=Math.abs(camera.position.x+offset-at*10)
+  const distance=Math.abs((southRoom?-camera.position.x:camera.position.x)+offset-at*10)
   if(!prefs.motion||reduced.matches||photoSession||distance<=SCENERY_RISE_NEAR){
     revealedScenery.set(key,at)
     return
@@ -254,6 +255,9 @@ function tickSceneryRise(dt,still){
     root.position.y=final?rest:sceneryRiseY(rest,depth,reveal.age,duration)
     if(final){risingScenery.delete(root);revealedScenery.set(key,at)}
   }
+}
+function forgetSceneryRise(kind,at){
+  revealedScenery.delete(kind+':'+at)
 }
 function retireSceneryRise(root){
   const pending=risingScenery.get(root)
@@ -618,6 +622,7 @@ function stream(force=false){
   for(const [at,{tile,open}] of horizon)if(!distant.has(at)||open!==openSky(at)){
     discard(tile)
     horizon.delete(at)
+    if(!distant.has(at))forgetSceneryRise('skyline',at)
   }
   for(const at of distant)if(!horizon.has(at)){
     const tile=worldGroup(at*10-offset,0,0),open=openSky(at)
@@ -629,17 +634,24 @@ function stream(force=false){
   for(let at=center-7;at<=center+7;at++)if(layout.south.has(at)){
     windowEdges.add(at-1);windowEdges.add(at)
   }
-  for(const [edge,root] of windowCottages)if(!windowEdges.has(edge)){discard(root);windowCottages.delete(edge)}
+  for(const [edge,root] of windowCottages)if(!windowEdges.has(edge)){
+    discard(root);windowCottages.delete(edge)
+    forgetSceneryRise('window-cottage',edge+.5)
+  }
   for(const edge of windowEdges)if(!windowCottages.has(edge)){
     const x=(edge+.5)*10
     // Do not create window scenery inside the camp or a public building.
     if(x>=CAMP_AREA.minX-3&&x<=CAMP_AREA.maxX+3||x>=COMMUNITY.minX-3&&x<=COMMUNITY.maxX+3||Math.abs(x-CINEMA_X)<7)continue
     const root=worldGroup(x-offset,0,0)
-    southWindowCottage(root,edge)
+    const cottage=southWindowCottage(root,edge)
+    revealScenery(cottage,'window-cottage',edge+.5,1.35,.72)
     windowCottages.set(edge,root)
   }
   const facades=new Set(oppositeFacadeSlots(center,layout.left,layout.right).filter(at=>!layout.south.has(at)))
-  for(const [at,root] of oppositeHomes)if(!facades.has(at)){discard(root);oppositeHomes.delete(at)}
+  for(const [at,root] of oppositeHomes)if(!facades.has(at)){
+    discard(root);oppositeHomes.delete(at)
+    forgetSceneryRise('opposite-house',at)
+  }
   for(const at of facades)if(!oppositeHomes.has(at)){
     const root=worldGroup(at*10-offset,0,0)
     const facade=oppositeFacade(root,at)
@@ -647,7 +659,10 @@ function stream(force=false){
     oppositeHomes.set(at,root)
   }
   const visible=new Set(nearby(layout,center))
-  for(const [at,tile] of tiles)if(!visible.has(at)){discard(tile);tiles.delete(at)}
+  for(const [at,tile] of tiles)if(!visible.has(at)){
+    discard(tile);tiles.delete(at)
+    forgetSceneryRise('marker',at);forgetSceneryRise('trees',at)
+  }
   // Keep the player's lot and the currently authorized host lot available.
   visible.add(layout.origin)
   if(layout.homeAt!=null)visible.add(layout.homeAt)
@@ -658,6 +673,7 @@ function stream(force=false){
       discard(old.house)
       if(old.inside)discard(old.inside)
       built.delete(key)
+      if(home&&!visible.has(home.at))forgetSceneryRise(home.side==='south'?'south-house':'house',home.at)
     }
   }
   for(const at of visible){
