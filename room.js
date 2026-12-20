@@ -599,7 +599,7 @@ export function taxiQuote(place){
   let reason=''
   if(taxi.active())reason='یک تاکسی هنوز در حال انجام سفر است.'
   else if(camera.position.z<3.35)reason='برای درخواست، اول از خانه بیرون بیا.'
-  else if(camera.position.z>12.24&&cinemaWalkable(from,camera.position.z)||campWalkable(from,camera.position.z))reason='از کمپ به خیابان اصلی برگرد.'
+  else if(camera.position.z>12.24&&(cinemaWalkable(from,camera.position.z)||campWalkable(from,camera.position.z)))reason='به خیابان اصلی برگرد.'
   else if(camera.userData.mayorPowers?.fly||camera.userData.mayorPowers?.invisible)reason='برای تاکسی اول پرواز یا حالت نامرئی رو خاموش کن.'
   else if(seated()||table.busy||tea.busy||delivery.placing)reason='اول کار فعلی را تمام کن و بلند شو.'
   else if(place!=null&&!preview)reason='مقصد در دسترس نیست.'
