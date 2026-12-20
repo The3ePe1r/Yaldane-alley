@@ -2496,3 +2496,9 @@ test('saved identity restores independent slots while legacy avatars retain thei
  assert.deepEqual(appearance({look:id,actor:101}),appearance({look:2799,actor:101}))
  assert.equal(validLook(id+1),false)
 })
+
+test('active remote avatars have no dependency on the retired hand item',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const source=readFileSync(new URL('./people.js',import.meta.url),'utf8')
+  assert.doesNotMatch(source,/smokingView|smoking-view\.js|info\.smoking/)
+})

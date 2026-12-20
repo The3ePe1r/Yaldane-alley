@@ -15,7 +15,7 @@ import {plaza,ownHomeX,build,wood,dark,gold,red,blue,cream,parcel,present,envelo
 import {furnish} from './house.js'
 import {readLayout,floorBounds} from './home-layout.js'
 import {renderHomeDecor} from './home-decor.js'
-import {street,nearby,rebaseX,nearDoor,ownDoorNearby,doorwayPassage,ownInteriorSpawn,retreatFromClosedDoor,snowballPath,scenerySlots,campWalkable,cinemaWalkable,cinemaElevation,cinemaCanClimb,outdoorWalkable,roadCenter,CAMP_AREA} from './street.js'
+import {street,nearby,rebaseX,nearDoor,ownDoorNearby,doorwayPassage,ownInteriorSpawn,retreatFromClosedDoor,snowballPath,scenerySlots,campWalkable,cinemaWalkable,cinemaElevation,cinemaCanClimb,outdoorWalkable,CINEMA_AREA,roadCenter,CAMP_AREA} from './street.js'
 import {frontage,landscape,extension,grove,vacantPlot,scenery} from './village.js'
 import {campSeat,homeSofaSeat,homeSofaSeats,CAMPS,taxiPreview} from './city.js'
 import {taxiController,remoteTaxis} from './taxi.js'
@@ -238,6 +238,10 @@ function neighborhood(data){
     const notice=group(57.76-offset,2.78,17.4);exteriorMarkers.push(notice);notice.rotation.y=-Math.PI/2;sign(0,0,0,'تابلوی اعلانات',notice).userData.action='communityNotice'
     const officeSign=group(58.2-offset-.23,6.32,25.6);exteriorMarkers.push(officeSign);officeSign.rotation.y=-Math.PI/2;sign(0,0,0,'دفتر شهردار',officeSign)
     for(const r of COMMUNITY_ROOMS.filter(r=>r.id!=='mayor')){const marker=group(r.doorX-offset-r.side*.23,communityFloorHeight(r.floor)+2.92,r.doorZ);exteriorMarkers.push(marker);marker.rotation.y=-r.side*Math.PI/2;sign(0,0,0,r.name,marker)}
+    const cinemaSign=group(CINEMA_AREA.x-offset,4.68,CINEMA_AREA.z-6.42)
+    exteriorMarkers.push(cinemaSign)
+    cinemaSign.rotation.y=Math.PI
+    sign(0,0,0,CINEMA_AREA.name,cinemaSign)
     const campSign=group(CAMP_AREA.x-offset,3.62,13.1);exteriorMarkers.push(campSign)
     campSign.rotation.y=Math.PI
     campEntranceSign(campSign)
@@ -651,6 +655,7 @@ export function campActivity(action){return weather?.campActivity?.(action,camer
 function destinationX(place){
   if(!layout)return null
   if(place==='square')return 20
+  if(place==='cinema')return CINEMA_AREA.entryX
   if(place==='community')return COMMUNITY.x
   if(place==='home')return layout.origin*10
   if(typeof place==='string'&&place.startsWith('camp:'))return CAMPS.find(c=>c.id===place.slice(5))?.x
@@ -664,7 +669,7 @@ export function taxiQuote(place){
   let reason=''
   if(taxi.active())reason='یک تاکسی هنوز در حال انجام سفر است.'
   else if(camera.position.z<3.35)reason='برای درخواست، اول از خانه بیرون بیا.'
-  else if(camera.position.z>12.24&&(campWalkable(from,camera.position.z)||communityArea(from,camera.position.z)))reason='به خیابان اصلی برگرد.'
+  else if(camera.position.z>12.24&&(cinemaWalkable(from,camera.position.z)||campWalkable(from,camera.position.z)||communityArea(from,camera.position.z)))reason='به خیابان اصلی برگرد.'
   else if(camera.userData.mayorPowers?.fly||camera.userData.mayorPowers?.invisible)reason='برای تاکسی اول پرواز یا حالت نامرئی رو خاموش کن.'
   else if(seated()||table.busy||tea.busy||delivery.placing)reason='اول کار فعلی را تمام کن و بلند شو.'
   else if(place!=null&&!preview)reason='مقصد در دسترس نیست.'
