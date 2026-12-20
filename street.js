@@ -1,4 +1,4 @@
-export const CINEMA_AREA=Object.freeze({id:'cinema',name:'سینما مهتاب',x:-12,z:31,entryX:-12,entryZ:12.24,minX:-24,maxX:0,minZ:12.2,maxZ:50})
+export const CINEMA_AREA=Object.freeze({id:'cinema',name:'سینما مهتاب',x:-12,z:19,entryX:-12,entryZ:12.24,minX:-17,maxX:-7,minZ:13,maxZ:25})
 // One public recreation complex off the original street. No housing coordinates change.
 export const CAMP_AREA=Object.freeze({id:'yalda',name:'کمپ شب‌نشینی',x:-40,z:28,entryX:-40,entryZ:12.24,minX:-54,maxX:-26,minZ:20,maxZ:40})
 export function campWalkable(x,z){
@@ -9,12 +9,12 @@ export function campWalkable(x,z){
 }
 export function cinemaElevation(x,z){
   const c=CINEMA_AREA
-  if(!Number.isFinite(x)||!Number.isFinite(z)||z<c.z-11.325||z>c.z+12.175)return 0
+  if(!Number.isFinite(x)||!Number.isFinite(z)||z<c.z-3.5||z>c.z+2.5)return 0
   const localX=Math.abs(x-c.x)
   // Keep the centre aisle and outer side lanes at floor level.
-  if(localX<1.1||localX>9.25)return 0
-  // Ten flat terraces, with a discrete 32 cm rise at each front-facing riser.
-  const row=Math.max(0,Math.min(9,Math.floor((c.z+12.175-z)/2.35)))
+  if(localX<1.1||localX>4.6)return 0
+  // Three flat terraces, with a discrete 32 cm rise at each front-facing riser.
+  const row=Math.max(0,Math.min(2,Math.floor((c.z+2.5-z)/2)))
   return row*.32
 }
 export function cinemaCanClimb(fromX,fromZ,toX,toZ){
@@ -23,13 +23,13 @@ export function cinemaCanClimb(fromX,fromZ,toX,toZ){
   const from=Math.abs(fromX-c.x),to=Math.abs(toX-c.x),dz=fromZ-toZ,dx=Math.abs(toX-fromX)
   // The only ascent is from the screen/front side toward the rear, across a
   // row's front riser. Sideways and rear-to-front entry cannot gain elevation.
-  return dz>0&&dx<=dz*.4&&from>=1.1&&from<=9.25&&to>=1.1&&to<=9.25
+  return dz>0&&dx<=dz*.4&&from>=1.1&&from<=4.6&&to>=1.1&&to<=4.6
 }
 export function cinemaWalkable(x,z){
   const c=CINEMA_AREA
   return Number.isFinite(x)&&Number.isFinite(z)&&(
     x>=c.minX&&x<=c.maxX&&z>=c.minZ&&z<=c.maxZ||
-    Math.abs(x-c.entryX)<=3.4&&z>=11.5&&z<c.minZ)
+    Math.abs(x-c.entryX)<=1.4&&z>=11.5&&z<c.minZ)
 }
 export function outdoorWalkable(x,z){
   return Number.isFinite(x)&&Number.isFinite(z)&&Math.abs(x)<=1e7&&(

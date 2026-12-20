@@ -710,11 +710,17 @@ test('one camp destination, old square fires and all seats have stable valid pos
   assert.equal(CAMPS.length,1)
   assert.equal(SQUARE_FIRES.length,2)
   assert.equal(COMPLEX.seats.length,26)
-  assert.equal(CINEMA_SEATS.length,70)
-  assert.equal(new Set(CAMP_SEATS.map(s=>s.id)).size,100)
-  assert.equal(CINEMA_SEATS.length/10,7)
+  assert.equal(CINEMA_SEATS.length,17)
+  assert.equal(new Set(CAMP_SEATS.map(s=>s.id)).size,47)
+  assert.deepEqual([1,2,3].map(row=>CINEMA_SEATS.filter(s=>s.row===row).length),[6,6,5])
+  const {cinemaElevation}=await import('./street.js')
+  assert.equal(new Set(CINEMA_SEATS.map(s=>[s.x,s.z].join())).size,17)
+  for(const s of CINEMA_SEATS){
+    assert.equal(cinemaElevation(s.x,s.z),s.elevation)
+    assert.ok(Math.abs(s.x-CINEMA_AREA.x)>1.4)
+  }
   assert.ok(CINEMA_SEATS.every(s=>s.x>=CINEMA_AREA.minX&&s.x<=CINEMA_AREA.maxX&&s.z>=CINEMA_AREA.minZ&&s.z<=CINEMA_AREA.maxZ))
-  assert.equal(new Set(CINEMA_SEATS.map(s=>s.id)).size,70)
+  assert.equal(new Set(CINEMA_SEATS.map(s=>s.id)).size,17)
   assert.ok(CINEMA_SEATS.every(s=>cinemaWalkable(s.x,s.z)))
   assert.ok(cinemaWalkable(CINEMA_AREA.entryX,12.21))
   assert.ok(Math.abs(COMPLEX.x-20)>=40)
@@ -891,7 +897,7 @@ test('camp supports multiplayer seating and snowballs well beyond the old street
   const {COMPLEX}=await import('./city.js')
   const {updatePresence}=await import('./presence.js')
   const {snowballPath}=await import('./street.js')
-  for(const s of COMPLEX.seats){
+  for(const s of [...COMPLEX.seats,...(await import("./city.js")).CINEMA_SEATS]){
     const packet={x:s.x,z:s.z,yaw:s.yaw,campSeat:s.id}
     const a=updatePresence([],{actor:101,name:'A'},packet,1000)
     assert.equal(a.campSeat,s.id)
@@ -900,7 +906,7 @@ test('camp supports multiplayer seating and snowballs well beyond the old street
   const p={x:-32,z:34,yaw:0}
   const a=updatePresence([],{actor:101,name:'A'},p,1000)
   assert.ok(a)
-  assert.ok(updatePresence([], {actor:101,name:'A'},{x:-20,z:34,yaw:0},1000))
+  assert.ok(updatePresence([], {actor:101,name:'A'},{x:-12,z:18,yaw:0},1000))
   assert.equal(updatePresence([], {actor:101,name:'A'},{x:-60,z:34,yaw:0},1000),undefined)
   const path=snowballPath(-32,34,0,0)
   assert.ok(path.endZ<31&&path.endZ>=20)
@@ -1556,14 +1562,14 @@ test('free groceries persist privately, reject replays and consume one portion',
   assert.equal(run('a','state').fridge.stock.grapes,1)
 })
 
-test('cinema video uses the existing 70-seat hall, private uploads and server-authorized controls',async()=>{
+test('cinema video uses the compact 17-seat hall, private uploads and server-authorized controls',async()=>{
   const {readFileSync}=await import('node:fs')
   const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
   const village=read('./village.js'),video=read('./cinema-video.js'),api=read('./api/cinema.js')
   const panel=read('./mayor-panel.js'),build=read('./build-live.js')
   assert.match(village,/cinemaScreen\(root\)/)
   assert.match(village,/for\(const seat of CINEMA_SEATS\)/)
-  assert.match(village,/b\(0,4\.12,18\.02,14\.7,6\.55/)
+  assert.match(village,/b\(0,2\.9,5\.81,8\.2,4\.56/)
   assert.match(video,/new T\.VideoTexture/)
   assert.match(video,/removeAttribute\('src'\)/)
   assert.match(video,/anchor_server_ms/)
@@ -1585,7 +1591,7 @@ test('cinema screen is mounted and seating tiers only climb over front risers',a
   assert.ok(village.includes('\\n  cinemaScreen(root)\\n')===false)
   assert.ok(village.includes('\n  cinemaScreen(root)\n'))
   assert.doesNotMatch(village,/side\\*10\\.2/)
-  assert.match(village,/8\.6,Math\.max/)
+  assert.match(village,/3\.5,Math\.max/)
   assert.match(street,/export function cinemaElevation/)
   assert.match(street,/export function cinemaCanClimb/)
   assert.match(controls,/elevation=\(\)=>0/)
@@ -1624,8 +1630,8 @@ test('cinema terraces can only be climbed over their front risers',async()=>{
   const {CINEMA_AREA}=await import('./city.js')
   const {cinemaElevation,cinemaCanClimb}=await import('./street.js')
   const x=CINEMA_AREA.x+4
-  const screenSide=CINEMA_AREA.z+12.4
-  const rearSide=CINEMA_AREA.z+9.7
+  const screenSide=CINEMA_AREA.z+1.5
+  const rearSide=CINEMA_AREA.z-.5
   assert.equal(cinemaElevation(x,screenSide),0)
   assert.equal(cinemaElevation(x,rearSide),.32)
   assert.equal(cinemaCanClimb(x,screenSide,x,rearSide),true)

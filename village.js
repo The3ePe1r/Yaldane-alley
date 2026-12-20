@@ -612,7 +612,7 @@ export function snowflakePose(i,t,px,pz,offset,out){
   const z=pz+wrap(i*7.837+.17*t+.28*Math.sin(t*.57+phase)-pz+12,24)-12
   const y=wrap(i*3.153-t*speed,10)
   const localX=wrap(x+5,10)-5
-  const inside=(z>-3.28&&z<3.28&&Math.abs(localX)<4.8)||(Math.abs(x-CINEMA_AREA.x)<11.05&&Math.abs(z-CINEMA_AREA.z)<18.45)
+  const inside=(z>-3.28&&z<3.28&&Math.abs(localX)<4.8)||(Math.abs(x-CINEMA_AREA.x)<5.15&&Math.abs(z-CINEMA_AREA.z)<6.2)
   out.x=x-offset;out.y=inside?-2:y;out.z=z
   out.size=.014+.025*seed*seed
   out.angle=t*(.35+seed*.6)+phase
@@ -624,74 +624,31 @@ function cinemaHall(land,offset,solid){
   const c=CINEMA_AREA,root=group(land,c.x,0,c.z)
   const wall='#28243a',velvet='#7f263e',goldTrim='!#f3c477'
   build(root,b=>{
-    // A standalone enclosed auditorium: the entrance opens toward the street.
-    b(0,-.08,0,22.4,.22,37.4,'#51404e')
-    b(0,.045,0,21.8,.035,36.9,'#80616a')
-    b(0,7.18,0,22.5,.28,37.5,wall)
-    b(0,7.34,0,22.7,.12,37.7,snow)
+    b(0,-.08,0,10.6,.2,12.6,'#51404e')
+    b(0,5.65,0,10.8,.28,12.8,wall)
+    b(0,5.84,0,11,.14,13,snow)
+    b(0,.04,0,1.94,.06,12.4,velvet)
+    b(0,2.75,6.2,10.6,5.5,.32,wall)
+    b(0,2.9,5.92,8.4,4.76,.16,goldTrim)
+    b(0,2.9,5.81,8.2,4.56,.08,'#201729')
+    b(0,4.7,-6.2,3.4,1.6,.3,velvet)
     for(const side of [-1,1]){
-      b(side*11.05,3.55,0,.32,7.1,37.2,wall)
-      for(let i=0;i<8;i++){
-        const z=-15.4+i*4.4
-        b(side*10.83,3.55,z,.10,5.8,2.1,velvet)
-        b(side*10.75,3.55,z,.08,5.35,1.8,'#49273a')
-        b(side*10.66,3.55,z,.07,5.9,.09,goldTrim)
-        lamp(b,side*10.57,5.85,z,.22)
+      b(side*5.15,2.75,0,.3,5.5,12.5,wall)
+      b(side*3.45,2.75,-6.2,3.7,5.5,.32,wall)
+      b(side*1.58,2,-6.42,.14,4,.18,goldTrim)
+      b(side*.96,.08,0,.06,.025,12,goldTrim)
+      for(const z of [-5,-3,-1,1,3,5]){
+        b(side*4.93,2.7,z,.12,5.4,1.65,velvet)
+        lamp(b,side*4.78,4.45,z,.16)
+      }
+      for(let row=0;row<3;row++){
+        const z=1.5-row*2,y=row*.32
+        b(side*2.85,y/2,z,3.5,Math.max(.06,y),2,'#684a53')
+        b(side*2.85,y+.035,z,3.5,.07,1.98,'#a27b68')
       }
     }
-    // Rear wall is split around a wide, unobstructed entrance.
-    for(const side of [-1,1]){
-      b(side*7.9,3.55,-18.45,6.8,7.1,.35,wall)
-      b(side*7.9,4.15,-18.22,6.3,5.9,.10,velvet)
-      b(side*7.9,4.15,-18.12,6.0,5.6,.06,'#51283e')
-      for(let i=0;i<5;i++)b(side*(5.2+i*.9),3.7,-18.02,.08,6.2,.12,goldTrim)
-    }
-    // A wide, continuous central carpet aisle from entrance to front stage.
-    b(0,.075,-.3,1.72,.06,35.6,'#7f2942')
-    b(0,.11,-.3,1.48,.018,35.4,'#63243b')
-    for(const side of [-1,1]){
-      b(side*.79,.12,0,.06,.025,35.4,goldTrim)
-      for(let j=0;j<15;j++)b(side*.86,.13,-16+j*2.25,.12,.04,.22,'!#f0a85e')
-      b(side*10.8,1.0,-18.7,.45,2,.5,'#4d3449')
-      for(const x of [3.8,8.5]){b(side*x,2.4,-18.8,.48,4.8,.65,'#774456');b(side*x,4.85,-18.8,.78,.22,.85,goldTrim)}
-    }
-    b(0,5.25,-18.85,9.4,1.1,.38,'#4d253c')
-    b(0,5.88,-18.85,9.8,.13,.48,goldTrim)
-    b(0,4.65,-19.05,10.4,.15,1.3,'#9b4356')
-    for(let j=0;j<11;j++)b(-4.5+j*.9,4.5,-19.7,.16,.16,.15,'!#ffce87')
-    for(let j=0;j<6;j++){b(0,6.85,-13+j*5.2,21,.18,.24,'#49394e');for(const x of [-7,7])lamp(b,x,6.65,-13+j*5.2,.18)}
-    // Seven stepped seating terraces, split left/right to keep the aisle clear.
-    for(let row=0;row<10;row++){
-      const z=11-row*2.35,y=row*.32
-      for(const side of [-1,1]){
-        b(side*5.25,y/2,z,8.6,Math.max(.06,y),2.35,'#684a53')
-        b(side*5.25,y+.035,z,8.58,.07,2.32,'#a27b68')
-        b(side*5.25,y+.075,z,8.56,.025,2.30,goldTrim)
-      }
-    }
-    // Screen, stage lip and heavy curtains at the front of the room.
-    b(0,.38,18.0,16.8,.76,1.2,velvet)
-    b(0,.81,18.0,16.5,.10,1.24,goldTrim)
-    b(0,4.12,18.25,15.4,7.1,.40,wall)
-    b(0,4.12,18.02,14.7,6.55,.10,'#e8edf5')
-    for(const side of [-1,1]){
-      b(side*7.72,3.95,18.05,.44,7.0,.38,velvet)
-      for(let i=0;i<9;i++)b(side*(7.5+i*.12),3.95,17.86,.13,6.8,.18,i%2?velvet:'#b33b50')
-      lamp(b,side*8.15,6.4,16.9,.25)
-    }
-    for(const x of [-8,-4,0,4,8])lamp(b,x,6.7,16.3,.17)
-    // Entry portal frames the outside path but does not close the doorway.
-    for(const side of [-1,1]){
-      b(side*8.6,2.2,-18.0,.32,4.4,.34,wood)
-      b(side*8.6,4.43,-18.0,.55,.18,.55,gold)
-      lamp(b,side*8.6,3.25,-17.8,.42)
-    }
-    b(0,4.45,-18.0,17.6,.25,.38,velvet)
-    b(0,4.60,-18.0,17.8,.08,.42,snow)
   })
-  // The video surface overlays the existing screen without changing the auditorium shell.
   cinemaScreen(root)
-  // Seventy independently reservable chairs, exactly ten per row.
   for(const seat of CINEMA_SEATS){
     const g=group(root,seat.x-c.x,seat.elevation,seat.z-c.z,seat.yaw)
     g.userData.action='campSeat:'+seat.id
@@ -713,12 +670,11 @@ function cinemaHall(land,offset,solid){
     })
     solid(seat.x-offset,seat.z,.76,.82)
   }
-  // No side stair aisles: the visible terrace risers are the only way up.
-  // room.js permits ascent only when crossing a front riser toward the rear.
-  // The cinema is one collision region; keep its doorway and centre aisle clear.
-  for(const side of [-1,1])solid(c.x+side*11-offset,c.z,.32,37)
-  for(const side of [-1,1])solid(c.x+side*7.9-offset,c.z-18.5,6.8,.32)
-  solid(c.x-offset,c.z+18.5,22,.32)
+  for(const side of [-1,1]){
+    solid(c.x+side*5.15-offset,c.z,.3,12.5)
+    solid(c.x+side*3.45-offset,c.z-6.2,3.7,.32)
+  }
+  solid(c.x-offset,c.z+5.85,10.6,.32)
   return root
 }
 

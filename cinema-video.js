@@ -18,7 +18,7 @@ function element(){
 }
 function fitScreens(){
   const v=element(),ratio=v.videoWidth>0&&v.videoHeight>0?v.videoWidth/v.videoHeight:16/9
-  const maxW=14.5,maxH=6.45,screenRatio=maxW/maxH
+  const maxW=8,maxH=4.5,screenRatio=maxW/maxH
   const w=ratio>screenRatio?maxW:maxH*ratio
   const h=ratio>screenRatio?maxW/ratio:maxH
   for(const s of screens)s.scale.set(w,h,1)
@@ -32,12 +32,12 @@ export function cinemaScreen(root){
     texture.magFilter=T.LinearFilter
     texture.generateMipmaps=false
   }
-  const backing=new T.Mesh(new T.PlaneGeometry(14.7,6.55),new T.MeshBasicMaterial({color:0x050408,side:T.DoubleSide,toneMapped:false}))
-  backing.position.set(0,4.12,17.955)
+  const backing=new T.Mesh(new T.PlaneGeometry(8.2,4.56),new T.MeshBasicMaterial({color:0x050408,side:T.DoubleSide,toneMapped:false}))
+  backing.position.set(0,2.9,5.75)
   backing.rotation.y=Math.PI
   backing.visible=false
   const screen=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:texture,color:0xffffff,side:T.DoubleSide,toneMapped:false}))
-  screen.position.set(0,4.12,17.94)
+  screen.position.set(0,2.9,5.74)
   screen.rotation.y=Math.PI
   screen.visible=false
   screen.userData.cinemaVideoScreen=true
