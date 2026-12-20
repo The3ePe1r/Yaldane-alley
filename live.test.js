@@ -1709,3 +1709,16 @@ test('layout HTTP save requires recent owner presence; concurrent revision canno
   assert.equal(saved.body.layout.revision,2)
   assert.deepEqual((await run({action:'state'})).body.homeLayout.items,[item])
 })
+
+test('ride reaches either destination within 35s even across stalled frames',async()=>{
+  const {makeTaxiTrip,advanceTaxiTrip,taxiTripPose}=await import('./city.js')
+  for(const end of [-1400,1400])for(const frames of [1,70,140,2100]){
+    let trip={...makeTaxiTrip(0,0,end),phase:'riding'}
+    for(let i=0;i<frames;i++){
+      assert.equal(trip.phase,'riding')
+      trip=advanceTaxiTrip(trip,35/frames)
+    }
+    assert.equal(trip.phase,'arrived')
+    assert.ok(Math.abs(taxiTripPose(trip).x-end)<.01)
+  }
+})

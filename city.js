@@ -127,12 +127,15 @@ export function taxiTripAction(trip,action){
 }
 export function advanceTaxiTrip(trip,dt){
   if(!Number.isFinite(dt)||dt<0)throw new RangeError('time')
-  dt=Math.min(.25,dt)
+  if(trip.phase!=='riding')dt=Math.min(.25,dt)
   let {phase,elapsed,distance}=trip
   if(phase==='approaching'||phase==='riding'){
     const route=phase==='approaching'?trip.approach:trip.journey
     const speed=phase==='approaching'?8:Math.max(10,route.length/35)
-    distance=Math.min(route.length,distance+dt*speed)
+    if(phase==='riding'){
+      elapsed+=dt
+      distance=elapsed>=35-1e-9?route.length:Math.min(route.length,elapsed*speed)
+    }else distance=Math.min(route.length,distance+dt*speed)
     if(distance>=route.length){phase=phase==='approaching'?'waiting':'arrived';elapsed=0}
   }else if(phase==='waiting'){
     elapsed+=dt;if(elapsed>=45)phase='cancelled'

@@ -71,6 +71,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t)}
 export function taxiController(scene,camera,offset,free,notify,sound){
   const car=taxiModel(scene),{root,doors,wheels}=car
+  let lastRideTick=0
   let trip=null,label='',origin=null,exitTarget=null,angle=0,engine=0,side=1,id=null,departure=null,bounds=null
   const changed=()=>document.dispatchEvent(new Event('taxiChanged'))
   const passenger=new T.Vector3(),step=new T.Vector3()
@@ -149,7 +150,10 @@ export function taxiController(scene,camera,offset,free,notify,sound){
     }
     if(!trip)return
     const prev=trip.phase,previousX=root.position.x,previousZ=root.position.z
-    trip=advanceTaxiTrip(trip,dt)
+    // Animation dt is clamped by the render loop. Riding follows monotonic time.
+    const now=performance.now()
+    trip=advanceTaxiTrip(trip,prev==='riding'?Math.max(0,now-lastRideTick)/1000:dt)
+    lastRideTick=now
     if(trip.phase==='cancelled'){finish('تاکسی منتظر ماند و درخواست پایان یافت.');return}
     const pose=taxiTripPose(trip)
     root.position.set(pose.x-offset(),0,pose.z)
