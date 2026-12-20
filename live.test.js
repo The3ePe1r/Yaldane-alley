@@ -2487,3 +2487,12 @@ test('play cameras respect obstacles, visibility and floors without moving playe
   assert.ok(playView(anchor,0,0,3,clear).z>8)
   assert.ok(playView(anchor,0,0,3,p=>p.z<9).z<9)
 })
+test('saved identity restores independent slots while legacy avatars retain their companion',async()=>{
+ const {appearance,identityParts,encodeIdentity,validLook,wardrobe}=await import('./appearance.js')
+ const parts=Object.fromEntries(Object.entries(wardrobe).map(([k,items])=>[k,items.length-1]))
+ const id=encodeIdentity(2799,parts)
+ assert.ok(validLook(id))
+ assert.deepEqual(identityParts(id),{classic:2799,...parts})
+ assert.deepEqual(appearance({look:id,actor:101}),appearance({look:2799,actor:101}))
+ assert.equal(validLook(id+1),false)
+})

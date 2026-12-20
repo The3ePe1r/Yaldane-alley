@@ -1,3 +1,4 @@
+import {wardrobe,identityParts,encodeIdentity} from './appearance.js'
 import {taxiPassengerPose} from './city.js'
 import {remotePosition,remoteSnapshot,remoteYaw} from './remote-motion.js'
 import {extraEmotePose} from './street.js'
@@ -119,7 +120,7 @@ export function localPet(scene,camera,discard,free){
   }
 }
 
-function neighbor(scene,person,preview=false){
+function classicNeighbor(scene,person,preview=false){
   const root=group(scene),body=group(root),head=group(body,0,1.42,0)
   const {coat,skin,hat}=appearance(person)
   const style=appearance(person),scarf=scarves[style.scarf]
@@ -178,6 +179,142 @@ function neighbor(scene,person,preview=false){
       b(0,-.24,0,.165,.49,.21,arm?coat:'#28213c')
       b(0,-.454,0,.175,.057,.22,arm?cream:dark)
       b(0,-.53,arm?0:.043,.18,.153,arm?.202:.31,arm?scarf:'#4c2731')
+    })
+    limbs.push({limb,arm,s})
+  }
+  const label=preview?null:nameTag(person)
+  if(label)root.add(label)
+  root.traverse(o=>o.raycast=()=>{})
+  return {root,body,head,label,friend,look:validLook(person.look)?person.look:person.actor%5,name:person.name,mayor:!!person.mayor,limbs,phase:0,track:null}
+}
+
+function neighbor(scene,person,preview=false){
+  if(!validLook(person.look)||person.look<10000)return classicNeighbor(scene,person,preview)
+  const root=group(scene),body=group(root),head=group(body,0,1.42,0)
+  const {coat,skin,hat}=appearance(person)
+  const style=appearance(person),scarf=scarves[style.scarf]
+  const parts=identityParts(person.look),hairColor=wardrobe.dye[parts.dye]
+  if(parts.base){head.scale.x=parts.base===1?.95:1.04;body.scale.x=parts.base===1?.96:1.04}
+  if(parts.hair)build(head,b=>{
+    b(0,.207,-.015,.46,.14,.41,hairColor)
+    for(const side of [-1,1]){
+      const length=[0,.12,.33,.16,.21,.15,side===1?.38:.12,.32][parts.hair]
+      b(side*.213,.17-(length??.15)/2,-.02,.083,length??.15,.32,hairColor,side*.07)
+      for(let j=0;j<3;j++)b(side*(.035+j*.063),.146+j*.014,.19,.085,.065,.06,hairColor,-.16)
+    }
+    const h=parts.hair
+    if([8,11,12].includes(h)){
+      for(let row=0;row<(h===12?5:3);row++)for(let k=0;k<12;k++){
+        const a=k*Math.PI/6+row*.23,r=h===8?.26:.212
+        if(row>1&&Math.cos(a)>.45)continue
+        b(r*Math.sin(a),.24-row*.072,r*Math.cos(a),.106,.107,.103,hairColor,a)
+      }
+    }
+    if(h===9||h===10||h===28)for(let k=-2;k<=2;k++){
+      const axis=h===9?0:k*.076
+      b(axis,.28+.022*(2-Math.abs(k)),h===9?k*.075:.05,.085,.12+(h===28?.06:0),.12,hairColor,k*.12)
+    }
+    if([13,14,15,16,25,29].includes(h))for(const side of (h===13||h===29?[-1,1]:[h===16?1:0])){
+      const x=side*.21,z=h===16?0:-.18
+      b(x,.25,z,.16,.14,.16,hairColor,.3)
+      if(h!==13&&h!==25)for(let k=0;k<(h===15?6:4);k++)b(x+side*k*.016,.21-k*.07,z-.06,.128-k*.009,.11,.13,hairColor,side*.22)
+      if(h===25)b(0,.18,-.23,.29,.17,.16,hairColor,.25)
+    }
+    if([17,18,19].includes(h))for(const side of (h===19?[0]:[-1,1]))for(let k=0;k<7;k++){
+      const crown=h===18,a=k*.23
+      b(crown?side*Math.sin(a)*.22:side*.21+.018*(k%2),crown?.27-.15*Math.sin(a):.15-k*.065,crown?.12-.22*Math.cos(a):side?.045:-.23,.084,.09,.082,hairColor,.55)
+    }
+    if([20,21,22,23,24,26,27].includes(h))for(let k=-3;k<=3;k++){
+      const fringe=h>=21&&h<=24
+      const length=h===20?.24+.11*Math.abs(k/3):h===21?.12:h===22?.15+k*.023:h===23?.05+.035*Math.abs(k):h===24?.05+.025*(k+3):h===26?.43-.032*Math.abs(k):.09+.027*((k+3)%3)
+      b(k*.059,.22-length/2,fringe?.191:-.185,.067,length,.08,hairColor,h===22?-.18:h===24?.22:0)
+    }
+    if(parts.hair===3)b(0,.04,-.245,.15,.37,.13,hairColor,-.13)
+    if(parts.hair===4)for(const side of [-1,1])for(let j=0;j<5;j++)b(side*(.21+.018*(j%2)),.03-j*.065,.09,.08,.086,.085,hairColor,.45)
+    if(parts.hair===5)b(0,.33,-.09,.21,.19,.2,hairColor,.22)
+    if(parts.hair===7)for(let j=0;j<7;j++)b((j-3)*.06,-.008,-.19,.09,.38,.1,hairColor,.12*Math.sin(j))
+  })
+  if(parts.detail)build(head,b=>{
+    for(const side of [-1,1]){
+      if(parts.detail===1)for(let j=0;j<3;j++)b(side*(.118+j*.023),-.035+(j%2)*.015,.214,.012,.012,.012,'#975844')
+      if(parts.detail===2)b(side*.1,.075,.208,.09,.018,.024,dark,.18*side)
+      if(parts.detail===3)b(side*.04,-.053,.219,.08,.031,.029,hairColor,.14*side)
+      if(parts.detail===4)b(side*.044,-.063,.215,.026,.014,.018,dark,.48*side)
+    }
+  })
+  if(parts.outer||parts.bottom===3||parts.back)build(body,b=>{
+    if(parts.outer===1)for(let j=0;j<5;j++)b(0,.71+j*.10,0,.53,.094,.39,coat)
+    if(parts.outer===2)for(const s of [-1,1])b(s*.078,1.09,.19,.082,.29,.035,cream,s*-.39)
+    if(parts.outer===3){b(0,.76,0,.54,.4,.39,coat);b(0,.87,.01,.55,.045,.4,dark)}
+    if(parts.outer===4)for(let j=0;j<6;j++)b(0,1.18-j*.09,-.11,.54+j*.025,.106,.27,coat)
+    if(parts.bottom===3)for(let j=-3;j<=3;j++)b(j*.064,.55,.015,.071,.26,.37,j%2?dark:coat,j*-.047)
+    if(parts.back){const x=parts.back===2?.20:0;b(x,.94,-.224,.31,.35,.14,scarf);b(x,.88,-.305,.24,.13,.04,coat);b(x,.99,-.307,.22,.03,.031,gold)}
+  })
+  const friend=companion(root,style.pet,scarf)
+  build(body,b=>{
+    b(0,.92,0,.47,.64,.32,skin)
+    if(parts.outer){
+    b(0,.92,0,.49,.65,.34,coat)
+    b(0,.615,0,.52,.094,.36,dark)
+    b(0,.68,0,.51,.052,.355,gold)
+    if(parts.outer===2)for(let i=0;i<3;i++)b(0,.78+i*.12,.18,.04,.04,.025,cream,.785)
+    }
+    if(!parts.neckwear)return
+    b(0,1.22,0,.54,.145,.42,scarf)
+    b(-.15,1.05,.2,.125,.32,.052,scarf)
+    b(-.15,.93,.201,.132,.045,.056,cream)
+  })
+  build(head,b=>{
+    b(0,.025,0,.43,.39,.39,skin)
+
+    for(const s of [-1,1]){
+      b(s*.099,.018,.2,.044,.055,.022,dark)
+      b(s*.15,-.025,.2,.059,.028,.018,'#dc795e')
+      b(s*.218,.012,.005,.042,.084,.065,skin)
+    }
+    if(style.glasses){
+      const frame=style.glasses===1?dark:gold
+      b(0,.02,.237,.086,.016,.018,frame)
+      for(const s of [-1,1])for(const a of [-1,1]){
+        b(s*.1,.02+.059*a,.236,.149,.015,.024,frame)
+        b(s*.1+.069*a,.02,.236,.014,.12,.021,frame)
+      }
+    }
+    if(parts.detail!==4)b(0,-.074,.2,.078,.018,.018,dark)
+    else b(0,-.076,.203,.069,.015,.021,dark)
+    if(parts.headwear){
+    b(0,.22,0,.47,.21,.435,coat)
+    b(0,.15,0,.51,.084,.47,cream)
+    if(hat===0){
+      b(0,.34,0,.31,.06,.33,coat)
+      b(0,.408,0,.115,.115,.12,cream)
+    }else if(hat===1){
+      for(const s of [-1,1]){
+        b(s*.166,.35,0,.115,.135,.17,coat)
+        b(s*.175,.43,0,.075,.05,.12,coat)
+        b(s*.166,.355,.09,.06,.072,.02,scarf)
+      }
+    }else{
+      b(0,.324,0,.42,.055,.38,cream)
+      for(const s of [-1,1]){
+        b(s*.247,.06,0,.093,.23,.26,coat)
+        b(s*.256,-.064,0,.092,.055,.26,cream)
+        b(s*.30,.055,0,.025,.104,.104,gold,0,0,.785)
+      }
+    }
+    for(let i=-2;i<=2;i++)b(.085*i,.255,.221,.044,.044,.011,gold,.785)
+    }
+  })
+  const limbs=[]
+  for(const s of [-1,1])for(const arm of [false,true]){
+    const limb=group(body,s*(arm?.325:.132),arm?1.165:.625,0)
+    build(limb,b=>{
+      b(0,-.24,0,.165,.49,.21,arm&&parts.outer?coat:skin)
+      if(!arm&&parts.bottom===1){b(0,-.24,0,.18,.47,.225,'#456078');b(.06,-.14,.115,.044,.11,.016,'#81909c')}
+      if(!arm&&parts.bottom===2)b(0,-.23,0,.218,.43,.25,dark)
+      if(!arm&&parts.shoes){const h=[0,.28,.12,.21][parts.shoes];b(0,-.55+h/2,0,.194,h,.238,parts.shoes===2?cream:'#704735');b(0,-.595,.046,.195,.032,.32,cream)}
+      if(arm&&parts.outer)b(0,-.454,0,.175,.057,.22,cream)
+      b(0,-.53,arm?0:.043,.18,.153,arm?.202:.31,!arm&&parts.shoes?(parts.shoes===2?cream:'#704735'):skin)
     })
     limbs.push({limb,arm,s})
   }
@@ -364,9 +501,12 @@ export function outfitPicker(person,show,save){
     `<label><input type="radio" name="${name}" value="${i}" ${i===selected?'checked':''} aria-label="${title} ${i+1}"><em ${item.startsWith('#')?'style="background:'+item+'"':''}>${item.startsWith('#')?'':item}</em></label>`
   ).join('')}</fieldset>`
   const style=appearance(person)
-  const current=validLook(person.look)?person.look>=100?(person.look-100)%45:person.look:person.actor%5
-  const read=f=>Number(f.get('coat'))+5*Number(f.get('tone'))+15*Number(f.get('hat'))+100+45*Number(f.get('scarf'))+225*Number(f.get('glasses'))+675*Number(f.get('pet'))
-  show('کاراکتر من',`<div id="closet"><div id="mirror"></div><div>
+  const parts=identityParts(person.look),classic=parts.classic
+  const current=validLook(classic)?classic>=100?(classic-100)%45:classic:person.actor%5
+  const classicRead=f=>Number(f.get('coat'))+5*Number(f.get('tone'))+15*Number(f.get('hat'))+100+45*Number(f.get('scarf'))+225*Number(f.get('glasses'))+675*Number(f.get('pet'))
+  const read=f=>encodeIdentity(classicRead(f),Object.fromEntries(Object.keys(wardrobe).map(k=>[k,Number(f.get(k))])))
+  show('اتاق پرو یلدانه',`<div id="closet"><div id="mirror"></div><div>
+    ${Object.entries(wardrobe).map(([key,items])=>options(key,({base:'مدل بدن',hair:'مدل مو',dye:'رنگ مو',outer:'لباس رویی',bottom:'پایین‌تنه',shoes:'کفش',detail:'چهره',back:'کیف',headwear:'پوشش سر',neckwear:'پوشش گردن'})[key],items,parts[key])).join('')}
     ${options('coat','پالتو',coats,current%5)}
     ${options('tone','رنگ پوست',tones,Math.floor(current/5)%3)}
     ${options('hat','کلاه',['منگوله','گربه‌ای','گوش‌دار'],Math.floor(current/15))}
@@ -387,6 +527,7 @@ export function outfitPicker(person,show,save){
   camera.position.set(0,1.48,5)
   camera.lookAt(0,.95,0)
   let model,angle=.38,lastX=null
+  const previewMaterial=new T.MeshBasicMaterial({vertexColors:true})
   function clear(){
     if(!model)return
     model.removeFromParent()
@@ -401,9 +542,68 @@ export function outfitPicker(person,show,save){
   box.onchange=()=>{
     clear()
     model=neighbor(scene,{actor:person.actor,look:read(new FormData(box.closest('form')))},true).root
+    model.traverse(object=>{
+      if(!object.isInstancedMesh)return
+      object.material=previewMaterial
+      object.instanceMatrix.needsUpdate=true
+      if(object.instanceColor)object.instanceColor.needsUpdate=true
+      object.computeBoundingSphere()
+      object.computeBoundingBox()
+    })
     draw()
   }
-  box.onchange()
+  const form=box.closest('form')
+  const tools=document.createElement('section')
+  tools.className='wardrobe-tools'
+  box.lastElementChild.prepend(tools)
+  function control(label,fn){
+    const btn=document.createElement('button')
+    btn.type='button';btn.textContent=label;btn.onclick=fn;tools.append(btn)
+  }
+  function apply(id){
+    const data=identityParts(id),legacy=data.classic>=100?data.classic-100:data.classic
+    Object.assign(data,{coat:legacy%5,tone:Math.floor(legacy/5)%3,hat:Math.floor(legacy/15)%3,scarf:appearance({actor:person.actor,look:id}).scarf,pet:Math.floor(legacy/675),glasses:Math.floor(legacy/225)%3})
+    for(const [k,v] of Object.entries(data)){const input=form.querySelector('input[name="'+k+'"][value="'+v+'"]');if(input)input.checked=true}
+    render()
+  }
+  const render=box.onchange,undo=[],redo=[]
+  let last=read(new FormData(form))
+  box.onchange=()=>{undo.push(last);redo.length=0;last=read(new FormData(form));render()}
+  control('واگرد',()=>{if(undo.length){redo.push(last);apply(last=undo.pop())}})
+  control('تکرار',()=>{if(redo.length){undo.push(last);apply(last=redo.pop())}})
+  control('نمای صورت / تمام‌قد',()=>{camera.zoom=camera.zoom===1?1.8:1;camera.lookAt(0,camera.zoom===1?.95:1.45,0);camera.updateProjectionMatrix();draw()})
+  const search=document.createElement('input')
+  search.placeholder='جست‌وجوی لباس و مدل';search.type='search';tools.append(search)
+  search.oninput=()=>{
+    const query=search.value.trim()
+    for(const field of box.querySelectorAll('fieldset')){
+      let count=0
+      for(const label of field.querySelectorAll('label')){
+        const matches=(field.querySelector('legend').textContent+' '+label.textContent).includes(query)
+        label.style.display=matches?'':'none'
+        if(matches)count++
+      }
+      field.hidden=!count
+    }
+  }
+  control('ظاهر تصادفی',()=>{
+    undo.push(last);redo.length=0
+    const randomParts=Object.fromEntries(Object.entries(wardrobe).map(([k,v])=>[k,Math.floor(Math.random()*v.length)]))
+    apply(last=encodeIdentity(classicRead(new FormData(form)),randomParts))
+  })
+  const slots=document.createElement('select'),title=document.createElement('input')
+  title.maxLength=32;title.placeholder='نام ست';slots.setAttribute('aria-label','ست‌های این دستگاه')
+  tools.append(slots,title)
+  const storageKey='yalda-outfits-'+person.actor
+  let saved=[]
+  try{saved=JSON.parse(localStorage.getItem(storageKey)||'[]').slice(0,10)}catch{}
+  function names(){const i=slots.selectedIndex;slots.replaceChildren();for(let j=0;j<10;j++)slots.add(new Option(saved[j]?.name||'ست '+(j+1),j));slots.selectedIndex=Math.max(0,i)}
+  names()
+  function persist(){try{localStorage.setItem(storageKey,JSON.stringify(saved));names()}catch{title.placeholder='حافظهٔ دستگاه در دسترس نیست'}}
+  control('ذخیره در این جایگاه',()=>{const i=slots.selectedIndex;saved[i]={name:title.value.trim()||'ست '+(i+1),look:last};persist()})
+  control('پوشیدن ست',()=>{const v=saved[slots.selectedIndex]?.look;if(validLook(v)){undo.push(last);redo.length=0;apply(last=v)}})
+  control('حذف ست',()=>{saved[slots.selectedIndex]=null;persist()})
+  render()
   canvas.onpointerdown=e=>{lastX=e.clientX;canvas.setPointerCapture(e.pointerId)}
   canvas.onpointermove=e=>{
     if(lastX!==null&&canvas.hasPointerCapture(e.pointerId)){angle+=(e.clientX-lastX)*.025;lastX=e.clientX;draw()}
@@ -412,6 +612,7 @@ export function outfitPicker(person,show,save){
   box.closest('dialog').addEventListener('close',()=>{
     clear()
     canvas.onpointerdown=canvas.onpointermove=canvas.onpointerup=canvas.onpointercancel=null
+    previewMaterial.dispose()
     mirror.renderLists.dispose()
     canvas.remove()
     box.remove()

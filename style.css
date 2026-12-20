@@ -997,3 +997,5 @@ body.group-photo>:not(canvas,dialog,#photoMode){display:none!important}
 #settings #viewMode{width:100%;padding:9px 12px;border:1px solid #bc9159;border-radius:12px;background:#28192e;color:#ffe1ad;font:inherit;touch-action:manipulation}
 #social #cycleView{display:inline-flex;gap:4px;justify-content:center;align-items:center;color:#ffdd9e}
 #cycleView span{font-variant-numeric:tabular-nums}
+#closet input[type=radio]{position:absolute;opacity:0;inset:0;height:100%;margin:0;cursor:pointer;width:100%}
+.wardrobe-tools{display:flex;flex-wrap:wrap;gap:5px}.wardrobe-tools>*{max-width:100%}#closet fieldset{flex-wrap:wrap;min-width:0}
