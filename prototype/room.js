@@ -4,7 +4,7 @@ import {ticker,tehranSun} from './tehran.js'
 import {COMMUNITY,COMMUNITY_FLOORS,COMMUNITY_ROOMS,COMMUNITY_TEA,communityGround,communityRoomAt,communityArea,communityInterior,communityWalkable,communityFloorAllowed,communityFloorHeight,nearCommunityLift} from './community.js'
 import {crowd,photoAvatar,localPet} from './people.js'
 import {observerView,playView,photoOrbit,photoCameraPose,initialPhotoOrbit} from './photo-orbit.js'
-import {clock,finish} from './lighting.js'
+import {clock,finish,renderDimensions} from './lighting.js'
 import {feast} from './feast.js'
 import {details,paint,teaTime} from './winter.js'
 import {controls,paused,prefs,touch} from './controls.js'
@@ -934,8 +934,8 @@ camera.rotation.x=-.164
 function resize(){
   camera.aspect=innerWidth/innerHeight
   camera.updateProjectionMatrix()
-  const k=Math.min(touch?1.65:1.2,(touch?1344:1728)/innerWidth,(touch?860:1152)/innerHeight)*prefs.quality
-  renderer.setSize(innerWidth*k,innerHeight*k,false)
+  const {width,height}=renderDimensions(innerWidth,innerHeight,prefs.quality,touch,devicePixelRatio)
+  renderer.setSize(width,height,false)
 }
 window.addEventListener('resize',resize)
 resize()

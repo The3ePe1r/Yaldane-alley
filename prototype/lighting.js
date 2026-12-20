@@ -158,6 +158,18 @@ export function surfaces(shader,isAsphalt=false){
   `)
 }
 
+// Preserve the current mobile budget; only the high tier increases resolution.
+export function renderDimensions(width,height,quality,touch,dpr=1){
+  const high=quality>=.85
+  const native=Number.isFinite(dpr)?Math.max(1,dpr):1
+  const limit=touch?(high?1.8:1.65):(high?1.5:1.2)
+  const maxWidth=touch?(high?1504:1344):(high?1920:1728)
+  const maxHeight=touch?(high?960:860):(high?1200:1152)
+  const w=Math.max(1,width),h=Math.max(1,height)
+  const scale=Math.min(native,limit,maxWidth/w,maxHeight/h)*quality
+  return {width:Math.max(1,Math.floor(w*scale)),height:Math.max(1,Math.floor(h*scale))}
+}
+
 // One finishing pass, reusing the opaque scene depth for contact shadows.
 // Never sample scene color at shifted UVs: bright lettering and digits would
 // otherwise appear again as displaced ghosts. Only depth is sampled nearby.
@@ -185,12 +197,13 @@ export function finish(renderer,scene,camera){
   const material=new T.ShaderMaterial({
     depthTest:false,depthWrite:false,
     uniforms:{frame:{value:target.texture},depth:{value:target.depthTexture},size:{value:size},
-      clip:{value:new T.Vector2(camera.near,camera.far)}},
+      clip:{value:new T.Vector2(camera.near,camera.far)},passSamples:{value:8}},
     vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`
     varying vec2 v;
     uniform sampler2D frame,depth;
     uniform vec2 size,clip;
+    uniform int passSamples;
     float distanceAt(vec2 xy){
       return clip.x*clip.y/(clip.y-texture2D(depth,xy).r*(clip.y-clip.x));
     }
@@ -202,16 +215,27 @@ export function finish(renderer,scene,camera){
       float z=distanceAt(v),occlusion=0.;
       float radius=clamp(size.y*.041/z,2.,23.);
       for(int i=0;i<8;i++){
+        if(i>=passSamples)break;
         float a=float(i)*2.39996;
         vec2 dir=vec2(cos(a),sin(a));
-        vec2 stepUV=dir*(.18+.116*float(i))/size;
+        float ring=(float(i)+.5)/float(passSamples);
+        vec2 stepUV=dir*mix(.18,1.,ring)/size;
         vec2 offset=stepUV*radius;
         float l=z-distanceAt(v-offset),r=z-distanceAt(v+offset);
         // Opposing samples cancel the slope of flat surfaces.
         occlusion+=max(shade(l,z),shade(r,z))*smoothstep(.001,.022,l+r);
       }
-      c*=1.-vec3(.052,.059,.068)*min(occlusion,5.);
-      c*=1.-.24*smoothstep(.22,.74,length(v-.5));
+      // Near screen edges and against the distant sky, the depth filter
+      // has no reliable neighbors. Fade it rather than drawing a dark rim.
+      vec2 edge=min(v,1.-v)*size;
+      float reliable=smoothstep(radius*.35,radius+1.,min(edge.x,edge.y))*
+        (1.-smoothstep(clip.y*.70,clip.y*.95,z));
+      float contact=min(occlusion*8./float(passSamples),5.)*reliable;
+      c*=1.-vec3(.048,.057,.071)*contact;
+      // Warm the midtones without tinting black or clipping snowy highlights.
+      float warm=smoothstep(.07,.38,c.r)*(1.-smoothstep(.5,.91,c.r));
+      c+=vec3(.018,.006,-.007)*warm;
+      c*=1.-.15*smoothstep(.25,.74,length(v-.5));
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
     }`
@@ -236,6 +260,8 @@ export function finish(renderer,scene,camera){
       scene.overrideMaterial=null
       shadeStrength.value=outside?.78:1
     }
+    material.uniforms.clip.value.set(view.near,view.far)
+    material.uniforms.passSamples.value=quality<.85?4:8
     renderer.getDrawingBufferSize(size)
     target.setSize(size.x,size.y)
     renderer.setRenderTarget(target)

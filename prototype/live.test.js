@@ -1085,6 +1085,27 @@ test('finishing shader never copies bright scene text from neighboring pixels',a
 })
 
 
+test('render tiers keep display bounds and use the active camera depth range',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const {runInNewContext}=await import('node:vm')
+  const src=readFileSync(new URL('./lighting.js',import.meta.url),'utf8')
+  const start=src.indexOf('export function renderDimensions')
+  const end=src.indexOf('// One finishing pass',start)
+  const ctx={}
+  runInNewContext(src.slice(start,end).replace('export ','')+'\nthis.size=renderDimensions',ctx)
+  const native=ctx.size(1366,768,1,false,1)
+  assert.equal(native.width,1366);assert.equal(native.height,768)
+  const sharp=ctx.size(1366,768,1,false,2)
+  assert.equal(sharp.width,1920);assert.ok(sharp.height<=1200)
+  const mobile=ctx.size(390,844,.74,true,3)
+  assert.ok(mobile.width*mobile.height<=1344*860*.74*.74)
+  assert.ok(Math.abs(mobile.width/mobile.height-390/844)<.003)
+  const tiny=ctx.size(0,0,.5,true,1)
+  assert.equal(tiny.width,1);assert.equal(tiny.height,1)
+  assert.match(src,/clip.value.set\(view.near,view.far\)/)
+  assert.match(src,/passSamples.value=quality<\.85\?4:8/)
+  assert.match(src,/if\(quality<\.7\)\{renderer.render\(scene,view\);return\}/)
+})
 test('original style, responsive modal layout and touch targets remain intact',async()=>{
   const {readFileSync}=await import('node:fs')
   const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
