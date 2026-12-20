@@ -2571,3 +2571,19 @@ test('touch rotation keeps an open studio visible and preserves its draft',async
   assert.ok(css.lastIndexOf('#homeEditor[open]{visibility:visible}')>css.lastIndexOf('dialog[open]{visibility:hidden}'))
   assert.match(css,/body:has\(#homeEditor\[open\]\) #rotate\{display:none\}/)
 })
+
+test('only radio overlays hide inputs in the closet, leaving search and set name usable',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const css=readFileSync(new URL('./style.css',import.meta.url),'utf8')
+  assert.equal(/#closet input\s*\{[^}]*opacity:\s*0/.test(css),false)
+  assert.match(css,/#closet input\[type=radio\]\{position:absolute/)
+})
+
+test('wardrobe preview uses the model instance colors without requiring a vertex color buffer',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const read=name=>readFileSync(new URL(name,import.meta.url),'utf8')
+  const preview=read('./people.js').split('export function outfitPicker')[1]
+  assert.match(read('./models.js'),/mesh\.setColorAt\(i,color\)/)
+  assert.doesNotMatch(preview,/vertexColors:\s*true/)
+  assert.match(preview,/object\.instanceColor\.needsUpdate=true/)
+})

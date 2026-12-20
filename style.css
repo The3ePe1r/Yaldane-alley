@@ -847,13 +847,17 @@ body.photo #ownDoorButton,body.placing #ownDoorButton,body:has(#menu:not([hidden
 #menu #wardrobe{width:100%;margin-bottom:7px;color:#a6f1dc}
 #gameDialog[data-panel="wardrobe"]{width:min(560px,96vw)}
 #gameDialog[data-panel="wardrobe"] .dialog-heading img{display:none}
-#closet{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:12px}
+#closet{display:flex;align-items:flex-start;justify-content:center;gap:14px;margin-bottom:12px}
 #mirror{flex:none;border-radius:80px 80px 16px 16px;background:radial-gradient(ellipse at bottom,#905155,#392438 70%);border:1px solid #e8ad6177;overflow:hidden}
 #mirror canvas{position:static;width:auto;height:clamp(130px,46dvh,268px);max-width:100%;display:block;cursor:grab;touch-action:none}
 #closet fieldset{margin:0;padding:3px;border:0;text-align:right}
 #closet legend{color:#ffd799}
 #closet label{display:inline-block;width:auto;position:relative;margin:3px}
-#closet input{position:absolute;opacity:0;inset:0;height:100%;margin:0;cursor:pointer;width:100%}
+#closet #mirror{position:sticky;top:0;z-index:1}
+#closet .wardrobe-tools{grid-column:1/-1}
+#closet .wardrobe-tools input,#closet .wardrobe-tools select{flex:1 1 136px;min-width:0;padding:5px 8px}
+#closet .wardrobe-tools button{padding:5px 8px;min-height:38px;font-size:13px}
+@media(max-width:420px){#closet #mirror{position:static}}
 #closet em{display:grid;place-items:center;min-width:36px;height:36px;padding:0 6px;border-radius:12px;background:#1a1025;font:13px body;box-shadow:inset 0 0 0 1px #ffffff42}
 #closet input:checked+em{outline:2px solid #ffd389;outline-offset:1px;color:#ffdd96}
 #closet input:focus-visible+em{outline:3px solid white}
