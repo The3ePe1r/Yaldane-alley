@@ -601,6 +601,13 @@ function campScene(land,camp,offset,solid){
   return update
 }
 
+// Match the auditorium's roof footprint in world coordinates, not its inner walls.
+const CINEMA_ROOF_WIDTH=22.7,CINEMA_ROOF_DEPTH=37.7
+function underCinemaRoof(x,z,padding=0){
+  return Math.abs(x-CINEMA_AREA.x)<=CINEMA_ROOF_WIDTH/2+padding&&
+    Math.abs(z-CINEMA_AREA.z)<=CINEMA_ROOF_DEPTH/2+padding
+}
+
 // Camera-following snowfall uses absolute coordinates so rebasing does not
 // restart the storm. All particles have bounded, deterministic lifetimes.
 export function snowflakePose(i,t,px,pz,offset,out){
@@ -612,7 +619,7 @@ export function snowflakePose(i,t,px,pz,offset,out){
   const z=pz+wrap(i*7.837+.17*t+.28*Math.sin(t*.57+phase)-pz+12,24)-12
   const y=wrap(i*3.153-t*speed,10)
   const localX=wrap(x+5,10)-5
-  const inside=(z>-3.28&&z<3.28&&Math.abs(localX)<4.8)||(Math.abs(x-CINEMA_AREA.x)<11.05&&Math.abs(z-CINEMA_AREA.z)<18.45)
+  const inside=(z>-3.28&&z<3.28&&Math.abs(localX)<4.8)||underCinemaRoof(x,z,.05)
   out.x=x-offset;out.y=inside?-2:y;out.z=z
   out.size=.014+.025*seed*seed
   out.angle=t*(.35+seed*.6)+phase
@@ -628,7 +635,7 @@ function cinemaHall(land,offset,solid){
     b(0,-.08,0,22.4,.22,37.4,'#51404e')
     b(0,.045,0,21.8,.035,36.9,'#80616a')
     b(0,7.18,0,22.5,.28,37.5,wall)
-    b(0,7.34,0,22.7,.12,37.7,snow)
+    b(0,7.34,0,CINEMA_ROOF_WIDTH,.12,CINEMA_ROOF_DEPTH,snow)
     for(const side of [-1,1]){
       b(side*11.05,3.55,0,.32,7.1,37.2,wall)
       for(let i=0;i<8;i++){
@@ -867,7 +874,9 @@ export function landscape(scene,offset,solid,vents){
     smoke.instanceMatrix.needsUpdate=true
     const offset=-land.position.x,px=pos.x+offset
     const density={off:0,light:.36,normal:1,heavy:1.45}[town?.weather]??1
-    flakes.count=Math.floor(baseFlakes*density)
+    // Keep falling flakes out of the indoor view; restore them when leaving.
+    const inCinema=pos.y<7.04&&underCinemaRoof(px,pos.z)
+    flakes.count=inCinema?0:Math.floor(baseFlakes*density)
     const event=town?.event
     fireworks.count=t>0&&event&&event.until>realNow&&Math.abs(px-20)<65&&pos.z>=3.35?96:0
     for(let i=0;i<fireworks.count;i++){
