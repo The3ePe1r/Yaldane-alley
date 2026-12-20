@@ -821,8 +821,10 @@ export function extension(tile,slot){
 // snowy ground slab and layered distant ridges on both sides of the road.
 export function scenery(tile,slot){
   const rnd=random(Math.imul(slot,1597334677)^451)
-  build(tile,b=>{
-    b(0,-.43,3,10,.80,185,'#a8b9dc')
+  // Keep the walkable snowy slab fixed; only skyline meshes rise.
+  build(tile,b=>b(0,-.43,3,10,.80,185,'#a8b9dc'))
+  const skyline=group(tile)
+  build(skyline,b=>{
     for(const side of [-1,1]){
       if(side===1&&slot>=3&&slot<=8)continue
       for(let k=0;k<2;k++){
@@ -857,6 +859,7 @@ export function scenery(tile,slot){
       }
     }
   })
+  return skyline
 }
 
 // A staggered woodland edge, in local coordinates facing into the street.

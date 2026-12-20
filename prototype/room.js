@@ -203,32 +203,34 @@ const tiles=new Map(),horizon=new Map()
 let weather,offset=0,market=20,exteriorObstacleStart=0
 const exteriorMarkers=[]
 const built=new Map(),vents=[]
-// Animate visual groups only; the street, ground and collision data stay put.
+// Reveal silhouettes only along the far streaming edge. Near props are
+// already stable before their doors, collisions or interactions matter.
+const SCENERY_RISE_NEAR=54,SCENERY_RISE_START=72
 const risingScenery=new Map(),revealedScenery=new Map()
 function sceneryRiseY(rest,depth,age,duration){
   const progress=Math.max(0,Math.min(1,age/duration))
   return rest-depth*(1-progress)**3
 }
-function revealScenery(root,kind,at,z,depth,duration,near){
+function revealScenery(root,kind,at,depth,duration){
   const key=kind+':'+at
   if(revealedScenery.has(key))return
   const rest=root.position.y
-  const age=-Math.min(.115,Math.abs(at-center)*.025)
-  const dx=camera.position.x+offset-at*10
-  if(!prefs.motion||reduced.matches||photoSession||Math.hypot(dx,camera.position.z-z)<near){
+  const age=-Math.min(.10,Math.abs(at-center)*.012)
+  const distance=Math.abs(camera.position.x+offset-at*10)
+  if(!prefs.motion||reduced.matches||photoSession||distance<=SCENERY_RISE_NEAR){
     revealedScenery.set(key,at)
     return
   }
-  risingScenery.set(root,{key,at,z,rest,depth,duration,near,age})
+  risingScenery.set(root,{key,at,rest,depth,duration,age})
   root.position.y=sceneryRiseY(rest,depth,age,duration)
 }
 function tickSceneryRise(dt,still){
   const playerX=camera.position.x+offset
   for(const [root,reveal] of risingScenery){
-    const {key,at,z,rest,depth,duration,near}=reveal
-    const distance=Math.hypot(playerX-at*10,camera.position.z-z)
-    if(distance<=42)reveal.age+=dt
-    const final=still||reduced.matches||photoSession||distance<near||reveal.age>=duration
+    const {key,at,rest,depth,duration}=reveal
+    const distance=Math.abs(playerX-at*10)
+    if(distance<=SCENERY_RISE_START)reveal.age+=dt
+    const final=still||reduced.matches||photoSession||distance<=SCENERY_RISE_NEAR||reveal.age>=duration
     root.position.y=final?rest:sceneryRiseY(rest,depth,reveal.age,duration)
     if(final){risingScenery.delete(root);revealedScenery.set(key,at)}
   }
@@ -589,7 +591,8 @@ function stream(force=false){
   for(const [at,tile] of horizon)if(!distant.has(at)){discard(tile);horizon.delete(at)}
   for(const at of distant)if(!horizon.has(at)){
     const tile=group(at*10-offset,0,0)
-    scenery(tile,at)
+    const skyline=scenery(tile,at)
+    revealScenery(skyline,'skyline',at,2.4,.74)
     horizon.set(at,tile)
   }
   const visible=new Set(nearby(layout,center))
@@ -613,12 +616,12 @@ function stream(force=false){
       if((at-2)%3===0&&at!==2){
         const marker=group(0,0,0,tile)
         directions(marker,at)
-        revealScenery(marker,'marker',at,4.52,.62,.34,4)
+        revealScenery(marker,'marker',at,.62,.44)
       }
       if(!layout.homes.has(at)){
         const trees=group(0,0,0,tile)
         vacantPlot(trees,at)
-        revealScenery(trees,'trees',at,1,.95,.48,5)
+        revealScenery(trees,'trees',at,1.05,.60)
         tile.userData.trees=trees
       }
       tiles.set(at,tile)
@@ -627,7 +630,7 @@ function stream(force=false){
     if(!layout.homes.has(at)&&tile&&!tile.userData.trees){
       const trees=group(0,0,0,tile)
       vacantPlot(trees,at)
-      revealScenery(trees,'trees',at,1,.95,.48,5)
+      revealScenery(trees,'trees',at,1.05,.60)
       tile.userData.trees=trees
     }
     if(built.has(at)||!layout.homes.has(at))continue
@@ -662,7 +665,7 @@ function stream(force=false){
       inside.rotation.y=Math.PI
       sign(0,0,0,name,inside,id)
     }
-    if(!room)revealScenery(house,'house',at,3,1.42,.58,5.4)
+    if(!room)revealScenery(house,'house',at,1.55,.68)
     built.set(at,{house,theme,name,inside,room,own,remoteDoor,preview:null})
   }
   // Only nearby open houses need a rendered interior. The preview has no
