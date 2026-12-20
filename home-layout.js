@@ -1,4 +1,5 @@
 // Shared, deterministic placement rules; no browser or storage dependencies.
+import {homeTheme,validHomeTheme} from './home-themes.js'
 export const FURNITURE=Object.freeze({
   rug:{label:'قالی ترنج',category:'فرش',zone:'rug',w:1.25,d:.65,color:'#b92c46'},
   table:{label:'میز چوبی',category:'میز',zone:'floor',w:.68,d:.60,color:'#aa7447'},
@@ -59,12 +60,16 @@ export function readLayout(raw){
 export function saveLayout(player,input,insideOwn){
   if(!player?.personal||player.visitingHome!=null||insideOwn!==true||input.home!==player.actor)return null
   const current=readLayout(player.homeLayout)
-  if(input.revision!==current.revision||current.revision>=Number.MAX_SAFE_INTEGER)return {error:'چیدمان تغییر کرده؛ آخرین نسخه را دوباره باز کن.',code:'LAYOUT_CONFLICT',layout:current}
+  const theme=homeTheme(player.theme).id,painting=input.theme!==undefined
+  if(input.revision!==current.revision||current.revision>=Number.MAX_SAFE_INTEGER||(painting&&input.baseTheme!==theme))
+    return {error:'خانه تغییر کرده. برای دریافت نسخهٔ جدید، بازنشانی را بزن.',code:'LAYOUT_CONFLICT',layout:current,theme}
+  if(painting&&!validHomeTheme(input.theme))return {error:'رنگ خانه معتبر نیست.',code:'LAYOUT_INVALID'}
   const items=validateItems(input.items)
   if(!items)return {error:'محل یا ترکیب وسایل مجاز نیست.',code:'LAYOUT_INVALID'}
   const layout={version:1,revision:current.revision+1,items}
   player.homeLayout=layout
-  return {layout}
+  if(painting)player.theme=input.theme
+  return {layout,theme:painting?input.theme:theme}
 }
 export function floorBounds(items){
   return (items||[]).filter(p=>FURNITURE[p.kind]?.zone==='floor').map(p=>{
@@ -81,4 +86,30 @@ export function moveItem(items,id,destination){
   if(!target)return null
   const changed=items.map(p=>p.id===id?{...p,slot:destination}:target.kind==='table'&&slotById(p.slot)?.base===target.slot?{...p,slot:'top-'+destination}:p)
   return validateItems(changed)
+}
+
+// Each plan is a single undoable edit. Slot names remain stable across versions.
+export const STUDIO_PLANS=[
+  {name:'شب انار',theme:0,slots:{'back-left':'table','top-back-left':'pomegranate','back-right':'redChair','front-left':'copperLamp','front-right':'plant','rug-front':'rug','wall-left':'tapestry','wall-right':'wallClock'}},
+  {name:'چای فیروزه‌ای',theme:1,slots:{'front-right':'table','top-front-right':'teaSet','front-left':'chair','back-left':'tallVase','back-right':'stool','rug-back':'indigoRug','wall-right':'frame'}},
+  {name:'مهتاب',theme:2,slots:{'back-right':'table','top-back-right':'lantern','back-left':'lamp','front-right':'chair','front-left':'basket','rug-front':'indigoRug','wall-left':'frame'}},
+  {name:'دو نفره',theme:5,slots:{'back-left':'table','top-back-left':'candle','back-right':'table','top-back-right':'teaSet','front-left':'redChair','front-right':'redChair','wall-right':'tapestry','rug-back':'rug'}}
+]
+export function planItems(plan){
+  return validateItems(Object.entries(plan.slots).map(([slot,kind])=>({
+    id:'plan-'+slot,kind,slot,rotation:kind.endsWith('Chair')||kind==='chair'?(slot.endsWith('left')?1:3):0
+  })))
+}
+export function duplicateItem(items,id,makeId){
+  const source=items.find(p=>p.id===id)
+  if(!source)return null
+  const top=items.find(p=>slotById(p.slot)?.base===source.slot)
+  for(const slot of SLOTS){
+    if(slot.zone!==FURNITURE[source.kind].zone||items.some(p=>p.slot===slot.id))continue
+    if(slot.base&&!items.some(p=>p.kind==='table'&&p.slot===slot.base))continue
+    const next=[...items,{...source,id:makeId(),slot:slot.id}]
+    if(top)next.push({...top,id:makeId(),slot:'top-'+slot.id})
+    return validateItems(next)
+  }
+  return null
 }

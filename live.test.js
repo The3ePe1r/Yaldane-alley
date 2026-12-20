@@ -2522,3 +2522,43 @@ test('cinema heartbeat follows outdoor coordinates even with a loaded home and i
   await ctx.cinemaHeartbeat()
   assert.deepEqual([calls,plays],[2,1])
 })
+
+test('studio presets use only supported slots and round-trip with the old format',async()=>{
+  const {STUDIO_PLANS,planItems,duplicateItem,validateItems}=await import('./home-layout.js')
+  assert.equal(STUDIO_PLANS.length,4)
+  for(const plan of STUDIO_PLANS){
+    const items=planItems(plan)
+    assert.ok(items.length>=6)
+    assert.deepEqual(readLayout({version:1,revision:2,items}).items,items)
+    assert.ok(floorBounds(items).every(([x,,w])=>Math.abs(x)-w>1))
+  }
+  const pair=[{id:'desk',kind:'table',slot:'front-left',rotation:1},{id:'tea',kind:'teaSet',slot:'top-front-left',rotation:2}]
+  let n=0
+  const copy=duplicateItem(pair,'desk',()=>String(++n))
+  assert.equal(copy.length,4)
+  assert.equal(copy[3].slot,'top-'+copy[2].slot)
+  assert.equal(copy[3].rotation,2)
+  assert.deepEqual(validateItems(copy),copy)
+  assert.equal(duplicateItem(pair,'tea',()=>String(++n)),null)
+  assert.deepEqual(removeItem(copy,copy[2].id),pair)
+})
+
+test('studio saves palette and furniture atomically and respects concurrent color-shop edits',()=>{
+  const world=[]
+  const run=(action,input={})=>change(world,'owner',action,input,false,1000,{insideOwn:true}).data
+  const home=run('join',{name:'آوا'}).actor
+  const input={home,revision:0,theme:8,baseTheme:0,items:[{id:'one',kind:'plant',slot:'back-left',rotation:0}]}
+  for(const bad of [{theme:16},{theme:'3'},{items:[{}]}]){
+    assert.equal(run('saveHomeLayout',{...input,...bad}).code,'LAYOUT_INVALID')
+    assert.equal(run('state').homeLayout.revision,0)
+    assert.equal(run('state').themes[home],0)
+  }
+  run('theme',{theme:4})
+  assert.equal(run('saveHomeLayout',input).code,'LAYOUT_CONFLICT')
+  assert.equal(run('state').homeLayout.revision,0)
+  assert.equal(run('saveHomeLayout',{...input,baseTheme:4}).theme,8)
+  assert.equal(run('state').themes[home],8)
+  assert.equal(run('saveHomeLayout',{...input,baseTheme:8,theme:7}).code,'LAYOUT_CONFLICT')
+  assert.equal(run('saveHomeLayout',{home,items:[],revision:1}).layout.revision,2)
+  assert.equal(run('state').themes[home],8)
+})
