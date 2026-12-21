@@ -5,7 +5,7 @@ import {appearance,coats,tones,validLook,scarves,decodeIdentity,defaultIdentity}
 import {encodeIdentity,bodyTypes,hairStyles,hairColors,tops,bottoms,outerwear,shoes,hats,glasses as glassesOptions,scarves as scarfOptions,accessories,expressions,palettes} from './identity-catalog.js'
 import * as T from './three.module.js'
 import {communityGround} from './community.js'
-import {build,group,cream,gold,dark} from './models.js'
+import {build,group,cream,gold,dark,carryFruit} from './models.js'
 
 // A compact camera-facing name tag, independent from the wooden house plaques.
 function nameTag(person){
@@ -118,6 +118,74 @@ export function localPet(scene,camera,discard,free){
       friend.tick(dt,gap>.2,still)
     }
   }
+}
+
+// Legacy accounts and the classic wardrobe use the same model for world
+// avatars, the camera preview, and group photos. Preserve the saved look ID.
+function legacyNeighbor(scene,person,preview=false){
+  const root=group(scene),body=group(root),head=group(body,0,1.42,0)
+  const style=appearance(person),{coat,skin,hat,glasses,pet}=style
+  const scarf=scarves[style.scarf]||scarves[0]
+  const friend=companion(root,pet,scarf)
+  build(body,b=>{
+    b(0,.92,0,.49,.65,.34,coat)
+    b(0,.615,0,.52,.094,.36,dark)
+    b(0,.68,0,.51,.052,.355,gold)
+    for(let i=0;i<3;i++)b(0,.78+i*.12,.18,.04,.04,.025,cream,.785)
+    b(0,1.22,0,.54,.145,.42,scarf)
+    b(-.15,1.05,.2,.125,.32,.052,scarf)
+    b(-.15,.93,.201,.132,.045,.056,cream)
+  })
+  build(head,b=>{
+    b(0,.025,0,.43,.39,.39,skin)
+    b(0,.08,-.075,.46,.39,.31,dark)
+    for(const s of [-1,1]){
+      b(s*.099,.018,.2,.044,.055,.022,dark)
+      b(s*.15,-.025,.2,.059,.028,.018,'#dc795e')
+      b(s*.22,.027,.02,.055,.145,.31,dark)
+    }
+    b(0,-.074,.2,.078,.018,.018,dark)
+    b(0,.22,0,.47,.21,.435,coat)
+    b(0,.15,0,.51,.084,.47,cream)
+    if(hat===0){
+      b(0,.34,0,.31,.06,.33,coat)
+      b(0,.408,0,.115,.115,.12,cream)
+      for(let i=-2;i<=2;i++)b(.085*i,.255,.221,.044,.044,.011,gold,.785)
+    }else if(hat===1){
+      for(const s of [-1,1]){
+        b(s*.165,.355,0,.12,.19,.15,coat,0,0,-s*.25)
+        b(s*.164,.367,.081,.063,.10,.018,scarf,0,0,-s*.25)
+      }
+    }else{
+      for(const s of [-1,1]){
+        b(s*.24,.054,-.02,.105,.23,.26,coat)
+        b(s*.24,-.078,.015,.05,.16,.055,cream)
+      }
+    }
+    if(glasses){
+      const frame=glasses===2?gold:dark
+      b(0,.026,.228,.088,.023,.025,frame)
+      for(const s of [-1,1]){
+        b(s*.103,.026,.226,.14,.088,.024,frame)
+        b(s*.103,.026,.241,.097,.049,.012,'#8e8183')
+      }
+    }
+  })
+  const limbs=[]
+  for(const s of [-1,1])for(const arm of [false,true]){
+    const limb=group(body,s*(arm?.325:.132),arm?1.165:.625,0)
+    build(limb,b=>{
+      b(0,-.24,0,.165,.49,.21,arm?coat:'#28213c')
+      b(0,-.454,0,.175,.057,.22,arm?cream:dark)
+      b(0,-.53,arm?0:.043,.18,.153,arm?.202:.31,arm?scarf:'#4c2731')
+    })
+    limbs.push({limb,arm,s})
+  }
+  const label=preview?null:nameTag(person)
+  if(label)root.add(label)
+  root.traverse(o=>o.raycast=()=>{})
+  const look=validLook(person.look)?person.look:(person.actor??0)%5
+  return {root,body,head,label,friend,look,name:person.name,mayor:!!person.mayor,limbs,phase:0,track:null}
 }
 
 function identityNeighbor(scene,person,style,preview=false){
@@ -577,5 +645,3 @@ export function outfitPicker(person,show,save){
     box.remove()
   },{once:true})
 }
-
-import {carryFruit} from './models.js'

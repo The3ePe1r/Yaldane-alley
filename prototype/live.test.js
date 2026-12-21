@@ -2668,6 +2668,37 @@ test('play cameras respect obstacles, visibility and floors without moving playe
 })
 
 
+test('camera and crowd build complete avatars for classic saved looks',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const {runInNewContext}=await import('node:vm')
+  const {appearance,validLook,scarves}=await import('./appearance.js')
+  const src=readFileSync(new URL('./people.js',import.meta.url),'utf8')
+  const make=()=>({
+    children:[],geometry:[],add(child){this.children.push(child);child.parent=this},
+    traverse(fn){fn(this);for(const child of this.children)child.traverse(fn)}
+  })
+  const group=parent=>{const node=make();parent.add(node);return node}
+  const ctx={appearance,validLook,scarves,group,make,
+    build:(node,draw)=>draw((...args)=>{node.geometry.push(args)}),
+    companion:(root,pet)=>pet?{pet:group(root)}:null,nameTag:make,
+    dark:'#333333',cream:'#ffffcc',gold:'#eca033'}
+  const avatarCode=src.slice(src.indexOf('function legacyNeighbor'),src.indexOf('export function crowd'))
+  runInNewContext(avatarCode.replace('export function photoAvatar','function photoAvatar')+
+    ';this.openCamera=photoAvatar;this.makeNeighbor=neighbor',ctx)
+  for(const look of [undefined,0,14,30,100,825,2799]){
+    const person={actor:101,look,name:'آزمایشی'}
+    const avatar=ctx.openCamera(make(),person)
+    assert.equal(avatar.head.parent,avatar.body)
+    assert.equal(avatar.limbs.length,4)
+    assert.equal(avatar.label,null)
+    assert.ok(avatar.body.geometry.length)
+    assert.equal(avatar.look,look??1)
+    assert.equal(!!avatar.friend,!!appearance(person).pet)
+    const world=ctx.makeNeighbor(make(),person)
+    assert.equal(world.label.parent,world.root)
+  }
+})
+
 test('identity avatars use replacement slots and never inherit legacy headwear or clothes',async()=>{
   const {readFileSync}=await import('node:fs')
   const people=readFileSync(new URL('./people.js',import.meta.url),'utf8')
