@@ -619,15 +619,16 @@ test('extended roads meet the original village without gaps on either side',asyn
 test('streamed village produces detailed deterministic geometry on both sides',async()=>{
   const {readFileSync}=await import('node:fs')
   const {runInNewContext}=await import('node:vm')
-  const {roadSamples,ROAD_STEP,CAMP_AREA}=await import('./street.js')
+  const {roadSamples,ROAD_STEP,CAMP_AREA,CINEMA_X}=await import('./street.js')
+  const {COMMUNITY}=await import('./community.js')
   const source=readFileSync(new URL('./village.js',import.meta.url),'utf8')
   const draws=[]
   const group=(_parent,x=0,y=0,z=0)=>({position:{x,y,z},userData:{}})
   const build=(root,draw)=>draw((...args)=>draws.push(args))
   const noop=()=>{}
   const colors=Object.fromEntries(['wood','dark','blue','gold','cream','red','snow'].map(k=>[k,k]))
-  const context={...colors,roadSamples,ROAD_STEP,CAMP_AREA,group,build,jewel:noop,lamp:noop,arch:noop,vase:noop,present:noop,parcel:noop,envelope:noop}
-  runInNewContext(source.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'\nthis.generate={extension,scenery}',context)
+  const context={...colors,roadSamples,ROAD_STEP,CAMP_AREA,CINEMA_X,COMMUNITY,group,build,jewel:noop,lamp:noop,arch:noop,vase:noop,present:noop,parcel:noop,envelope:noop}
+  runInNewContext(source.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'\nthis.generate={extension,scenery,southWindowYard}',context)
   function generate(kind,slot,open){
     draws.length=0
     context.generate[kind]({},slot,open)
@@ -665,6 +666,22 @@ test('streamed village produces detailed deterministic geometry on both sides',a
       // Above the new foreground, maintain the lowest of the 24 built-in letter rays.
       assert.ok(y+h/2<1.59+.062*(nearZ-16),JSON.stringify({at,x,y,z,w,h,d,nearZ}))
       if(at>=-5&&at<=-3)assert.ok(nearZ>40) // keep the camp usable
+    }
+  }
+  generate('southWindowYard',0)
+  assert.ok(draws.some(a=>a[2]===-8.7&&a[1]===.54)) // same fence
+  assert.ok(draws.some(a=>a[6]==='!#ffc768'&&a[2]===-8.64)) // same lantern
+  assert.ok(draws.some(a=>a[6]==='#103947'&&a[1]>3)) // foreground pine
+  assert.ok(draws.some(a=>a[6]==='!#ffb35a'&&a[2]<-12)) // cottage windows
+  for(const [x,y,z,w,h,d] of draws){
+    if(z<-12&&Math.abs(x)<2)assert.ok(y+h/2<1.59+.062*(-z-d/2)+.04) // clear letter cone
+  }
+  for(const at of [-7,-5,-4,-3,2,4,5,6,7]){
+    generate('southWindowYard',at)
+    for(const [x,,z,w,,d] of draws){
+      const wx=at*10-x,wz=16-z
+      for(const [left,right,front,back] of [[-54,-26,20,40],[-75,-65,13,25],[35.5,74.5,16,29.8],[12,28,13,24.5]])
+        assert.ok(!(wx+w/2>left&&wx-w/2<right&&wz+d/2>front&&wz-d/2<back),JSON.stringify({at,wx,wz,w,d,left,right,front,back}))
     }
   }
 })

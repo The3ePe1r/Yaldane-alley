@@ -15,7 +15,7 @@ import {furnish} from './house.js'
 import {readLayout,floorBounds} from './home-layout.js'
 import {renderHomeDecor} from './home-decor.js'
 import {street,nearby,rebaseX,houseDoorNearby,southRoomPose,southHouseApron,ownDoorNearby,doorwayPassage,ownInteriorSpawn,retreatFromClosedDoor,snowballPath,scenerySlots,campWalkable,CINEMA_X,cinemaWalkable,outdoorWalkable,roadCenter,CAMP_AREA} from './street.js'
-import {frontage,landscape,extension,grove,vacantPlot,scenery,oppositeFacadeSlots,oppositeFacade,southWindowCottage} from './village.js'
+import {frontage,landscape,extension,grove,vacantPlot,scenery,oppositeFacadeSlots,oppositeFacade,southWindowYard} from './village.js'
 import {campSeat,homeSofaSeat,homeSofaSeats,CAMPS,taxiPreview} from './city.js'
 import {taxiController,remoteTaxis} from './taxi.js'
 const canvas=document.querySelector('canvas')
@@ -219,7 +219,7 @@ function moveWoods(dt,still){
     end.root.visible=Math.abs(camera.position.x-p.x)<82
   }
 }
-const tiles=new Map(),horizon=new Map(),oppositeHomes=new Map(),windowCottages=new Map()
+const tiles=new Map(),horizon=new Map(),oppositeHomes=new Map(),windowYards=new Map()
 let weather,offset=0,market=20,exteriorObstacleStart=0
 const exteriorMarkers=[]
 const built=new Map(),vents=[]
@@ -352,8 +352,8 @@ function neighborhood(data){
     horizon.clear()
     for(const root of oppositeHomes.values())discard(root)
     oppositeHomes.clear()
-    for(const root of windowCottages.values())discard(root)
-    windowCottages.clear()
+    for(const root of windowYards.values())discard(root)
+    windowYards.clear()
     for(const old of built.values()){discard(old.house);if(old.inside)discard(old.inside)}
     built.clear()
     camera.position.x=rebaseX(camera.position.x,offset+delta,offset)
@@ -630,22 +630,19 @@ function stream(force=false){
     revealScenery(skyline,'skyline',at,2.4,.74)
     horizon.set(at,{tile,open})
   }
-  const windowEdges=new Set()
+  const yardLots=new Set()
   for(let at=center-7;at<=center+7;at++)if(layout.south.has(at)){
-    windowEdges.add(at-1);windowEdges.add(at)
+    yardLots.add(at-1);yardLots.add(at);yardLots.add(at+1)
   }
-  for(const [edge,root] of windowCottages)if(!windowEdges.has(edge)){
-    discard(root);windowCottages.delete(edge)
-    forgetSceneryRise('window-cottage',edge+.5)
+  for(const [at,root] of windowYards)if(!yardLots.has(at)){
+    discard(root);windowYards.delete(at)
+    forgetSceneryRise('window-yard',at)
   }
-  for(const edge of windowEdges)if(!windowCottages.has(edge)){
-    const x=(edge+.5)*10
-    // Do not create window scenery inside the camp or a public building.
-    if(x>=CAMP_AREA.minX-3&&x<=CAMP_AREA.maxX+3||x>=COMMUNITY.minX-3&&x<=COMMUNITY.maxX+3||Math.abs(x-CINEMA_X)<7)continue
-    const root=worldGroup(x-offset,0,0)
-    const cottage=southWindowCottage(root,edge)
-    revealScenery(cottage,'window-cottage',edge+.5,1.35,.72)
-    windowCottages.set(edge,root)
+  for(const at of yardLots)if(!windowYards.has(at)){
+    const root=worldGroup(at*10-offset,0,0)
+    const yard=southWindowYard(root,at)
+    revealScenery(yard,'window-yard',at,1.35,.72)
+    windowYards.set(at,root)
   }
   const facades=new Set(oppositeFacadeSlots(center,layout.left,layout.right).filter(at=>!layout.south.has(at)))
   for(const [at,root] of oppositeHomes)if(!facades.has(at)){
@@ -1315,7 +1312,7 @@ renderer.setAnimationLoop(now=>{
   if(time.ring&&!paused()&&!document.hidden)document.dispatchEvent(new CustomEvent('gameSound',{detail:'tower'}))
   weather?.snowBuild(snowStage(),buildState.until-realNow)
   const weatherPos=southRoom?{...southRoomPose(camera.position.x,camera.position.z,0),y:camera.position.y}:camera.position
-  weather?.(weatherPos,still?0:ms*.001,time,table.fire.on,townView,realNow,sun.night)
+  weather?.(weatherPos,still?0:ms*.001,time,table.fire.on,townView,realNow,sun.night,southRoom)
   clock.value=still?0:ms*.001
   activeView=camera
   if(photoSession)renderGroupPhoto()

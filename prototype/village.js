@@ -636,7 +636,7 @@ export function landscape(scene,offset,solid,vents,world=scene){
     }
     for(let j=0;j<32;j++){
       const x=rnd()*148-74,z=(j%2?1:-1)*(37+rnd()*25),h=z<0?4+rnd()*5:8+rnd()*11
-      if(z>0&&z<52&&(Math.abs(x-CAMP_AREA.x)<26||Math.abs(x-55)<29))continue
+      if(z>0)continue // south ridges come from the streamed, window-safe skyline
       for(let i=0;i<12;i++){
         const w=(13-i)*1.61
         b(x+i*.18,h*(i+.5)/12,z,w,h/12+.05,w,i>8?snow:'#475587',0,.78)
@@ -644,7 +644,7 @@ export function landscape(scene,offset,solid,vents,world=scene){
     }
     for(let j=0;j<90;j++){
       const x=rnd()*123-61,z=j%2?-13-rnd()*23:24+rnd()*14,h=z<0?1.3+rnd()*.85+Math.abs(z)*.04:2+rnd()*4+Math.abs(z)*.08
-      if(z>0&&Math.abs(x-CINEMA_X)<7&&z<28||z<0 && z>-23 || z>0 && Math.abs(x-20)<19 || z>0&&z<45&&(Math.abs(x-CAMP_AREA.x)<19||Math.abs(x-55)<23))continue
+      if(z>-23)continue // south cottages come from the same yard models as the north
       b(x,h/2,z,4,h,4,plaster[j%5])
       b(x,h,z,4.19,.25,4.27,snow)
       for(const a of [-1,1])b(x+a,h-1.3,z+(j%2?2:-2),.48,.76,.14,'!#ffba61')
@@ -704,6 +704,9 @@ export function landscape(scene,offset,solid,vents,world=scene){
       const a=rnd()*6.28,y=rnd()**1.65,r=70*Math.sqrt(1-y*y),w=.035+rnd()*.123
       b(Math.sin(a)*r,y*70,Math.cos(a)*r,w,w,w,'!#dbedff')
     }
+  })
+  const windowMoon=group(sky)
+  build(windowMoon,b=>{
     for(let i=-10;i<=10;i++)for(let j=-10;j<=10;j++){
       if(i*i+j*j<=100 && (i-4)**2+(j-3)**2>77)b(4+i*.24,8+j*.24,-53,.25,.25,.57,'!#ffe5a0')
     }
@@ -728,12 +731,13 @@ export function landscape(scene,offset,solid,vents,world=scene){
   fireworks.instanceColor.needsUpdate=true
   world.add(fireworks)
   let southHouses=null
-  const animate=(pos,t,time,heating,town,realNow=Date.now(),night=1)=>{
+  const animate=(pos,t,time,heating,town,realNow=Date.now(),night=1,southWindow=false)=>{
     // The clock is viewed from negative Z.
     minute.rotation.z=time.minute
     hour.rotation.z=time.hour
     for(const update of campAnimations)update(pos,t)
     sky.position.copy(pos)
+    windowMoon.rotation.y=southWindow?Math.PI:0
     if(sky.userData.night!==night){
       sky.visible=night>0
       sky.traverse(o=>{if(o.isMesh)o.material.opacity=night})
@@ -838,12 +842,41 @@ export function oppositeFacade(parent,at){
   return facade
 }
 
-// Reuse the original window-view cottages. On the south side they sit
-// between window axes, so the centre of each window still opens to the sky.
-export function southWindowCottage(parent,boundary){
+// The south window looks along +Z in town space. Rotate the original
+// fence, lamp and cottage kit into that view, rather than adding distant props.
+export function southWindowYard(parent,at){
   const view=group(parent,0,0,16,Math.PI)
-  const rnd=random(Math.imul(boundary,1597334677)^239)
-  build(view,b=>rearHome(b,boundary,0,-15.5-rnd()*2.9,rnd))
+  const rnd=random(Math.imul(at,1597334677)^239)
+  const clear=(x,z,rx,rz)=>{
+    const wx=at*10-x,wz=16-z
+    const overlaps=(left,right,front,back)=>wx+rx>left&&wx-rx<right&&wz+rz>front&&wz-rz<back
+    return !overlaps(CAMP_AREA.minX,CAMP_AREA.maxX,19,40.5)&&
+      !overlaps(COMMUNITY.minX,COMMUNITY.maxX,15,COMMUNITY.maxZ)&&
+      !overlaps(CINEMA_X-5.3,CINEMA_X+5.3,12,25.6)&&
+      !overlaps(12,28,12,24.5)
+  }
+  build(view,b=>{
+    // Clips fence sections at public venues without moving the doorway gap.
+    gardenFence((x,y,z,w,h,d,...rest)=>{
+      if(clear(x,z,w/2,d/2+.24))b(x,y,z,w,h,d,...rest)
+    },0)
+    // Keep the central letter sightline between the taller foreground pines.
+    for(const [x,z,height] of [[-4.45,-9.6,5.25],[3.75,-10.25,4.35],[-2.65,-13.1,2.4]]){
+      const h=height+rnd()*.55
+      if(clear(x,z,h*.39,h*.39))pine(b,x,z,h)
+    }
+    for(const [i,x] of [[at*2,0],[at*2+1,5]]){
+      const z=-14.4-rnd()*2.2,slope=x===0?.70:0
+      if(clear(x,z,3.8,2.3)){
+        // A central cottage can sit directly below the letter cluster; keep
+        // its original width and window details, with a lower roof profile.
+        rearHome((x,y,z,w,h,d,color,pitch=0,yaw=0)=>{
+          const c=Math.abs(Math.cos(yaw)),s=Math.abs(Math.sin(yaw))
+          if(clear(x,z,(w*c+d*s)/2,(w*s+d*c)/2))b(x,y*(slope||1),z,w,h*(slope||1),d,color,pitch,yaw)
+        },i,x,z,rnd)
+      }
+    }
+  })
   return view
 }
 
@@ -858,10 +891,10 @@ export function scenery(tile,slot,openSouthSky=false){
     for(const side of core?[1]:[-1,1]){
       const seed=Math.imul(slot,1597334677)^451
       const rnd=random(side<0?seed:seed^0x5e44791)
-      const lowSouth=side===1&&(openSouthSky||slot>=3&&slot<=8)
+      const lowSouth=side===1&&(core||openSouthSky||slot===8)
       const xWorld=slot*10
       const behindCamp=side===1&&xWorld>=CAMP_AREA.minX-5&&xWorld<=CAMP_AREA.maxX+5
-      const midground=behindCamp?44:core||lowSouth?31:22
+      const midground=behindCamp?46:lowSouth?42:22
       for(let k=0;k<2;k++){
         // Keep tall ridges beyond south-facing letter stars (world Z=67).
         const x=-3+k*6+(rnd()-.5)*3,z=side*(lowSouth?83+rnd()*5:39+rnd()*22)
