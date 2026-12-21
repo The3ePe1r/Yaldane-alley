@@ -497,7 +497,7 @@ async function sync(){
       $('#start').hidden=$('#copyPlate').hidden=false
       $('#identity').hidden=!hosted
       $('#wardrobe').hidden=!hosted
-      $('#routes').hidden=false
+      $('#routes').hidden=$('#festivalRoute').hidden=false
       $('#playersMenu').hidden=!hosted
       $('#start').disabled=false
       const copy=$('#copyPlate')
@@ -855,7 +855,7 @@ async function visit(destination){
   $('#start').click()
 }
 $('#squareRoute').onclick=()=>visit('square')
-$('#arenaRoute').onclick=()=>visit('arena')
+$('#arenaRoute').onclick=$('#festivalRoute').onclick=()=>visit('arena')
 $('#cinemaRoute').onclick=()=>visit('cinema')
 $('#communityRoute').onclick=()=>visit('community')
 $('#homeRoute').onclick=()=>visit('home')
@@ -1606,22 +1606,32 @@ let playerSeekAt=0
 dialog.addEventListener('close',()=>{if(!dialog.open){$('#screening')?.replaceChildren();screening=''}})
 
 // A compact second readout remains legible even when the tower is out of frame.
+// Keep both clocks on the same server time as the square and sealed letters.
 const festivalTime=$('#festivalTime')
+const clocks=[festivalTime,$('#menuTime')].map(element=>{
+  const digits=['روز','ساعت','دقیقه','ثانیه'].map(unit=>{
+    const part=document.createElement('div'),value=document.createElement('bdi')
+    part.append(value,unit)
+    element.append(part)
+    return value
+  })
+  return {element,digits}
+})
+const twoDigits=new Intl.NumberFormat('fa',{minimumIntegerDigits:2})
 let displayedSeconds
-setInterval(()=>{
-  const p=state&&outsidePosition()
-  festivalTime.hidden=!p||Math.hypot(p.x-20,p.z-12)>11||p.seated||delivery.placing
-  if(festivalTime.hidden)return
+function updateFestivalTime(){
+  festivalTime.hidden=!state||delivery.placing||!$('#anarHud').hidden
   const seconds=yaldaSeconds(townNow())
   if(seconds===displayedSeconds)return
   displayedSeconds=seconds
-  festivalTime.classList.toggle('celebrate',seconds===0)
-  if(!seconds){festivalTime.textContent='یلدا مبارک';return}
-  const units=['روز','ساعت','دقیقه','ثانیه']
-  festivalTime.replaceChildren(...yaldaClock(seconds).map((value,i)=>{
-    const part=document.createElement('div'),digits=document.createElement('bdi')
-    digits.textContent=value.toLocaleString('fa',{minimumIntegerDigits:2})
-    part.append(digits,units[i])
-    return part
-  }))
-},250)
+  const parts=yaldaClock(seconds).map(twoDigits.format)
+  for(const {element,digits} of clocks){
+    element.classList.toggle('celebrate',seconds===0)
+    element.setAttribute('aria-label',seconds?'تا شب یلدا':'یلدا مبارک')
+    digits.forEach((value,i)=>{
+      if(value.textContent!==parts[i])value.textContent=parts[i]
+    })
+  }
+}
+updateFestivalTime()
+setInterval(updateFestivalTime,250)

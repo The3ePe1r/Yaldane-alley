@@ -2834,3 +2834,31 @@ test('festival lanes stay outside home lots and connect every basket to the road
   for(let x=ARENA_GATE;x<=ANAR_CENTER.x;x+=.1)assert.ok(outdoorWalkable(x,37))
   for(const p of [ANAR_SIGN,...ANAR_SPOTS,...ANAR_BASKETS])assert.ok(arenaWalkable(p.x,p.z))
 })
+test('the menu and roaming HUD keep four clock parts at zero and yield to the race HUD',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const {runInNewContext}=await import('node:vm')
+  const source=readFileSync(new URL('./ui.js',import.meta.url),'utf8')
+  const node=()=>({children:[],append(...items){this.children.push(...items)},
+    classList:{toggle(){}},setAttribute(key,value){this[key]=value}})
+  const hud=node(),menu=node(),race={hidden:true}
+  let now=YALDA_AT-90061000,tick
+  const elements={'#festivalTime':hud,'#menuTime':menu,'#anarHud':race}
+  runInNewContext(source.slice(source.indexOf("const festivalTime=$('#festivalTime')")),{
+    $:id=>elements[id],document:{createElement:node},delivery:{placing:false},state:{},
+    townNow:()=>now,yaldaSeconds,yaldaClock,setInterval:fn=>{tick=fn}
+  })
+  const values=clock=>clock.children.map(part=>part.children[0].textContent)
+  assert.equal(hud.hidden,false)
+  assert.deepEqual(values(menu),['۰۱','۰۱','۰۱','۰۱'])
+  race.hidden=false
+  tick()
+  assert.equal(hud.hidden,true)
+  race.hidden=true
+  now=YALDA_AT+1000
+  tick()
+  for(const clock of [menu,hud]){
+    assert.deepEqual(values(clock),['۰۰','۰۰','۰۰','۰۰'])
+    assert.equal(clock['aria-label'],'یلدا مبارک')
+  }
+  assert.equal(hud.hidden,false)
+})

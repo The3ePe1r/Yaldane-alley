@@ -1149,13 +1149,30 @@ body:has(#jumpEditor[open]) #menu{visibility:hidden}
 #jumpZone>svg{box-sizing:border-box;position:fixed;bottom:calc(var(--jump-y) + var(--jump-size) + 16px);right:var(--ui-right);padding:10px;width:46px;height:46px;border-radius:50%;border:1px solid var(--rim);background:var(--glass);color:#ffdfad}
 #jumpZone>.snowball{right:calc(var(--ui-right) + 58px)}
 
-#festivalTime{position:fixed;left:50%;bottom:calc(var(--ui-bottom) + 6px);transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:5px;border:1px solid #e8b87199;border-radius:17px;background:#121b2be8;box-shadow:0 6px 20px #0003;pointer-events:none}
-#festivalTime:before{content:'تا یلدا';font:17px title;padding:0 9px;color:#ffda8b}
-#festivalTime div{display:grid;place-items:center;min-width:49px;line-height:1.25;color:#a6e2d4;font-size:12px;padding:4px;border-radius:12px;background:#285153}
-#festivalTime div:nth-child(even){background:#772440;color:#ffdeaa}
-#festivalTime bdi{font:24px/1.1 title;color:#fff4d4;font-variant-numeric:tabular-nums}
-#festivalTime.celebrate{font:22px title;padding:8px 20px}
-#festivalTime.celebrate:before{display:none}
+#festivalTime{position:fixed;left:50%;bottom:calc(var(--ui-bottom) + 6px);transform:translateX(-50%);pointer-events:none}
+.yalda-clock{display:flex;align-items:center;gap:4px;padding:5px;border:1px solid #e8b87199;border-radius:17px;background:#121b2be8;box-shadow:0 6px 20px #0003}
+.yalda-clock:before{content:attr(aria-label);font:17px title;padding:0 9px;color:#ffda8b}
+.yalda-clock div{display:grid;place-items:center;min-width:49px;line-height:1.25;color:#a6e2d4;font-size:12px;padding:4px;border-radius:12px;background:#285153}
+.yalda-clock div:nth-child(even){background:#772440;color:#ffdeaa}
+.yalda-clock bdi{font:24px/1.1 title;color:#fff4d4;font-variant-numeric:tabular-nums}
+.yalda-clock.celebrate:before{color:#a6e2d4}
+#festivalMenu{grid-column:1;min-width:0;margin:6px 0}
+#menuTime{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:6px}
+#menuTime:before{grid-column:1/-1;text-align:center;line-height:1.3}
+#menuTime div{min-width:0;padding:4px 0}
+#menuTime bdi{font-size:21px}
+#menu #festivalRoute{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:3px 8px;width:100%;margin:6px 0 0;padding:6px 10px;background:#852441;color:#ffe4a6;border:1px solid #d59868;font:17px title}
+#menu #festivalRoute small{font:12px body;color:#fff4db}
+@media(max-height:550px) and (min-width:620px){
+ #menu article:not(:has(>details[open])) #start{grid-row:3}
+ #menu #festivalMenu{margin:0}
+ #menu #menuTime{padding:3px}
+ #menu #menuTime:before{font-size:14px}
+ #menu #menuTime bdi{font-size:18px}
+ #menu #festivalRoute{margin-top:4px}
+}
+body:has(#homeEdit:not([hidden])) #festivalTime{bottom:calc(var(--ui-bottom) + 56px)}
+body:has(:is(#ownDoorButton,#communityLibraryButton,#communityLiftButton,#taxiStatus):not([hidden])) #festivalTime,
 body:has(dialog[open],#menu:not([hidden])) #festivalTime,body.photo #festivalTime,body.placing #festivalTime{display:none}
 @media(max-height:500px){
  #festivalTime div{min-width:36px;font-size:10px}
@@ -1164,13 +1181,15 @@ body:has(dialog[open],#menu:not([hidden])) #festivalTime,body.photo #festivalTim
 }
 @media(max-width:680px){
  #festivalTime:before{display:none}
+ #festivalTime.celebrate{flex-wrap:wrap;justify-content:center;width:172px}
+ #festivalTime.celebrate:before{display:block;width:100%;text-align:center}
  #festivalTime div{min-width:32px}
 }
 @media(pointer:coarse) and (orientation:portrait){
  :root{--jump-range-x:max(0px,min(95px,calc(46vw - var(--ui-right) - var(--jump-size))));--jump-range-y:min(136px,20dvh)}
  #pad{width:clamp(88px,26vw,112px);height:clamp(88px,26vw,112px);bottom:calc(var(--ui-bottom) + 18px);left:var(--ui-left)}
  #stick{width:42px;height:42px}
- #festivalTime{bottom:auto;top:calc(var(--ui-top) + 110px)}
+ #festivalTime,body:has(#homeEdit:not([hidden])) #festivalTime{bottom:auto;top:calc(var(--ui-top) + 110px)}
  #festivalTime div{min-width:41px;font-size:11px}
  #festivalTime bdi{font-size:20px}
  #anarHud,#anarHud.racing,#anarHud.anar-guide{top:calc(var(--ui-top) + 109px);left:50%;transform:translateX(-50%);max-width:90vw}

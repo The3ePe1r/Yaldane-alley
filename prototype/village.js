@@ -1698,11 +1698,6 @@ function drawClock(ctx,seconds){
       ctx.fillStyle='#83debd';ctx.fillRect(-9,-9,18,18);ctx.restore()
     }
   }
-  if(!seconds){
-    ctx.fillStyle='#b4f3d8';ctx.font='86px title'
-    ctx.fillText('بلندترین شب سال کنار هم',450,183,795)
-    return
-  }
   yaldaClock(seconds).forEach((value,i)=>{
     const x=777-i*218
     ctx.beginPath()
