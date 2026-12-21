@@ -562,6 +562,77 @@ export function servingHand(scene,camera){
   }
 }
 
+// The concessions display and the held props share the same food meshes.
+export const MAHTAB_MENU=Object.freeze({
+  popcorn:{name:'پاپ‌کورن کره‌ای',hint:'پاکت راه‌راه · دو لقمه',eat:'خوردن'},
+  tea:{name:'چای دارچینی',hint:'استکان کمر باریک · دو جرعه',eat:'نوشیدن'},
+  pomegranate:{name:'انار دانه‌شده',hint:'کاسهٔ سفالی · دو لقمه',eat:'خوردن'}
+})
+export function mahtabFood(parent,name){
+  const dish=group(parent),portions=[group(dish),group(dish)]
+  const ring=(r,y,h,base,accent=base)=>{
+    build(dish,b=>{
+      for(let j=0;j<12;j++){
+        const a=j*Math.PI/6
+        b(Math.sin(a)*r,y,Math.cos(a)*r,r*.55,h,.016,j%2?base:accent,0,a)
+      }
+    })
+  }
+  if(name==='popcorn'){
+    build(dish,b=>{
+      b(0,-.099,0,.155,.029,.141,'#e5af9c')
+      for(let j=0;j<7;j++){
+        const w=.155+j*.0125,y=-.082+j*.029
+        b(0,y,0,w,.032,w*.83,'#fff0cf')
+        for(const z of [-1,1])for(const x of [-.32,0,.32])b(x*w,y,z*(w*.418+.001),w*.137,.031,.008,'#a6263f')
+        for(const x of [-1,1])for(const z of [-.27,.20])b(x*(w*.502+.001),y,z*w,.008,.031,w*.14,'#bd3650')
+      }
+      b(0,.116,0,.25,.016,.214,'#fff6df')
+      b(0,.127,0,.211,.008,.177,'#cc8d62')
+      b(0,.01,.111,.094,.062,.010,'#7d2641')
+      b(0,.015,.118,.053,.012,.008,'#ffe7a4')
+    })
+    for(let n=0;n<2;n++)build(portions[n],b=>{
+      for(let i=0;i<16;i++){
+        const a=i*2.399963+n*.38,r=.015+.081*Math.sqrt((i+.5)/16)
+        const x=Math.cos(a)*r,z=Math.sin(a)*r*.83,y=.14+n*.034+.023*Math.sin(i*12)**2
+        b(x,y,z,.043,.033,.040,i%4?'#ffe6a1':'#e3a956',i*.43)
+        b(x-.009,y+.011,z-.008,.023,.024,.027,'#fff1c8',i*.53)
+      }
+    })
+  }else if(name==='tea'){
+    const glass=new T.MeshPhysicalMaterial({color:'#e4b587',opacity:.36,transparent:true,roughness:.16,depthWrite:false,side:T.DoubleSide})
+    for(const [top,bottom,h,y] of [[.084,.062,.069,-.066],[.069,.084,.085,.011],[.090,.069,.083,.095]]){
+      const shape=new T.Mesh(new T.CylinderGeometry(top,bottom,h,12,1,true),glass)
+      shape.position.y=y;shape.renderOrder=2;dish.add(shape)
+    }
+    ring(.086,.139,.014,'#ffe3bd','#bd9e75')
+    ring(.065,-.107,.018,'#e8c79a')
+    for(let n=0;n<2;n++){
+      const radius=n?.074:.071
+      const liquid=new T.Mesh(new T.CylinderGeometry(radius,n?.061:.079,n?.076:.088,12),
+        new T.MeshStandardMaterial({color:n?'#b6521b':'#9a3e15',roughness:.25,emissive:'#5e2109',emissiveIntensity:.23}))
+      liquid.position.y=n?.055:-.028;portions[n].add(liquid)
+      const glint=new T.Mesh(new T.CylinderGeometry(radius*.71,radius*.71,.002,12),new T.MeshBasicMaterial({color:'#dc8e49'}))
+      glint.position.set(.007,n?.094:.017,-.008);portions[n].add(glint)
+    }
+  }else{
+    for(const [r,y,h] of [[.068,-.095,.035],[.096,-.066,.027],[.12,-.043,.028],[.145,-.013,.035],[.155,.017,.024]])
+      ring(r,y,h,'#643c52','#92516a')
+    ring(.155,.032,.013,'#e1a16c','#bc8e70')
+    build(dish,b=>b(0,-.082,0,.122,.025,.121,'#40334b'))
+    for(let n=0;n<2;n++)build(portions[n],b=>{
+      for(let i=0;i<20;i++){
+        const a=i*2.399963+n*.41,r=.017+.104*Math.sqrt((i+.2)/20)
+        const x=Math.cos(a)*r,z=Math.sin(a)*r,y=.009+n*.027+Math.sin(i*8)**2*.012
+        b(x,y,z,.039,.037,.039,['#a22742','#d5445e','#f16879','#8a253e'][i%4],i*.31,a)
+        b(x-.004,y+.016,z+.005,.013,.01,.014,'#ffb0ac',0,a)
+      }
+    })
+  }
+  dish.traverse(o=>{if(o.isMesh)o.raycast=()=>{}})
+  return {dish,fill:n=>portions.forEach((g,i)=>g.visible=i<n)}
+}
 // Both the field and the avatars use the same two instanced fruit models.
 export function raceFruit(parent){
   const root=group(parent)

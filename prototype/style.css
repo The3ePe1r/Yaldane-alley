@@ -1216,3 +1216,7 @@ body:has(dialog[open],#menu:not([hidden])) #festivalTime,body.photo #festivalTim
 .venue-pass strong{font-size:1.28rem;color:#ffe1a0}
 .venue-snacks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.6rem),1fr));gap:.6rem}
 .venue-snacks button,.venue-pass button{min-height:44px}
+
+.venue-snacks button{padding:10px 12px;display:grid;gap:.45rem;background:linear-gradient(145deg,#592944,#31203b);border-color:#b98662;text-align:right}
+.venue-snacks button strong{color:#ffe7bd}
+.venue-snacks button small{color:#ddc6ae;font-size:.73rem}

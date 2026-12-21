@@ -112,6 +112,8 @@ export function renderCue(name){
       }
       break
     case 'bowl': ring(0,894,.081);knock(.006,245,.14);break
+    case 'crunch':
+      crackle(0,16,.20,.095,2100);rustle(.06,.18,.11,550,3000,.042);break
     case 'nuts':case 'cake':
       crackle(0,name==='nuts'?18:10,.17,.121,name==='nuts'?2100:1250)
       knock(.018,247,.094);rustle(.036,.235,.14,420,2200);break

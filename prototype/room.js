@@ -1,4 +1,4 @@
-import {raceFruit,displayFruit,carryFruit} from './models.js'
+import {raceFruit,displayFruit,carryFruit,mahtabFood} from './models.js'
 import {anarField} from './village.js'
 import {ANAR_CENTER,ANAR_SIGN} from './city.js'
 import {CINEMA_GATE,CINEMA_Z,ARENA_GATE,festivalPath,arenaWalkable,arenaGatePath,cinemaCounterNear} from './street.js'
@@ -95,6 +95,69 @@ function sign(x,y,z,label,p,number,own=false){
   const edge=new T.MeshLambertMaterial({color:dark})
   const front=new T.MeshBasicMaterial({map,transparent:false,depthTest:true,depthWrite:true})
   return put(new T.Mesh(new T.BoxGeometry(1.66,.44,.085),[edge,edge,edge,edge,front,edge]),x,y,z,p)
+}
+// Venue signs are printed enamel, not the house-name texture stretched out.
+function venueSign(parent,title,sub,kind,width,height,arrow){
+  const colors={cinema:['#7b2442','#23192f'],arena:['#175953','#102b36'],snack:['#923952','#311b2d'],ticket:['#22536a','#171f35']}
+  const [ink,shade]=colors[kind]??colors.cinema
+  const map=texture(1024,320,c=>{
+    const bg=c.createLinearGradient(0,0,0,320)
+    bg.addColorStop(0,ink);bg.addColorStop(1,shade)
+    c.fillStyle=shade;c.fillRect(0,0,1024,320)
+    c.fillStyle=bg;c.fillRect(20,20,984,280)
+    const goldInk='#edc885'
+    c.strokeStyle=goldInk;c.lineWidth=7;c.strokeRect(20,20,984,280)
+    c.lineWidth=2;c.strokeRect(34,34,956,252)
+    for(const x of [51,973]){
+      for(const y of [51,269]){
+        c.fillStyle=goldInk;c.beginPath();c.arc(x,y,5,0,Math.PI*2);c.fill()
+      }
+    }
+    const icon=arrow==='left'?933:arrow==='right'?90:90
+    c.save();c.translate(icon,160);c.fillStyle=goldInk;c.strokeStyle=goldInk;c.lineWidth=8
+    if(arrow){
+      if(arrow==='up')c.rotate(-Math.PI/2)
+      if(arrow==='left')c.scale(-1,1)
+      c.beginPath();c.moveTo(-26,0);c.lineTo(27,0);c.moveTo(6,-20);c.lineTo(27,0);c.lineTo(6,20);c.stroke()
+    }else if(kind==='arena'){
+      c.beginPath();c.arc(0,6,26,0,Math.PI*2);c.fill()
+      c.beginPath();c.moveTo(-12,-19);c.lineTo(-14,-35);c.lineTo(0,-27);c.lineTo(14,-35);c.lineTo(12,-19);c.fill()
+    }else if(kind==='ticket'){
+      c.strokeRect(-29,-18,58,36)
+      c.beginPath();c.moveTo(5,-16);c.lineTo(5,16);c.setLineDash([5,6]);c.stroke()
+    }else if(kind==='snack'){
+      c.beginPath();c.moveTo(-28,-11);c.lineTo(28,-11);c.lineTo(19,28);c.lineTo(-19,28);c.closePath();c.stroke()
+      for(const [x,y] of [[-19,-20],[0,-27],[19,-22]]){c.beginPath();c.arc(x,y,8,0,Math.PI*2);c.fill()}
+    }else{
+      c.beginPath();c.arc(0,0,29,0,Math.PI*2);c.fill()
+      c.globalCompositeOperation='destination-out';c.beginPath();c.arc(12,-8,24,0,Math.PI*2);c.fill()
+      c.globalCompositeOperation='destination-over';c.fillStyle=ink;c.fillRect(-40,-40,80,80)
+    }
+    c.restore()
+    c.direction='rtl';c.textAlign='center';c.textBaseline='middle'
+    c.fillStyle='#ffedcd';c.font=(sub?142:158)+'px title';c.fillText(title,512,sub?118:160,748)
+    if(sub){
+      for(const x of [256,768]){c.fillStyle=goldInk;c.fillRect(x-91,221,182,3)}
+      c.fillStyle='#efd4aa';c.font='50px body';c.fillText(sub,512,220,305)
+    }
+  })
+  map.magFilter=T.LinearFilter
+  map.minFilter=T.LinearMipmapLinearFilter
+  map.generateMipmaps=true
+  map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy())
+  const edge=new T.MeshLambertMaterial({color:'#66423e'})
+  const front=new T.MeshBasicMaterial({map})
+  const plate=put(new T.Mesh(new T.BoxGeometry(width,height,.115),[edge,edge,edge,edge,front,edge]),0,0,0,parent)
+  build(parent,b=>{
+    b(0,0,-.07,width+.16,height+.15,.15,'#2b1d32')
+    b(0,height/2+.088,-.03,width+.24,.08,.28,'#ddb879')
+    b(0,height/2+.135,-.03,width+.26,.045,.30,'#dce7ff')
+    for(const side of [-1,1]){
+      b(side*(width/2+.08),0,-.031,.075,height+.17,.20,wood)
+      b(side*(width/2+.08),-.043,.08,.076,.073,.06,gold,.785)
+    }
+  })
+  return plate
 }
 // A double-sided, hand-painted sign on a supported timber entrance frame.
 function campEntranceSign(parent){
@@ -309,36 +372,27 @@ function neighborhood(data){
     const field=worldGroup(-offset,0,0)
     exteriorMarkers.push(field)
     paintRace=anarField(field,sign)
-    for(const [x,y,z,title,scale,action,front] of [
-      [CINEMA_X,4.64,CINEMA_Z-7.94,'سینما مهتاب',2.45,null,false],
-      [CINEMA_X,2.1,CINEMA_Z+5.51,'پردهٔ اکران',1.65,'cinema',false],
-      [CINEMA_X-9.7,2.76,CINEMA_Z-7.23,'بوفهٔ مهتاب  •  سفارش',1.92,'cinemaSnacks',false],
-      [CINEMA_X+9.7,2.76,CINEMA_Z-7.23,'گیشهٔ بلیت  •  دریافت',1.92,'cinemaTickets',false],
-      [CINEMA_GATE,3.54,14.4,'گذر سینما مهتاب',2.48,null,false],
-      [ARENA_GATE,3.54,14.4,'گذر انارقاپی',1.67,null,false],
-      [CINEMA_GATE,2.76,39.65,'سینما مهتاب  →',1.91,null,true],
-      [ARENA_GATE,2.76,39.65,'←  ورزشگاه انارقاپی',2.25,null,true],
-      [CINEMA_X+2.7,2.76,34.34,'↑  ورودی سینما مهتاب',2.2,null,true],
-      [ANAR_CENTER.x,2.76,34.34,'↑  ورودی ورزشگاه',2.05,null,true]
+    for(const [x,y,z,title,sub,kind,w,h,action,arrow,post] of [
+      [CINEMA_X,4.65,CINEMA_Z-7.99,'سینما مهتاب','تالار اکران','cinema',4.04,1.00],
+      [CINEMA_X,2.1,CINEMA_Z+5.51,'پردهٔ اکران','برای تماشا بزن','cinema',2.45,.82,'cinema'],
+      [CINEMA_X-9.7,2.78,CINEMA_Z-7.27,'بوفهٔ مهتاب','سفارش خوراکی','snack',3.65,1.03,'cinemaSnacks'],
+      [CINEMA_X+9.7,2.78,CINEMA_Z-7.27,'گیشهٔ بلیت','دریافت بلیت','ticket',3.65,1.03,'cinemaTickets'],
+      [CINEMA_GATE,3.56,14.07,'سینما مهتاب','گذر جنگلی','cinema',4.2,1.07],
+      [ARENA_GATE,3.56,14.07,'انارقاپی','ورزشگاه','arena',2.59,.78],
+      [CINEMA_GATE,2.78,39.65,'سینما مهتاب','','cinema',3.16,.85,null,'right',true],
+      [ARENA_GATE,2.78,39.65,'ورزشگاه انارقاپی','','arena',3.3,.85,null,'left',true],
+      [CINEMA_X+2.7,2.78,34.34,'ورودی سینما','','cinema',3.2,.83,null,'up',true],
+      [ANAR_CENTER.x,2.78,34.34,'ورودی ورزشگاه','','arena',3.0,.82,null,'up',true]
     ]){
-      const marker=group(x,y,z-(z===14.4?.31:0),weather.festival)
-      marker.rotation.y=Math.PI
-      const titleBoard=sign(0,0,.085,title,marker)
-      titleBoard.scale.set(scale,scale*1.16,1)
-      if(action)titleBoard.userData.action=action
-      build(marker,b=>{
-        const w=1.66*scale
-        for(const sy of [-1,1])b(0,sy*.28*scale,.025,w+.22,.08,.23,sy>0?'#dce7ff':gold)
-        for(const side of [-1,1]){
-          b(side*(w*.5+.04),0,.025,.10,.55*scale,.24,wood)
-          b(side*(w*.5-.17),0,.14,.10,.10,.07,'!#ffcf78',.785)
-          if(front)b(side*(w*.48),-y/2-.17,-.045,.16,y-.2,.22,wood)
-        }
-      })
-      // Turn signs are readable again when walking back toward the road.
-      if(front){
-        const back=sign(0,0,-.12,'↗  بازگشت به کوچه',marker)
-        back.rotation.y=Math.PI;back.scale.copy(titleBoard.scale)
+      const marker=group(x,y,z,weather.festival);marker.rotation.y=Math.PI
+      const plate=venueSign(marker,title,sub,kind,w,h,arrow)
+      if(action)plate.userData.action=action
+      if(post){
+        build(marker,b=>{for(const side of [-1,1]){
+          b(side*(w*.42),-y/2-.17,-.045,.16,y-.2,.22,wood)
+          b(side*(w*.42),-y+.09,-.045,.34,.19,.33,'#697c91')
+        }})
+        venueSign(group(0,0,-.22,marker),'بازگشت به کوچه','',kind,w,h,null).parent.rotation.y=Math.PI
       }
     }
     const hallSign=worldGroup(COMMUNITY.x-offset,3.56,14.99);exteriorMarkers.push(hallSign)
@@ -1007,46 +1061,87 @@ export function toggle(which){
   if(doorOpen&&retreatFromClosedDoor(camera.position.x,camera.position.z))return null
   return doorOpen=!doorOpen
 }
-const cinemaSnackModel=group(0,0,0)
-const cinemaSnackMeshes={}
-for(const name of ['popcorn','tea','pomegranate']){
-  const model=group(0,0,0,cinemaSnackModel)
-  build(model,b=>{
-    if(name==='popcorn'){
-      b(0,0,0,.20,.25,.19,'#fff0c8')
-      for(const x of [-.072,0,.072])b(x,0,.096,.033,.25,.01,'#b52e48')
-      for(let i=0;i<16;i++)b(Math.sin(i*2.4)*.078,.123+(i%3)*.016,Math.cos(i*2.4)*.075,.045,.045,.045,'#ffde87')
-    }else if(name==='tea'){
-      b(0,-.02,0,.135,.21,.13,'#ecb762')
-      b(0,.082,0,.139,.014,.134,'#97461e')
-      b(.079,-.04,0,.055,.115,.045,'#e1a255')
-    }else{
-      b(0,0,0,.17,.15,.17,'#aa2138')
-      b(0,.083,0,.055,.035,.057,'#cf596a',0,.785)
-    }
+const cinemaSnackModel=group(0,0,0),cinemaPinch=group(0,0,0,cinemaSnackModel)
+const cinemaHold=servingHand(cinemaSnackModel,camera),cinemaBite=servingHand(cinemaSnackModel,camera)
+const cinemaFoods=Object.fromEntries(['popcorn','tea','pomegranate'].map(name=>[name,mahtabFood(scene,name)]))
+const cinemaMorsels={}
+for(const [name,color,shine] of [['popcorn','#fcd77d','#fff3c9'],['pomegranate','#be354e','#f78a88']]){
+  const morsel=group(cinemaPinch)
+  build(morsel,b=>{
+    b(0,0,0,.048,.045,.048,color,.32)
+    b(-.012,.013,.008,.029,.025,.027,shine,-.36)
+    if(name==='popcorn')b(.018,-.003,-.009,.029,.036,.027,color)
   })
-  model.visible=false
-  cinemaSnackMeshes[name]=model
+  cinemaMorsels[name]=morsel
 }
-let cinemaSnack='',cinemaSnackEnd=0
+let cinemaSnack='',cinemaSnackStart=0,cinemaSnackAge=0,cinemaSnackStage=-1
+function canEatCinemaSnack(){
+  return !paused()&&!photoSession&&!delivery.carrying&&!delivery.placing&&!table.busy&&!tea.busy&&
+    !packedSnow&&!camera.userData.inRace&&!camera.userData.taxiRide
+}
 export function setCinemaSnack(name,eat=false){
-  if(eat&&cinemaSnackMeshes[cinemaSnack])cinemaSnackEnd=performance.now()+850
-  else{
-    cinemaSnack=Object.hasOwn(cinemaSnackMeshes,name)?name:''
-    cinemaSnackEnd=0
+  if(eat){
+    if(!cinemaFoods[cinemaSnack]||cinemaSnackStart||!canEatCinemaSnack())return false
+    cinemaSnackStart=performance.now()||1
+    cinemaSnackAge=0;cinemaSnackStage=-1
+    return true
   }
-  for(const [id,mesh] of Object.entries(cinemaSnackMeshes))mesh.visible=id===cinemaSnack
+  if(cinemaSnackStart&&name)return false
+  cinemaSnack=Object.hasOwn(cinemaFoods,name)?name:''
+  cinemaSnackStart=0;cinemaSnackAge=0
+  for(const [id,food] of Object.entries(cinemaFoods)){
+    food.dish.visible=false
+    if(id===cinemaSnack)food.fill(2)
+  }
+  return !!cinemaSnack
 }
-function drawCinemaSnack(now){
-  if(cinemaSnackEnd&&now>=cinemaSnackEnd)setCinemaSnack('')
-  const reach=cinemaSnackEnd?Math.sin(Math.PI*T.MathUtils.clamp((cinemaSnackEnd-now)/850,0,1)):0
-  cinemaSnackModel.visible=!!cinemaSnack&&!paused()&&!photoSession&&!delivery.carrying&&!table.busy&&!tea.busy&&!camera.userData.inRace&&prefs.view===1
-  if(cinemaSnackModel.visible){
-    const lift=prefs.motion?reach:0
-    cinemaSnackModel.position.set(.35-lift*.27,-.28+lift*.22,-.57+lift*.31).applyQuaternion(camera.quaternion).add(camera.position)
-    cinemaSnackModel.quaternion.copy(camera.quaternion)
-    cinemaSnackModel.rotateZ(lift*.3)
+setCinemaSnack('')
+export function mahtabEatingPose(ms,name){
+  const step=name==='tea'?1030:850
+  const duration=step*2+165,age=Math.max(0,ms)
+  const bite=Math.min(1,Math.floor(age/step)),phase=Math.min(1,(age-bite*step)/step)
+  const smooth=(x,a,b)=>T.MathUtils.smoothstep(x,a,b)
+  return {done:age>=duration,bite,phase,portions:2-bite-(phase>.59?1:0),
+    reach:smooth(phase,.12,.43)*(1-smooth(phase,.56,.96)),
+    pinch:smooth(phase,0,.22)*(1-smooth(phase,.76,.98)),
+    empty:smooth(age,step*2,duration)}
+}
+const snackWorld=()=>canEatCinemaSnack()&&(prefs.view===1||!!cinemaSnackStart)
+function drawCinemaSnack(dt){
+  const food=cinemaFoods[cinemaSnack],show=!!food&&snackWorld()
+  cinemaSnackModel.visible=show
+  for(const f of Object.values(cinemaFoods))f.dish.visible=show&&f===food
+  if(!show)return
+  if(cinemaSnackStart)cinemaSnackAge+=dt*1000
+  const pose=cinemaSnackStart?mahtabEatingPose(cinemaSnackAge,cinemaSnack):null
+  if(pose?.done){
+    setCinemaSnack('');cinemaSnackModel.visible=false
+    return
   }
+  const motion=prefs.motion&&!reduced.matches
+  const r=motion?(pose?.reach??0):0,isTea=cinemaSnack==='tea'
+  if(pose){
+    const stage=pose.bite+(pose.phase>.59?1:0)
+    if(stage>cinemaSnackStage){
+      if(cinemaSnackStage>=0)document.dispatchEvent(new CustomEvent('gameSound',{detail:isTea?'sip':'crunch'}))
+      cinemaSnackStage=stage
+    }
+    food.fill(pose.portions)
+  }else food.fill(2)
+  const dish=food.dish
+  dish.position.set(isTea?.30-.23*r:.27-(pose?.empty??0)*.05,
+    isTea?-.267+.17*r: -.282-(pose?.empty??0)*.13,isTea?-.62+.32*r:-.67)
+    .applyQuaternion(camera.quaternion).add(camera.position)
+  dish.quaternion.copy(camera.quaternion)
+  dish.rotateX(isTea?-.48*r:.11);dish.rotateZ(isTea?.21*r:.08)
+  dish.userData.action=isTea?'tea':''
+  cinemaHold(dish,1,.48,isTea?0:.065,isTea?1.12:1)
+  const pinch=!!pose&&!isTea&&motion&&pose.pinch>.06
+  cinemaPinch.position.set(.255-.24*r,-.159+.088*r,-.62+.37*r)
+    .applyQuaternion(camera.quaternion).add(camera.position)
+  cinemaPinch.quaternion.copy(camera.quaternion)
+  for(const [id,morsel] of Object.entries(cinemaMorsels))morsel.visible=pinch&&id===cinemaSnack&&pose.phase<.59
+  cinemaBite(cinemaPinch,pinch?1:0,.74,-.055,.95)
 }
 const advance=controls(canvas,camera,delivery,hit,free,()=>communityGround(camera.position.x+offset,camera.position.z,communityLevel))
 export function communityLocation(){if(!layout||!communityInterior(camera.position.x+offset,camera.position.z))return null;return {floor:communityLevel,room:communityRoomAt(camera.position.x+offset,camera.position.z,communityLevel)?.id??'hall'}}
@@ -1337,7 +1432,7 @@ let activeView=camera,observerId,viewDistance=0,lastMode=0
 const previousPlayer=new T.Vector3(),aimPoint=new T.Vector3()
 function renderPlayerView(dt,still){
   const mode=prefs.view
-  if(!localStyle||!layout||!(mode===2||mode===3)||camera.userData.taxiRide||delivery.placing||delivery.carrying||packedSnow||releaseTime>0||table.busy||tea.busy){
+  if(cinemaSnackStart&&canEatCinemaSnack()||!localStyle||!layout||!(mode===2||mode===3)||camera.userData.taxiRide||delivery.placing||delivery.carrying||packedSnow||releaseTime>0||table.busy||tea.busy){
     viewDistance=lastMode=0;observerId=null
     return false
   }
@@ -1434,6 +1529,7 @@ renderer.setAnimationLoop(now=>{
   clock.value=still?0:ms*.001
   activeView=camera
   heldFruit.visible=false
+  drawCinemaSnack(dt)
   if(photoSession)renderGroupPhoto()
   else if(!renderPlayerView(dt,still)){
     if(camera.userData.anarValue&&!table.busy&&!tea.busy){

@@ -1,7 +1,7 @@
 import {mist,hearthShape,fire as hearthFire} from './effects.js'
 import {communityBuilding} from './community-building.js'
 import {COMMUNITY,communityPlot} from './community.js'
-import {raceFruit,displayFruit} from './models.js'
+import {raceFruit,displayFruit,mahtabFood} from './models.js'
 import {ANAR_POSTS,ANAR_BASKETS,ANAR_SPOTS,ANAR_CENTER,anarRanks,yaldaClock,yaldaSeconds} from './city.js'
 import {roadSamples,ROAD_STEP,CAMP_AREA,CINEMA_X,CINEMA_Z,CINEMA_GATE,ARENA_GATE,ARENA_RADIUS,FESTIVAL_ROADS,FESTIVAL_LANES,FESTIVAL_TURN_Z,FESTIVAL_LANE_HALF,festivalClear} from './street.js'
 import {SQUARE_FIRES,COMPLEX} from './city.js'
@@ -677,6 +677,7 @@ export function landscape(scene,offset,solid,vents,world=scene){
   const festival=group(land)
   cinema(festival,offset,solid)
   festivalPaths(festival,offset,solid)
+  const cinemaWoodland=mahtabWoodland(festival)
   communityBuilding(land)
   for(const s of [-1,1])stall(group(land,17.5+s*2.52,0,21,Math.PI),s)
   courtyard(group(land,20,0,14))
@@ -742,6 +743,7 @@ export function landscape(scene,offset,solid,vents,world=scene){
     for(const update of campAnimations)update(pos,t)
     sky.position.copy(pos)
     windowMoon.rotation.y=southWindow?Math.PI:0
+    cinemaWoodland.visible=!southWindow // keep the established window view and letter sightlines
     if(sky.userData.night!==night){
       sky.visible=night>0
       sky.traverse(o=>{if(o.isMesh)o.material.opacity=night})
@@ -1533,14 +1535,8 @@ function cinema(land,offset,solid){
         lamp(b,x,2.23,-.09,.24)
       }
       if(snacks){
-        for(let i=0;i<5;i++){
-          const x=-1.24+i*.61
-          b(x,1.15,.015,.25,.27,.25,cream)
-          for(const dx of [-.08,0,.08])b(x+dx,1.15,-.115,.037,.27,.022,velvet)
-          for(let j=0;j<7;j++)b(x+Math.sin(j*2.4)*.095,1.29+j%2*.046,.01+Math.cos(j*2.4)*.087,.076,.067,.067,'#ffdf84')
-        }
-        b(1.38,1.25,.04,.48,.42,.34,blue)
-        b(1.38,1.51,.04,.42,.12,.28,goldTrim)
+        for(const x of [-1.23,0,1.22])b(x,1.045,-.06,.80,.045,.58,'#37253e')
+        b(0,1.052,-.15,3.54,.022,.13,'!#f0ab67')
       }else{
         b(-.95,1.25,.04,.69,.43,.48,blue)
         b(-.95,1.43,-.14,.59,.19,.09,'!#84e1cf')
@@ -1548,6 +1544,11 @@ function cinema(land,offset,solid){
         b(-.21,1.18,-.16,.33,.13,.24,'#ac3b56')
       }
     })
+    if(snacks)for(const [i,name] of ['popcorn','tea','pomegranate'].entries()){
+      const display=group(booth,(i-1)*1.23,1.36,-.09,.18*i)
+      display.scale.setScalar(i===1?2.45:2.35)
+      mahtabFood(display,name)
+    }
   }
   const screen=group(hall)
   screen.userData.action='cinema'
@@ -1572,6 +1573,57 @@ function cinema(land,offset,solid){
       }
     })
   }
+}
+
+// Four staggered rows make an unbroken forest edge without claiming any
+// road collision space. Both the turn and the cinema forecourt stay open.
+export function mahtabForestPlan(){
+  const road=FESTIVAL_ROADS.find(r=>r.to===CINEMA_X)
+  const rng=random(24701),trees=[]
+  const plant=(x,z,h)=>{
+    const crown=h*.27+.20
+    if(!festivalClear(x,z,crown,crown))return
+    if(z<20||Math.abs(x-CINEMA_X)<15.8&&z>34)return
+    trees.push({x,z,h})
+  }
+  for(const s of [-1,1])for(let row=0;row<4;row++){
+    for(let i=0;i<12;i++){
+      const h=4.8+row*.63+rng()*2.9
+      plant(road.gate+s*(road.half+2.18+row*2.03+rng()*.39),20.2+i*1.52+(row%2)*.71+rng()*.26,h)
+    }
+    for(let i=0;i<24;i++){
+      const h=5+row*.58+rng()*3.05
+      plant(road.gate-2.7-i*1.53-(row%2)*.78+rng()*.26,
+        FESTIVAL_TURN_Z+s*(FESTIVAL_LANE_HALF+2.24+row*2.1+rng()*.32),h)
+    }
+  }
+  // Close the dead-end sightline across the outside of the bend, behind
+  // its turning sign, without closing the branch toward Mahtab.
+  for(let row=0;row<3;row++)for(let i=0;i<8;i++){
+    plant(road.gate-4.3+i*1.52+(row%2)*.53,42.4+row*2.35+rng()*.37,5.5+row*.65+rng()*2.75)
+  }
+  return trees
+}
+export function mahtabWoodland(root){
+  const grove=group(root)
+  build(grove,b=>{
+    for(const {x,z,h} of mahtabForestPlan()){
+      pine(b,x,z,h)
+      // Little saplings and snow-covered undergrowth hide the gaps under
+      // the tall crowns; no solid wall and no props in the carriageway.
+      b(x,.08,z,1.46,.21,1.42,'#849ab5',0,.785)
+      b(x,.205,z,1.33,.16,1.27,snow,0,.785)
+      for(let j=0;j<3;j++){
+        const a=j*2.4+x,z2=z+.77*Math.sin(a),x2=x+.77*Math.cos(a)
+        if(festivalClear(x2,z2,.48,.48)){
+          b(x2,.39,z2,.72,.69,.78,j%2?'#23444e':'#2d555a',0,a)
+          b(x2,.75,z2,.62,.14,.67,'#bdcfee',0,a)
+        }
+      }
+    }
+  })
+  grove.traverse?.(o=>{if(o.isMesh)o.raycast=()=>{}})
+  return grove
 }
 
 export function festivalPaths(root,offset,solid){
@@ -1601,7 +1653,7 @@ export function festivalPaths(root,offset,solid){
         // Keep the doorway and housing at street level clear; woods start beyond it.
         for(let z=20.1;z<34;z+=3.05){
           if(!cinemaRoute&&side<0&&z<30.7)continue
-          tree(gate+side*(half+1.15+rng()*.52),z+rng()*.35,3.4+rng()*2.9)
+          if(!cinemaRoute)tree(gate+side*(half+1.15+rng()*.52),z+rng()*.35,3.4+rng()*2.9)
         }
       }
       b(gate,3.56,14.4,half*2+.88,.20,.43,wood)
@@ -1611,7 +1663,7 @@ export function festivalPaths(root,offset,solid){
         for(const side of [-1,1]){
           const z=FESTIVAL_TURN_Z+side*(FESTIVAL_LANE_HALF+1.12+rng()*.26)
           if(cinemaRoute&&side===1&&Math.abs(x-CINEMA_X)<15)continue // forecourt
-          tree(x,z,3.3+rng()*3.05)
+          if(!cinemaRoute)tree(x,z,3.3+rng()*3.05)
           b(x,.082,FESTIVAL_TURN_Z+side*(FESTIVAL_LANE_HALF-.13),2.72,.033,.105,cream)
         }
         if(Math.round(i/2.95)%3===1){

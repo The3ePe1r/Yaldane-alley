@@ -1,3 +1,4 @@
+import {MAHTAB_MENU} from './models.js'
 import {setAnarRound} from './room.js'
 import {nearAnarSign as nearSign,ANAR_SIGN,ANAR_SPOTS,ANAR_BASKETS,ANAR_CENTER,anarDistance,anarRanks,yaldaClock,yaldaSeconds} from './city.js'
 import {TRACKS,createCampMusic} from './camp-music.js'
@@ -785,15 +786,15 @@ function refreshOwnDoor(){
 }
 ownDoorButton.onclick=()=>{if(ownDoorAccess()&&state?.actor===Number(state.home??state.actor))use('door')}
 setInterval(refreshOwnDoor,200)
-const SNACKS=Object.freeze({popcorn:'ذرت بوداده',tea:'چای دارچینی',pomegranate:'انار دانه‌شده'})
+const SNACKS=MAHTAB_MENU
 let snackOwner=null,cinemaSnack='',cinemaTicket=''
 function eatCinemaSnack(){
   if(!state||!cinemaSnack||snackOwner!==state.actor||dialog.open)return
-  const name=SNACKS[cinemaSnack]
+  const item=SNACKS[cinemaSnack]
+  if(!setCinemaSnack('',true)){note('بعد از این حرکت دوباره امتحان کن.');return}
   cinemaSnack=''
   venueSnack.hidden=true
-  setCinemaSnack('',true)
-  note(name+' رو خوردی.')
+  note(item.eat+' '+item.name)
 }
 function venueTicketKey(){
   const show=state?.town?.cinema
@@ -818,15 +819,15 @@ function openTickets(){
   paint()
 }
 function openSnacks(){
-  show('بوفهٔ سینما مهتاب','<p>خوراکی‌ها رایگانن. هر بار یکی بگیر و با دکمهٔ خوردن استفاده‌اش کن.</p><div class="venue-snacks">'+Object.entries(SNACKS).map(([id,title])=>'<button type="button" data-venue-snack="'+id+'">'+title+'</button>').join('')+'</div>',null,null,'venue')
+  show('بوفهٔ سینما مهتاب','<p>خوراکی‌ها رایگانن. هر بار یکی بگیر و با دکمهٔ خوردن استفاده‌اش کن.</p><div class="venue-snacks">'+Object.entries(SNACKS).map(([id,item])=>'<button type="button" data-venue-snack="'+id+'"><strong>'+item.name+'</strong><small>'+item.hint+'</small></button>').join('')+'</div>',null,null,'venue')
   dialogContent.querySelectorAll('[data-venue-snack]').forEach(button=>button.onclick=()=>{
     const snack=button.dataset.venueSnack
     if(!Object.hasOwn(SNACKS,snack))return
     if(cinemaSnack&&snackOwner===state.actor){note('اول خوراکی دستت رو بخور.');dialog.close();return}
+    if(!setCinemaSnack(snack)){note('صبر کن خوراکی قبلی تموم بشه.');return}
     snackOwner=state.actor;cinemaSnack=snack
-    setCinemaSnack(snack)
     dialog.close()
-    note(SNACKS[snack]+' رو از بوفه گرفتی.')
+    note(SNACKS[snack].name+' رو از بوفه گرفتی.')
   })
 }
 const venueCounter=$('#venueCounter'),venueSnack=$('#venueSnack')
@@ -842,7 +843,7 @@ setInterval(()=>{
   if(!venueCounter.hidden)venueCounter.textContent=id==='cinemaTickets'?'گیشهٔ بلیت':'سفارش از بوفه'
   const snack=visible&&snackOwner===state.actor&&cinemaSnack
   venueSnack.hidden=!snack
-  if(snack)venueSnack.textContent=SNACKS[snack]+' · خوردن'
+  if(snack)venueSnack.textContent=SNACKS[snack].name+' · '+SNACKS[snack].eat
 },230)
 const liftButton=$('#communityLiftButton'),hallHint=$('#communityHallHint'),libraryButton=$('#communityLibraryButton')
 libraryButton.onclick=()=>use('libraryCatalog')

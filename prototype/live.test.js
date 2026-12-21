@@ -2881,3 +2881,38 @@ test('the menu and roaming HUD keep four clock parts at zero and yield to the ra
   }
   assert.equal(hud.hidden,false)
 })
+
+test('Mahtab woodland keeps all tree crowns clear of the lane and plaza',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const {runInNewContext}=await import('node:vm')
+  const src=readFileSync(new URL('./village.js',import.meta.url),'utf8')
+  const {CINEMA_X,FESTIVAL_ROADS,FESTIVAL_TURN_Z,FESTIVAL_LANE_HALF,festivalClear}=await import('./street.js')
+  const ctx={CINEMA_X,FESTIVAL_ROADS,FESTIVAL_TURN_Z,FESTIVAL_LANE_HALF,festivalClear}
+  const extract=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a))).replace(/export function/g,'function')
+  runInNewContext(extract('export function random','const plaster')+extract('export function mahtabForestPlan','export function mahtabWoodland')+'this.plan=mahtabForestPlan()',ctx)
+  assert.ok(ctx.plan.length>=135)
+  assert.ok(ctx.plan.filter(p=>p.x<-70&&p.z>=40).length>20)
+  assert.ok(ctx.plan.filter(p=>p.x>-70&&p.z<35).length>20)
+  for(const p of ctx.plan){
+    assert.ok(festivalClear(p.x,p.z,p.h*.27+.20,p.h*.27+.20))
+    assert.ok(!(Math.abs(p.x-CINEMA_X)<15.8&&p.z>34))
+  }
+})
+
+test('Mahtab snacks have two visible portions and separate motions for sipping and eating',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const {runInNewContext}=await import('node:vm')
+  const src=readFileSync(new URL('./room.js',import.meta.url),'utf8')
+  const ctx={T:{MathUtils:{smoothstep:(v,a,b)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t)}}}}
+  runInNewContext(src.slice(src.indexOf('export function mahtabEatingPose'),src.indexOf('const snackWorld')).replace('export function','function'),ctx)
+  for(const [name,step] of [['popcorn',850],['pomegranate',850],['tea',1030]]){
+    const pose=(t)=>ctx.mahtabEatingPose(t,name)
+    assert.equal(pose(0).portions,2)
+    assert.ok(pose(step*.49).reach>.95)
+    assert.equal(pose(step*.70).portions,1)
+    assert.ok(pose(step*1.49).reach>.95)
+    assert.equal(pose(step*1.70).portions,0)
+    assert.equal(pose(step*2+165).done,true)
+  }
+  assert.match(src,/\n  drawCinemaSnack\(dt\)/)
+})
