@@ -1575,32 +1575,37 @@ function cinema(land,offset,solid){
   }
 }
 
-// Four staggered rows make an unbroken forest edge without claiming any
-// road collision space. Both the turn and the cinema forecourt stay open.
+// Keep the residential side airy; put the fuller groups on the far edge
+// of the road, facing away from the back windows and their yards.
 export function mahtabForestPlan(){
   const road=FESTIVAL_ROADS.find(r=>r.to===CINEMA_X)
   const rng=random(24701),trees=[]
   const plant=(x,z,h)=>{
     const crown=h*.27+.20
     if(!festivalClear(x,z,crown,crown))return
-    if(z<20||Math.abs(x-CINEMA_X)<15.8&&z>34)return
+    if(z<24||Math.abs(x-CINEMA_X)<15.8&&z>34)return
     trees.push({x,z,h})
   }
-  for(const s of [-1,1])for(let row=0;row<4;row++){
-    for(let i=0;i<12;i++){
-      const h=4.8+row*.63+rng()*2.9
-      plant(road.gate+s*(road.half+2.18+row*2.03+rng()*.39),20.2+i*1.52+(row%2)*.71+rng()*.26,h)
-    }
-    for(let i=0;i<24;i++){
-      const h=5+row*.58+rng()*3.05
-      plant(road.gate-2.7-i*1.53-(row%2)*.78+rng()*.26,
-        FESTIVAL_TURN_Z+s*(FESTIVAL_LANE_HALF+2.24+row*2.1+rng()*.32),h)
+  for(const s of [-1,1]){
+    // One short row down each edge of the approach, within the reserved gap.
+    for(let i=0;i<4;i++){
+      const h=2+1.05*rng()
+      plant(road.gate+s*(road.half+1.26+rng()*.30),25+i*2.35+rng()*.39,h)
     }
   }
-  // Close the dead-end sightline across the outside of the bend, behind
-  // its turning sign, without closing the branch toward Mahtab.
-  for(let row=0;row<3;row++)for(let i=0;i<8;i++){
-    plant(road.gate-4.3+i*1.52+(row%2)*.53,42.4+row*2.35+rng()*.37,5.5+row*.65+rng()*2.75)
+  // Across the backs of the houses, short pines with gaps, not a canopy wall.
+  for(let i=0;i<10;i++){
+    plant(road.gate-5-i*3.2+rng()*.82,
+      FESTIVAL_TURN_Z-FESTIVAL_LANE_HALF-1.6-rng()*.52,1.8+rng()*1.04)
+  }
+  // Taller offset clusters screen the far verge without filling every gap.
+  for(let row=0;row<2;row++)for(let i=0;i<11;i++){
+    if((i+row)%5===3)continue
+    plant(road.gate-2.7-i*2.75-row*1.41+rng()*.61,
+      FESTIVAL_TURN_Z+FESTIVAL_LANE_HALF+2.35+row*2.25+rng()*.68,3.8+row*.53+rng()*1.42)
+  }
+  for(let i=0;i<5;i++){
+    plant(road.gate-3.8+i*1.96+rng()*.37,45.1+i%2*1.55+rng()*.53,3.4+rng()*1.7)
   }
   return trees
 }
@@ -1609,11 +1614,10 @@ export function mahtabWoodland(root){
   build(grove,b=>{
     for(const {x,z,h} of mahtabForestPlan()){
       pine(b,x,z,h)
-      // Little saplings and snow-covered undergrowth hide the gaps under
-      // the tall crowns; no solid wall and no props in the carriageway.
+      // Keep ground cover sparse near the houses and away from the lane.
       b(x,.08,z,1.46,.21,1.42,'#849ab5',0,.785)
       b(x,.205,z,1.33,.16,1.27,snow,0,.785)
-      for(let j=0;j<3;j++){
+      for(let j=0;j<(z>FESTIVAL_TURN_Z?2:0);j++){
         const a=j*2.4+x,z2=z+.77*Math.sin(a),x2=x+.77*Math.cos(a)
         if(festivalClear(x2,z2,.48,.48)){
           b(x2,.39,z2,.72,.69,.78,j%2?'#23444e':'#2d555a',0,a)

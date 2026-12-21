@@ -2882,7 +2882,7 @@ test('the menu and roaming HUD keep four clock parts at zero and yield to the ra
   assert.equal(hud.hidden,false)
 })
 
-test('Mahtab woodland keeps all tree crowns clear of the lane and plaza',async()=>{
+test('Mahtab woodland keeps nearby window yards and the lane open',async()=>{
   const {readFileSync}=await import('node:fs')
   const {runInNewContext}=await import('node:vm')
   const src=readFileSync(new URL('./village.js',import.meta.url),'utf8')
@@ -2890,9 +2890,17 @@ test('Mahtab woodland keeps all tree crowns clear of the lane and plaza',async()
   const ctx={CINEMA_X,FESTIVAL_ROADS,FESTIVAL_TURN_Z,FESTIVAL_LANE_HALF,festivalClear}
   const extract=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a))).replace(/export function/g,'function')
   runInNewContext(extract('export function random','const plaster')+extract('export function mahtabForestPlan','export function mahtabWoodland')+'this.plan=mahtabForestPlan()',ctx)
-  assert.ok(ctx.plan.length>=135)
-  assert.ok(ctx.plan.filter(p=>p.x<-70&&p.z>=40).length>20)
-  assert.ok(ctx.plan.filter(p=>p.x>-70&&p.z<35).length>20)
+  assert.ok(ctx.plan.length>=24&&ctx.plan.length<=45)
+  assert.ok(ctx.plan.filter(p=>p.x<-70&&p.z>=40).length>=8)
+  const approach=ctx.plan.filter(p=>p.z<33&&Math.abs(p.x+70)<4)
+  assert.deepEqual([-1,1].map(side=>approach.filter(p=>Math.sign(p.x+70)===side).length),[4,4])
+  const houseEdge=ctx.plan.filter(p=>p.z<FESTIVAL_TURN_Z)
+  assert.ok(houseEdge.length>=12&&houseEdge.length<=18)
+  for(const p of houseEdge){
+    assert.ok(p.h<3.1)
+    // Keep tree crowns out of the near window and rear-garden foreground.
+    assert.ok(p.z-(p.h*.27+.20)>=24)
+  }
   for(const p of ctx.plan){
     assert.ok(festivalClear(p.x,p.z,p.h*.27+.20,p.h*.27+.20))
     assert.ok(!(Math.abs(p.x-CINEMA_X)<15.8&&p.z>34))
