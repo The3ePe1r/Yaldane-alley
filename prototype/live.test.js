@@ -2896,10 +2896,9 @@ test('Mahtab woodland keeps nearby window yards and the lane open',async()=>{
   assert.equal(ctx.screens.filter(p=>!p.dense).length,4)
   for(const side of [-1,1]){
     const grove=ctx.screens.filter(p=>p.dense&&Math.sign(p.x-CINEMA_GATE)===side)
-    assert.ok(grove.length>=20)
-    assert.ok(grove.filter(p=>p.h>=5.75).length>=8)
-    assert.ok(Math.max(...grove.map(p=>Math.abs(p.x-CINEMA_GATE)))-
-      Math.min(...grove.map(p=>Math.abs(p.x-CINEMA_GATE)))>=8)
+    assert.equal(grove.length,6)
+    assert.equal(grove.filter(p=>p.h>=5.75).length,2)
+    for(const p of grove)assert.ok(Math.abs(p.x-CINEMA_GATE)+p.h*.27+.20<6.5)
   }
   for(const p of ctx.screens){
     assert.ok(p.screen&&p.z-(p.h*.27+.20)>19.45&&p.z+(p.h*.27+.20)<24.65)

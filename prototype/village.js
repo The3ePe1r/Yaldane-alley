@@ -1609,19 +1609,20 @@ export function mahtabForestPlan(){
   }
   return trees
 }
-// Keep the overlapping silhouettes behind the houses, between the back
-// wall and the fence. Dense groves continue down the strip, not just at its mouth.
+// Keep the tall screen at the road opening, not along the house windows.
 export function rearAlleyScreenPlan(){
   const trees=[]
-  for(const [side,length] of [[-1,15],[1,8]]){
+  for(const side of [-1,1]){
     const rng=random(CINEMA_GATE*137+side*32)
-    for(const [row,z,base,variation] of [[0,21.32,4.75,.96],[1,22.50,5.75,.95],[2,23.20,3.8,.29]]){
-      for(let i=0;i<length;i++){
-        const x=CINEMA_GATE+side*(4.95+i*1.12+row*.36+rng()*.22)
+    for(const [z,base,spread] of [[21.08,4.52,.40],[22.24,5.91,.37],[23.25,3.55,.37]]){
+      for(let i=0;i<2;i++){
+        const x=CINEMA_GATE+side*(4.08+i*.45+rng()*.07)
         const depth=z+rng()*.10
-        const h=base+rng()*variation,crown=h*.27+.20
+        const h=base+rng()*spread,crown=h*.27+.20
         if(depth-crown<=19.45||depth+crown>=24.65)continue
-        if(x+crown>=CAMP_AREA.minX||!festivalClear(x,depth,crown,crown))continue
+        // Lots on either side are 10 m away. Keep a clear 7 m-wide
+        // window corridor centered on each adjacent house.
+        if(Math.abs(x-CINEMA_GATE)+crown>=6.5||!festivalClear(x,depth,crown,crown))continue
         trees.push({x,z:depth,h,screen:true,dense:true})
       }
     }
