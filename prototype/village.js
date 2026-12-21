@@ -1609,31 +1609,61 @@ export function mahtabForestPlan(){
   }
   return trees
 }
-// These small staggered screens interrupt the long view down the bare
-// strip between the player facades and the gardens, not the gardens themselves.
+// Keep the overlapping silhouettes behind the houses, between the back
+// wall and the fence. Dense groves continue down the strip, not just at its mouth.
 export function rearAlleyScreenPlan(){
   const trees=[]
-  for(const [gate,side] of [[CINEMA_GATE,-1],[CINEMA_GATE,1],[ARENA_GATE,1]]){
-    const rng=random(gate*137+side*32)
-    for(let i=0;i<4;i++){
-      const x=gate+side*(5.55+(i%2)*1.12+rng()*.42)
-      const z=20.58+i*.96+rng()*.11
-      const h=2.55+rng()*.63
-      const crown=h*.27+.20
-      if(festivalClear(x,z,crown,crown)&&z+crown<24.65)trees.push({x,z,h,screen:true})
+  for(const [side,length] of [[-1,15],[1,8]]){
+    const rng=random(CINEMA_GATE*137+side*32)
+    for(const [row,z,base,variation] of [[0,21.32,4.75,.96],[1,22.50,5.75,.95],[2,23.20,3.8,.29]]){
+      for(let i=0;i<length;i++){
+        const x=CINEMA_GATE+side*(4.95+i*1.12+row*.36+rng()*.22)
+        const depth=z+rng()*.10
+        const h=base+rng()*variation,crown=h*.27+.20
+        if(depth-crown<=19.45||depth+crown>=24.65)continue
+        if(x+crown>=CAMP_AREA.minX||!festivalClear(x,depth,crown,crown))continue
+        trees.push({x,z:depth,h,screen:true,dense:true})
+      }
     }
+  }
+  // Existing planting by the arena is not part of this cinema view.
+  const gate=ARENA_GATE,rng=random(gate*137+32)
+  for(let i=0;i<4;i++){
+    const x=gate+5.55+(i%2)*1.12+rng()*.42,z=20.58+i*.96+rng()*.11
+    const h=2.55+rng()*.63,crown=h*.27+.20
+    if(festivalClear(x,z,crown,crown)&&z+crown<24.65)trees.push({x,z,h,screen:true})
   }
   return trees
 }
 export function mahtabWoodland(root){
   const grove=group(root)
   build(grove,b=>{
-    for(const {x,z,h,screen} of [...mahtabForestPlan(),...rearAlleyScreenPlan()]){
+    for(const {x,z,h,screen,dense} of [...mahtabForestPlan(),...rearAlleyScreenPlan()]){
       pine(b,x,z,h)
       // Keep ground cover sparse near the houses and away from the lane.
-      b(x,.08,z,1.46,.21,1.42,'#849ab5',0,.785)
-      b(x,.205,z,1.33,.16,1.27,snow,0,.785)
-      if(screen){
+      if(dense){
+        // Smaller evergreens beneath the canopy cover the see-through gaps
+        // at player height, instead of a wall or a row of identical planters.
+        const lean=Math.sin(x*5.13+z*2.7),az=.48*lean
+        b(x,.07,z,1.44,.17,1.18,'#c4d2ec',0,az)
+        b(x,.52,z,1.30,1.03,1.10,'#23474b',0,az)
+        b(x,.98,z,1.20,.12,1.02,'#afc4e3',0,az)
+        b(x+.10*lean,1.29,z,1.14,.64,1.00,'#214752',0,az+.20)
+        b(x+.10*lean,1.61,z,1.05,.12,.92,'#becdea',0,az+.20)
+        if(z>23){
+          // Blend the forest into the fence line so the narrow look down
+          // its edge isn't a second unobstructed corridor.
+          pine(b,x+.25*lean,z+.43,2.4+.12*lean)
+          b(x+.19*lean,.47,z+.64,1.03,.86,.97,'#295159',0,az)
+          b(x+.19*lean,.91,z+.64,.97,.12,.92,'#c6d6ee',0,az)
+        }else if(z<22){
+          pine(b,x+.21*lean,z-.59,2.35+.15*lean)
+        }
+      }else{
+        b(x,.08,z,1.46,.21,1.42,'#849ab5',0,.785)
+        b(x,.205,z,1.33,.16,1.27,snow,0,.785)
+      }
+      if(screen&&!dense){
         // Low snowy branches interrupt the empty ground-level sightline.
         b(x,.42,z,.83,.76,1.36,'#285159',0,(x+z)%2*.26)
         b(x,.83,z,.78,.14,1.30,'#bdcfee',0,(x+z)%2*.26)

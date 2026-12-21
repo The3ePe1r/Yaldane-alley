@@ -2890,10 +2890,17 @@ test('Mahtab woodland keeps nearby window yards and the lane open',async()=>{
   const ctx={CINEMA_X,FESTIVAL_ROADS,FESTIVAL_TURN_Z,FESTIVAL_LANE_HALF,festivalClear}
   const extract=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a))).replace(/export function/g,'function')
   runInNewContext(extract('export function random','const plaster')+extract('export function mahtabForestPlan','export function mahtabWoodland')+'this.plan=mahtabForestPlan()',ctx)
-  const {CINEMA_GATE,ARENA_GATE}=await import('./street.js')
-  Object.assign(ctx,{CINEMA_GATE,ARENA_GATE})
+  const {CINEMA_GATE,ARENA_GATE,CAMP_AREA}=await import('./street.js')
+  Object.assign(ctx,{CINEMA_GATE,ARENA_GATE,CAMP_AREA})
   runInNewContext('this.screens=rearAlleyScreenPlan()',ctx)
-  assert.equal(ctx.screens.length,12)
+  assert.equal(ctx.screens.filter(p=>!p.dense).length,4)
+  for(const side of [-1,1]){
+    const grove=ctx.screens.filter(p=>p.dense&&Math.sign(p.x-CINEMA_GATE)===side)
+    assert.ok(grove.length>=20)
+    assert.ok(grove.filter(p=>p.h>=5.75).length>=8)
+    assert.ok(Math.max(...grove.map(p=>Math.abs(p.x-CINEMA_GATE)))-
+      Math.min(...grove.map(p=>Math.abs(p.x-CINEMA_GATE)))>=8)
+  }
   for(const p of ctx.screens){
     assert.ok(p.screen&&p.z-(p.h*.27+.20)>19.45&&p.z+(p.h*.27+.20)<24.65)
     assert.ok(festivalClear(p.x,p.z,p.h*.27+.20,p.h*.27+.20))
