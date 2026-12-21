@@ -3,7 +3,7 @@ import {communityBuilding} from './community-building.js'
 import {COMMUNITY,communityPlot} from './community.js'
 import {raceFruit,displayFruit,mahtabFood} from './models.js'
 import {ANAR_POSTS,ANAR_BASKETS,ANAR_SPOTS,ANAR_CENTER,anarRanks,yaldaClock,yaldaSeconds} from './city.js'
-import {roadSamples,ROAD_STEP,CAMP_AREA,CINEMA_X,CINEMA_Z,CINEMA_GATE,ARENA_GATE,ARENA_RADIUS,FESTIVAL_ROADS,FESTIVAL_LANES,FESTIVAL_TURN_Z,FESTIVAL_LANE_HALF,festivalClear} from './street.js'
+import {roadSamples,ROAD_STEP,CAMP_AREA,CINEMA_X,CINEMA_Z,CINEMA_GATE,ARENA_GATE,ARENA_RADIUS,CINEMA_SCREEN,FESTIVAL_ROADS,FESTIVAL_LANES,FESTIVAL_TURN_Z,FESTIVAL_LANE_HALF,festivalClear} from './street.js'
 import {SQUARE_FIRES,COMPLEX} from './city.js'
 import {courtyard,boutique} from './winter.js'
 import * as T from './three.module.js'
@@ -1555,7 +1555,7 @@ function cinema(land,offset,solid){
   build(screen,b=>{
     b(0,2.8,24.94,9.6,5.6,.28,ink)
     b(0,2.88,24.76,7.56,4.34,.16,gold)
-    b(0,2.88,24.65,7.36,4.14,.09,'#183959')
+    b(0,CINEMA_SCREEN.y,CINEMA_SCREEN.z-CINEMA_Z+19+.046,CINEMA_SCREEN.width,CINEMA_SCREEN.height,.09,'#183959')
     for(let i=0;i<25;i++)b(Math.sin(i*17)*3.43,2.94+Math.cos(i*13)*1.78,24.58,.045,.045,.03,cream)
     for(const s of [-1,1])for(let i=0;i<4;i++)b(s*(3.74+i*.235),2.79,24.58-i%2*.13,.26,5.4,.22,i%2?velvet:'#b53644')
     for(let i=-6;i<=6;i++)b(i*.67,5.18,24.47,.69,.49+.009*i*i,.32,velvet)

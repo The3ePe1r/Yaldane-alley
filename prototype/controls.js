@@ -181,7 +181,12 @@ export function controls(canvas,camera,delivery,hit,free,ground=()=>0){
     clear()
     // Native microphone permission prompts may blur the browser briefly.
     if(document.documentElement.dataset.micPermission==='pending')return
-    pause()
+    // Focusing the embedded player's own controls blurs the outer window
+    // without leaving the game.
+    setTimeout(()=>{
+      if(document.activeElement?.id==='mahtabPlayer'&&!document.querySelector('#mahtabSurface')?.hidden)return
+      pause()
+    },0)
   })
   document.addEventListener('visibilitychange',()=>{if(document.hidden){clear();if(document.documentElement.dataset.micPermission!=='pending')pause()}})
   let air=0

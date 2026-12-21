@@ -874,9 +874,6 @@ body.group-photo>:not(canvas,dialog,#photoMode){display:none!important}
 #closet em{min-width:30px;padding:0 4px}
 @media(max-width:700px){#closet>div:last-child{display:block;max-height:49dvh;overflow-y:auto;touch-action:pan-y}#closet label{touch-action:pan-y}}
 #gameDialog[data-panel="cinema"]{width:min(94vw,1100px);background:linear-gradient(120deg,#41152b,#100f20 42%,#100f20 58%,#41152b)}
-#screening{text-align:center}
-#screening iframe{display:block;width:min(100%,112dvh);aspect-ratio:16/9;margin:auto;border:0;background:#080812}
-#screening button,#gameDialog[data-panel="cinema"] details button{min-height:34px;margin:6px 3px;padding:4px 12px;width:auto}
 #gameDialog[data-panel="cinema"] summary{cursor:pointer;color:#ffd196}
 #gameDialog[data-panel="cinema"] input{width:100%;margin:6px auto}
 #settings #viewMode{width:100%;padding:9px 12px;border:1px solid #bc9159;border-radius:12px;background:#28192e;color:#ffe1ad;font:inherit;touch-action:manipulation}
@@ -1220,3 +1217,13 @@ body:has(dialog[open],#menu:not([hidden])) #festivalTime,body.photo #festivalTim
 .venue-snacks button{padding:10px 12px;display:grid;gap:.45rem;background:linear-gradient(145deg,#592944,#31203b);border-color:#b98662;text-align:right}
 .venue-snacks button strong{color:#ffe7bd}
 .venue-snacks button small{color:#ddc6ae;font-size:.73rem}
+
+/* One full, unmasked embed plane. The viewer controls are outside its projection. */
+#mahtabSurface{position:fixed;left:0;top:0;width:640px;height:360px;transform-origin:0 0;z-index:2100;pointer-events:none}
+#mahtabSurface iframe{display:block;width:100%;height:100%;border:0;background:#080812;pointer-events:none}
+#mahtabSurface.interact iframe{pointer-events:auto}
+#mahtabControls{position:fixed;z-index:2099;inset:auto 0 0;min-height:32px;display:flex;justify-content:center;align-items:end;gap:4px;pointer-events:none}
+#mahtabControls button{pointer-events:auto;width:auto;min-height:31px;padding:4px 7px;font-size:12px;background:#1f2332f5;border-color:#deb574;color:#ffebbf;touch-action:manipulation}
+#mahtabControls button[aria-pressed=true]{background:#365951}
+#mahtabControls[hidden],#mahtabSurface[hidden],body.photo #mahtabSurface,body:has(dialog[open]) #mahtabSurface{display:none!important}
+body.photo #mahtabControls,body:has(#menu:not([hidden])) #mahtabControls,body:has(dialog[open]) #mahtabControls{display:none!important}

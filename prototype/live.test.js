@@ -2916,3 +2916,37 @@ test('Mahtab snacks have two visible portions and separate motions for sipping a
   }
   assert.match(src,/\n  drawCinemaSnack\(dt\)/)
 })
+
+test('Mahtab embeds a valid synchronized YouTube show without an upload path',async()=>{
+  const {mahtabEmbed}=await import('./cinema-screen.js')
+  const film={id:'M7lc1UVf-VE',started:1000}
+  const link=new URL(mahtabEmbed(film,34090,'https://yaldane.ir',false))
+  assert.equal(link.origin,'https://www.youtube-nocookie.com')
+  assert.equal(link.pathname,'/embed/M7lc1UVf-VE')
+  assert.equal(link.searchParams.get('start'),'33')
+  assert.equal(link.searchParams.get('playsinline'),'1')
+  assert.equal(link.searchParams.get('controls'),'1')
+  assert.equal(link.searchParams.get('mute'),'1')
+  assert.equal(mahtabEmbed({id:'https://example.com',started:1},2,'https://yaldane.ir',true),null)
+})
+test('Mahtab warp keeps the embedded player on every corner, without clipping or mirroring',async()=>{
+  const {screenProjection,PLAYER_WIDTH,PLAYER_HEIGHT}=await import('./cinema-screen.js')
+  for(const quad of [
+    [[220,80],[640,80],[640,315],[220,315]],
+    [[140,100],[650,155],[640,383],[151,419]],
+    [[120,148],[652,71],[662,395],[133,338]]
+  ]){
+    const points=quad.map(([x,y])=>({x,y}))
+    const m=screenProjection(points,820,510)
+    assert.ok(m)
+    const w=PLAYER_WIDTH,h=PLAYER_HEIGHT
+    for(const [[u,v],[sx,sy]] of [[[0,0],quad[0]],[[w,0],quad[1]],[[w,h],quad[2]],[[0,h],quad[3]]]){
+      const z=m[3]*u+m[7]*v+1
+      assert.ok(Math.abs((m[0]*u+m[4]*v+m[12])/z-sx)<.001)
+      assert.ok(Math.abs((m[1]*u+m[5]*v+m[13])/z-sy)<.001)
+    }
+    assert.equal(screenProjection([...points].reverse(),820,510),null)
+    assert.equal(screenProjection(points.map(p=>({x:p.x-420,y:p.y})),820,510),null)
+    assert.equal(screenProjection(points.map(p=>({x:p.x/30+80,y:p.y/30+80})),820,510),null)
+  }
+})

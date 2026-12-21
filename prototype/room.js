@@ -1,7 +1,7 @@
 import {raceFruit,displayFruit,carryFruit,mahtabFood} from './models.js'
 import {anarField} from './village.js'
 import {ANAR_CENTER,ANAR_SIGN} from './city.js'
-import {CINEMA_GATE,CINEMA_Z,ARENA_GATE,festivalPath,arenaWalkable,arenaGatePath,cinemaCounterNear} from './street.js'
+import {CINEMA_GATE,CINEMA_Z,ARENA_GATE,festivalPath,arenaWalkable,arenaGatePath,cinemaCounterNear,CINEMA_SCREEN,cinemaAuditorium} from './street.js'
 import {servingHand} from './models.js'
 import {mist} from './effects.js'
 import {ticker,tehranSun} from './tehran.js'
@@ -1428,6 +1428,32 @@ let last=0
 let elapsed=0,painted=false
 window.addEventListener("resize",()=>painted=false)
 const playCamera=new T.PerspectiveCamera(64,1,camera.near,camera.far)
+let cinemaViewListener=null
+const cinemaPoint=new T.Vector3()
+export function inCinemaHall(){
+  return !!layout&&!southRoom&&!camera.userData.taxiRide&&cinemaAuditorium(camera.position.x+offset,camera.position.z)
+}
+export function onCinemaView(listener){cinemaViewListener=typeof listener==='function'?listener:null}
+function emitCinemaView(){
+  if(!cinemaViewListener)return
+  const hall=inCinemaHall()
+  if(!hall||paused()||photoSession||delivery.placing||document.hidden||document.body.classList.contains('photo')||document.querySelector('dialog[open]')){
+    cinemaViewListener(hall,null,0,0);return
+  }
+  const view=activeView
+  const {width:w,height:h,left,top}=canvas.getBoundingClientRect()
+  if(view.position.z>=CINEMA_SCREEN.z-.08){cinemaViewListener(true,null,0,0);return}
+  view.updateMatrixWorld()
+  const corners=[]
+  for(const [x,y] of [[1,1],[-1,1],[-1,-1],[1,-1]]){
+    cinemaPoint.set(CINEMA_X-offset+x*CINEMA_SCREEN.width/2,CINEMA_SCREEN.y+y*CINEMA_SCREEN.height/2,CINEMA_SCREEN.z)
+      .applyMatrix4(view.matrixWorldInverse)
+    if(cinemaPoint.z>-.08){cinemaViewListener(true,null,0,0);return}
+    cinemaPoint.applyMatrix4(view.projectionMatrix)
+    corners.push({x:left+(cinemaPoint.x+1)*w/2,y:top+(1-cinemaPoint.y)*h/2})
+  }
+  cinemaViewListener(true,corners,window.innerWidth,window.innerHeight)
+}
 let activeView=camera,observerId,viewDistance=0,lastMode=0
 const previousPlayer=new T.Vector3(),aimPoint=new T.Vector3()
 function renderPlayerView(dt,still){
@@ -1487,7 +1513,7 @@ renderer.setAnimationLoop(now=>{
     endGroupPhoto();document.dispatchEvent(new Event('groupPhotoEnded'))
   }
   if(document.querySelector('#homeEditor[open]')){painted=false;return}
-  if(paused()&&painted)return
+  if(paused()&&painted){if(cinemaViewListener)cinemaViewListener(inCinemaHall(),null,0,0);return}
   painted=paused()
   if(!paused())elapsed+=dt*1000
   const ms=elapsed
@@ -1542,4 +1568,5 @@ renderer.setAnimationLoop(now=>{
     drawWorld(prefs.quality)
     if(!tea.busy&&!table.busy)delivery.overlay(renderer)
   }
+  emitCinemaView()
 })

@@ -1,10 +1,11 @@
+import {PLAYER_WIDTH,PLAYER_HEIGHT,screenProjection,mahtabEmbed} from './cinema-screen.js'
 import {MAHTAB_MENU} from './models.js'
 import {setAnarRound} from './room.js'
 import {nearAnarSign as nearSign,ANAR_SIGN,ANAR_SPOTS,ANAR_BASKETS,ANAR_CENTER,anarDistance,anarRanks,yaldaClock,yaldaSeconds} from './city.js'
 import {TRACKS,createCampMusic} from './camp-music.js'
 import {campWalkable,EMOTES} from './street.js'
 import {youtubeId} from './mayor.js'
-import {townNow,setCinemaSnack,changeCompanion,snowStage,setBuildState} from './room.js'
+import {townNow,setCinemaSnack,inCinemaHall,onCinemaView,changeCompanion,snowStage,setBuildState} from './room.js'
 import {outfitPicker} from './people.js'
 import {appearance} from './appearance.js'
 import {voiceRoom} from "./voice.js"
@@ -240,7 +241,6 @@ async function enterVisit(host){
     if(next.error)throw Error(next.error)
     activeHome=host
     state=next
-    refreshCinema()
     update(state)
     if(!enterHouse())throw Error('ورود به خانه انجام نشد.')
     renderVisitControls()
@@ -599,7 +599,7 @@ async function use(kind){
   if(!state||dialog.open)return
   const [type,id]=kind.split(':')
   if(type==='anarRace'){document.dispatchEvent(new Event('anarAction'));return}
-  if(type==='cinema')return openCinema()
+  if(type==='cinema')return watchCinema()
   if(type==='cinemaTickets'&&near()===type)return openTickets()
   if(type==='cinemaSnacks'&&near()===type)return openSnacks()
   if(type==='entry'||type==='walkEntry'){
@@ -830,6 +830,10 @@ function openSnacks(){
     note(SNACKS[snack].name+' رو از بوفه گرفتی.')
   })
 }
+const venueWatch=$('#venueWatch'),venueCinemaManage=$('#venueCinemaManage')
+let watchingCinema=false
+venueWatch.onclick=()=>watchCinema()
+venueCinemaManage.onclick=()=>openCinemaManagement()
 const venueCounter=$('#venueCounter'),venueSnack=$('#venueSnack')
 venueCounter.onclick=()=>{
   const id=near()
@@ -838,6 +842,9 @@ venueCounter.onclick=()=>{
 venueSnack.onclick=()=>eatCinemaSnack()
 setInterval(()=>{
   const visible=!!state&&$('#menu').hidden&&!document.querySelector('dialog[open]')&&!document.body.classList.contains('photo')
+  const hall=visible&&inCinemaHall()
+  venueWatch.hidden=!hall||watchingCinema
+  venueCinemaManage.hidden=!hall||!state?.mayor||watchingCinema
   const id=visible?near():null
   venueCounter.hidden=id!=='cinemaTickets'&&id!=='cinemaSnacks'
   if(!venueCounter.hidden)venueCounter.textContent=id==='cinemaTickets'?'گیشهٔ بلیت':'سفارش از بوفه'
@@ -1600,82 +1607,114 @@ if(hosted){
   document.addEventListener('visibilitychange',presence)
 }
 
-// Load YouTube only for viewers who deliberately enter the screening.
-const cinemaOrigin='https://www.youtube-nocookie.com'
-let screening=''
-function openCinema(){
-  const controls=state.mayor?'<details><summary>مدیریت اکران</summary><input type="url" name="movie" dir="ltr" placeholder="https://youtu.be/…" aria-label="لینک یوتیوب"><button type="submit">شروع برای همه</button><button type="button" id="endFilm">پایان اکران</button></details>':''
-  show('سینما مهتاب','<div id="screening"></div>'+controls,null,state.mayor?async data=>{
-    const url=data.get('movie')
-    if(!youtubeId(url))throw Error('لینک معتبر یک ویدیوی یوتیوب رو وارد کن.')
-    await changeFilm({url})
-  }:null,'cinema')
-  if(state.mayor)$('#endFilm').onclick=async e=>{
+// The iframe lives on the projected face of the in-world screen. No dialog
+// is used for viewers. Only the authenticated mayor has a management form.
+const mahtabSurface=$('#mahtabSurface'),mahtabControls=$('#mahtabControls')
+const mahtabPointer=$('#mahtabPointer'),mahtabClose=$('#mahtabClose'),mahtabSync=$('#mahtabSync')
+let cinemaFrame=null,cinemaFilmKey='',cinemaVisibleAt=0,cinemaPointer=false
+const currentFilm=()=>state?.town?.cinema
+function dropCinemaFrame(){
+  if(cinemaFrame){cinemaFrame.remove();cinemaFrame=null}
+  mahtabSurface.hidden=true
+  cinemaVisibleAt=0;cinemaFilmKey=''
+}
+function cinemaControl(value){
+  cinemaPointer=!!value
+  mahtabSurface.classList.toggle('interact',cinemaPointer)
+  mahtabPointer.setAttribute('aria-pressed',String(cinemaPointer))
+  mahtabPointer.textContent=cinemaPointer?'برگشت به حرکت · ۰':'کنترل پلیر · ۰'
+  if(cinemaFrame)cinemaFrame.tabIndex=cinemaPointer?0:-1
+  if(cinemaPointer)unlockForUI()
+  else if(watchingCinema)lock()
+}
+function endCinema(){
+  watchingCinema=false
+  cinemaControl(false)
+  dropCinemaFrame()
+  mahtabControls.hidden=true
+  onCinemaView(null)
+}
+function watchCinema(){
+  if(!state||!inCinemaHall())return note('اول وارد سالن سینما مهتاب شو.')
+  if(watchingCinema)return
+  const film=currentFilm()
+  if(!film)return note('اکران هنوز شروع نشده.')
+  if(!mahtabEmbed(film,townNow(),location.origin,prefs.sound))return note('لینک اکران معتبر نیست.')
+  if(!state.mayor&&!hasVenueTicket())issueVenueTicket()
+  watchingCinema=true
+  mahtabControls.hidden=false
+  mahtabSync.disabled=mahtabPointer.disabled=true
+  onCinemaView(drawMahtab)
+  note('رو به پرده نگاه کن. برای لمس کنترل‌های یوتیوب، «کنترل پلیر» رو بزن.')
+}
+function drawMahtab(hall,corners,width,height){
+  if(!watchingCinema)return
+  if(!hall){endCinema();return}
+  const film=currentFilm()
+  if(!film){endCinema();note('اکران تموم شد.');return}
+  const transform=corners?screenProjection(corners,width,height):null
+  if(!transform){
+    // No clipped/mirrored player and no audio playing when the screen is
+    // out of view. Returning creates a frame at the shared current time.
+    if(cinemaFrame||cinemaVisibleAt)dropCinemaFrame()
+    mahtabSync.disabled=mahtabPointer.disabled=true
+    return
+  }
+  mahtabSync.disabled=mahtabPointer.disabled=false
+  const key=film.id+':'+film.started
+  if(cinemaFrame&&key!==cinemaFilmKey)dropCinemaFrame()
+  const t=performance.now()
+  if(!cinemaVisibleAt)cinemaVisibleAt=t||1
+  if(!cinemaFrame&&t-cinemaVisibleAt<230)return
+  mahtabSurface.style.transform='matrix3d('+transform.map(n=>n.toFixed(9)).join(',')+')'
+  if(cinemaFrame)return
+  const url=mahtabEmbed(film,townNow(),location.origin,prefs.sound)
+  if(!url){endCinema();return}
+  cinemaFilmKey=key
+  const frame=document.createElement('iframe')
+  frame.id='mahtabPlayer'
+  frame.title='اکران مشترک روی پردهٔ سینما مهتاب'
+  frame.width=PLAYER_WIDTH;frame.height=PLAYER_HEIGHT
+  frame.allow='autoplay; encrypted-media; fullscreen; picture-in-picture'
+  frame.allowFullscreen=true
+  frame.tabIndex=cinemaPointer?0:-1
+  frame.referrerPolicy='strict-origin-when-cross-origin'
+  frame.src=url
+  cinemaFrame=frame
+  mahtabSurface.hidden=false
+  mahtabSurface.append(frame)
+}
+mahtabClose.onclick=()=>{endCinema();lock()}
+mahtabPointer.onclick=()=>cinemaControl(!cinemaPointer)
+mahtabSync.onclick=()=>dropCinemaFrame()
+window.addEventListener('keydown',e=>{
+  if(!watchingCinema||e.repeat||e.ctrlKey||e.altKey||e.metaKey||document.querySelector('dialog[open]'))return
+  if(e.code==='Digit0'&&!mahtabPointer.disabled){e.preventDefault();e.stopImmediatePropagation();cinemaControl(!cinemaPointer)}
+  if(e.code==='Escape'&&!document.pointerLockElement){e.preventDefault();e.stopImmediatePropagation();endCinema()}
+},true)
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&watchingCinema)dropCinemaFrame()})
+function openCinemaManagement(){
+  if(!state?.mayor||!inCinemaHall())return
+  show('مدیریت اکران مهتاب',
+    '<p>لینک ویدیوی قابل پخش یوتیوب رو بزن تا اکران روی پرده شروع بشه.</p><input type="url" name="movie" dir="ltr" placeholder="https://youtu.be/…" aria-label="لینک یوتیوب" required><button type="button" id="endFilm">پایان اکران</button>',
+    'شروع برای همه',async data=>{
+      const url=data.get('movie')
+      if(!youtubeId(url))throw Error('لینک معتبر یک ویدیوی یوتیوب رو وارد کن.')
+      await changeFilm({url})
+      note('اکران شروع شد. برای تماشا روی پرده بزن.')
+    },'cinema')
+  $('#endFilm').onclick=async e=>{
     e.currentTarget.disabled=true
-    try{await changeFilm({stop:true})}catch(err){note(err.message)}
+    try{await changeFilm({stop:true});dialog.close();note('اکران پایان یافت.')}
+    catch(err){note(err.message)}
     finally{if($('#endFilm'))$('#endFilm').disabled=false}
   }
-  refreshCinema()
 }
 async function changeFilm(params){
-  const revision=dialogRevision
   const result=await api('mayorCommand',{command:'cinema',requestId:crypto.randomUUID(),...params})
   civicRevision++
   state.town=result.municipal.town
-  if(dialog.open&&dialogRevision===revision)openCinema()
 }
-function filmTime(film){return Math.max(0,(townNow()-film.started)/1000)}
-function refreshCinema(){
-  const box=$('#screening')
-  if(!dialog.open||!box)return
-  const film=state.town?.cinema,key=film?film.id+':'+film.started:'empty'
-  if(key===screening&&box.childElementCount)return
-  screening=key
-  box.replaceChildren()
-  if(!film){
-    const p=document.createElement('p')
-    p.textContent='منتظر شروع اکران شهردار هستیم…'
-    box.append(p)
-    return
-  }
-  if(!state.mayor&&!hasVenueTicket()){
-    const reserve=cinemaTicket===String(state.actor)+':next'||(()=>{try{return sessionStorage.getItem('mahtab-ticket')===String(state.actor)+':next'}catch{return false}})()
-    if(reserve)issueVenueTicket()
-    else{
-      const ticket=document.createElement('button')
-      ticket.type='button';ticket.textContent='بلیت رایگان بگیر و پخش کن'
-      ticket.onclick=()=>{issueVenueTicket();screening='';refreshCinema()}
-      box.append(ticket);return
-    }
-  }
-  const frame=document.createElement('iframe')
-  frame.title='اکران مشترک سینما مهتاب'
-  frame.allow='autoplay; encrypted-media; fullscreen; picture-in-picture'
-  frame.referrerPolicy='strict-origin-when-cross-origin'
-  frame.src=cinemaOrigin+'/embed/'+film.id+'?'+new URLSearchParams({origin:location.origin,enablejsapi:1,playsinline:1,autoplay:1,mute:prefs.sound?0:1,start:Math.floor(filmTime(film)),rel:0})
-  frame.onload=()=>frame.contentWindow?.postMessage(JSON.stringify({event:'listening',id:1}),cinemaOrigin)
-  box.append(frame)
-  const resume=document.createElement('button')
-  resume.type='button'
-  resume.textContent='همگام‌سازی با سالن'
-  resume.onclick=()=>{screening='';refreshCinema()}
-  box.append(resume)
-}
-window.addEventListener('message',e=>{
-  if(e.origin!==cinemaOrigin||!dialog.open)return
-  const player=$('#screening iframe')?.contentWindow,film=state?.town?.cinema
-  if(!player||player!==e.source||!film)return
-  let info
-  try{info=JSON.parse(e.data)?.info}catch{return}
-  if(info?.playerState!==1||!Number.isFinite(info.currentTime)||!info.duration)return
-  const time=filmTime(film)
-  if(time<info.duration&&Math.abs(time-info.currentTime)>3&&Date.now()-(playerSeekAt||0)>8000){
-    playerSeekAt=Date.now()
-    player.postMessage(JSON.stringify({event:'command',func:'seekTo',args:[time,true]}),cinemaOrigin)
-  }
-})
-let playerSeekAt=0
-dialog.addEventListener('close',()=>{if(!dialog.open){$('#screening')?.replaceChildren();screening=''}})
 
 // A compact second readout remains legible even when the tower is out of frame.
 // Keep both clocks on the same server time as the square and sealed letters.

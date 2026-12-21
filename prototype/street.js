@@ -10,6 +10,9 @@ export function campWalkable(x,z){
 // Keep the original reserved opening at -70 forever. Moving the reservation
 // would renumber all later south-side homes. The venues sit behind the yards.
 export const CINEMA_GATE=-70,CINEMA_X=-110,CINEMA_Z=50
+// Renderer and DOM projection use the same physical face and dimensions.
+export const CINEMA_SCREEN=Object.freeze({width:7.36,height:4.14,y:2.88,z:CINEMA_Z+5.604})
+export const cinemaAuditorium=(x,z)=>Math.abs(x-CINEMA_X)<4.30&&z>=CINEMA_Z-5.8&&z<CINEMA_Z+5.59
 export const ARENA_GATE=73.4,ARENA_RADIUS=16
 export const ANAR_CENTER=Object.freeze({x:140,z:55})
 export function cinemaWalkable(x,z){
