@@ -3,7 +3,7 @@ import {communityBuilding} from './community-building.js'
 import {COMMUNITY,communityPlot} from './community.js'
 import {raceFruit,displayFruit} from './models.js'
 import {ANAR_POSTS,ANAR_BASKETS,ANAR_SPOTS,ANAR_CENTER,anarRanks,yaldaClock,yaldaSeconds} from './city.js'
-import {roadSamples,ROAD_STEP,CAMP_AREA,CINEMA_X,CINEMA_Z,CINEMA_GATE,ARENA_GATE,ARENA_RADIUS} from './street.js'
+import {roadSamples,ROAD_STEP,CAMP_AREA,CINEMA_X,CINEMA_Z,CINEMA_GATE,ARENA_GATE,ARENA_RADIUS,FESTIVAL_ROADS,FESTIVAL_LANES,FESTIVAL_TURN_Z,FESTIVAL_LANE_HALF,festivalClear} from './street.js'
 import {SQUARE_FIRES,COMPLEX} from './city.js'
 import {courtyard,boutique} from './winter.js'
 import * as T from './three.module.js'
@@ -676,7 +676,7 @@ export function landscape(scene,offset,solid,vents,world=scene){
   })
   const festival=group(land)
   cinema(festival,offset,solid)
-  festivalPaths(festival)
+  festivalPaths(festival,offset,solid)
   communityBuilding(land)
   for(const s of [-1,1])stall(group(land,17.5+s*2.52,0,21,Math.PI),s)
   courtyard(group(land,20,0,14))
@@ -857,7 +857,7 @@ export function southWindowYard(parent,at){
     const overlaps=(left,right,front,back)=>wx+rx>left&&wx-rx<right&&wz+rz>front&&wz-rz<back
     return !overlaps(CAMP_AREA.minX,CAMP_AREA.maxX,19,40.5)&&
       !overlaps(COMMUNITY.minX,COMMUNITY.maxX,15,COMMUNITY.maxZ)&&
-      !overlaps(CINEMA_GATE-5.3,CINEMA_GATE+5.3,12,25.6)&&!overlaps(CINEMA_GATE-2,CINEMA_GATE+2,12,36)&&!overlaps(72.4,74.4,15,36)&&
+      festivalClear(wx,wz,rx+.15,rz+.15)&&!overlaps(CINEMA_GATE-5.3,CINEMA_GATE+5.3,12,25.6)&&
       !overlaps(12,28,12,24.5)
   }
   build(view,b=>{
@@ -1522,6 +1522,33 @@ function cinema(land,offset,solid){
     solid(CINEMA_X+s*9.7-offset,CINEMA_Z-6.28,4,.61)
     solid(CINEMA_X+s*3.35-offset,CINEMA_Z-6,2.72,.4)
   }
+  for(const side of [-1,1]){
+    const booth=group(facade,side*9.7,0,-6.58),snacks=side<0
+    booth.userData.action=snacks?'cinemaSnacks':'cinemaTickets'
+    build(booth,b=>{
+      b(0,.54,.24,3.76,.92,.35,'#632941')
+      b(0,1.02,.12,3.90,.12,.62,'#d39352')
+      for(const x of [-1.77,1.77]){
+        b(x,1.77,.16,.17,1.52,.25,wood)
+        lamp(b,x,2.23,-.09,.24)
+      }
+      if(snacks){
+        for(let i=0;i<5;i++){
+          const x=-1.24+i*.61
+          b(x,1.15,.015,.25,.27,.25,cream)
+          for(const dx of [-.08,0,.08])b(x+dx,1.15,-.115,.037,.27,.022,velvet)
+          for(let j=0;j<7;j++)b(x+Math.sin(j*2.4)*.095,1.29+j%2*.046,.01+Math.cos(j*2.4)*.087,.076,.067,.067,'#ffdf84')
+        }
+        b(1.38,1.25,.04,.48,.42,.34,blue)
+        b(1.38,1.51,.04,.42,.12,.28,goldTrim)
+      }else{
+        b(-.95,1.25,.04,.69,.43,.48,blue)
+        b(-.95,1.43,-.14,.59,.19,.09,'!#84e1cf')
+        for(let i=0;i<7;i++)b(.65+i*.075,1.09+i*.009,-.15,.44,.03,.24,cream,0,-.19)
+        b(-.21,1.18,-.16,.33,.13,.24,'#ac3b56')
+      }
+    })
+  }
   const screen=group(hall)
   screen.userData.action='cinema'
   build(screen,b=>{
@@ -1547,28 +1574,52 @@ function cinema(land,offset,solid){
   }
 }
 
-function festivalPaths(root){
+export function festivalPaths(root,offset,solid){
   build(root,b=>{
-    for(const [gate,to,half] of [[CINEMA_GATE,CINEMA_X,1.85],[ARENA_GATE,ANAR_CENTER.x,.94]]){
-      const direction=Math.sign(to-gate)
-      for(const s of [-1,1]){
-        b(gate+s*(half+.08),1.81,13,.12,3.62,.12,wood)
-        b(gate+s*(half+.08),3.75,13,.24,.31,.24,'!#ffc862')
-        b(gate+s*.94,1.43,39,.1,2.86,.1,wood)
+    for(const [{left,right,front,back},i] of FESTIVAL_LANES.map((r,i)=>[r,i])){
+      b((left+right)/2,.023+i*.0004,(front+back)/2,right-left,.094,back-front,i%2?'#62778b':'#657c8e')
+    }
+    for(const {gate,to,half} of FESTIVAL_ROADS){
+      const cinemaRoute=to===CINEMA_X,dir=Math.sign(to-gate)
+      const rng=random(Math.round(gate*71))
+      const tree=(x,z,h)=>{
+        if(!festivalClear(x,z,.34,.34))return
+        pine(b,x,z,h)
+        b(x,.075,z,.9,.16,.9,snow,0,.785)
+        solid(x-offset,z,.33,.33)
       }
-      b(gate,3.67,13,Math.max(3,half*2+.38),.1,.38,snow)
-      b(gate,.022,25,half*2,.09,26,'#62778b')
-      b((to+gate)/2,.023,37,Math.abs(to-gate),.092,4,'#62778b')
-      for(let j=0;j<24;j++)for(const s of [-1,1])
-        b(gate+s*(half-.13),.082,12.8+j,.105,.034,.8,j%4?cream:'!#ffd078')
-      for(let i=0;i<Math.abs(to-gate)-2;i+=4){
-        const x=gate+direction*i
-        for(const z of [35.16,38.84])b(x,.083,z,3.75,.034,.12,cream)
-        if(i%12===0){
-          b(x,1.3,34.72,.12,2.6,.12,wood)
-          lamp(b,x,2.34,34.72,.2)
+      for(const side of [-1,1]){
+        const post=gate+side*(half+.26)
+        b(post,1.77,14.4,.28,3.54,.28,wood)
+        b(post,.21,14.4,.46,.42,.46,'#59647f')
+        b(post,3.72,14.4,.40,.32,.40,'!#ffc862')
+        b(post,3.91,14.4,.53,.10,.53,snow)
+        solid(post-offset,14.4,.25,.25)
+        for(let z=12.8;z<35.3;z+=.91){
+          b(gate+side*(half-.13),.082,z,.105,.034,.8,Math.round(z)%4?cream:'!#ffd078')
         }
-        for(const s of [-1,1])b(x,.083,37+s*.21,.76,.04,.11,gold,0,s*direction*.68)
+        // Keep the doorway and housing at street level clear; woods start beyond it.
+        for(let z=20.1;z<34;z+=3.05){
+          if(!cinemaRoute&&side<0&&z<30.7)continue
+          tree(gate+side*(half+1.15+rng()*.52),z+rng()*.35,3.4+rng()*2.9)
+        }
+      }
+      b(gate,3.56,14.4,half*2+.88,.20,.43,wood)
+      b(gate,3.72,14.4,half*2+.95,.11,.5,snow)
+      for(let i=2.85;i<Math.abs(to-gate)-2;i+=2.95){
+        const x=gate+dir*i
+        for(const side of [-1,1]){
+          const z=FESTIVAL_TURN_Z+side*(FESTIVAL_LANE_HALF+1.12+rng()*.26)
+          if(cinemaRoute&&side===1&&Math.abs(x-CINEMA_X)<15)continue // forecourt
+          tree(x,z,3.3+rng()*3.05)
+          b(x,.082,FESTIVAL_TURN_Z+side*(FESTIVAL_LANE_HALF-.13),2.72,.033,.105,cream)
+        }
+        if(Math.round(i/2.95)%3===1){
+          const z=FESTIVAL_TURN_Z-FESTIVAL_LANE_HALF-.59
+          b(x,1.43,z,.13,2.86,.13,wood)
+          lamp(b,x,2.46,z,.32)
+          b(x,.082,FESTIVAL_TURN_Z,.56,.035,.16,'!#ffd280',0,Math.PI/4)
+        }
       }
     }
   })

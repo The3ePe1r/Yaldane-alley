@@ -1,7 +1,7 @@
 import {raceFruit,displayFruit,carryFruit} from './models.js'
 import {anarField} from './village.js'
 import {ANAR_CENTER,ANAR_SIGN} from './city.js'
-import {CINEMA_GATE,CINEMA_Z,ARENA_GATE,festivalPath,arenaWalkable} from './street.js'
+import {CINEMA_GATE,CINEMA_Z,ARENA_GATE,festivalPath,arenaWalkable,arenaGatePath,cinemaCounterNear} from './street.js'
 import {servingHand} from './models.js'
 import {mist} from './effects.js'
 import {ticker,tehranSun} from './tehran.js'
@@ -309,21 +309,37 @@ function neighborhood(data){
     const field=worldGroup(-offset,0,0)
     exteriorMarkers.push(field)
     paintRace=anarField(field,sign)
-    for(const [x,y,z,title,scale] of [
-      [CINEMA_X,4.64,CINEMA_Z-7.84,'سینما مهتاب',2.45],
-      [CINEMA_X,2.62,CINEMA_Z+5.51,'برای تماشا بزن',1.65],
-      [CINEMA_X-9.7,2.84,CINEMA_Z-7.22,'بوفهٔ مهتاب',1.62],
-      [CINEMA_X+9.7,2.84,CINEMA_Z-7.22,'گیشهٔ سینما',1.62],
-      [CINEMA_GATE,3.3,13,'گذر سینما مهتاب',1.9],
-      [ARENA_GATE,3.3,13,'گذر انارقاپی',1.56],
-      [CINEMA_GATE,2.8,39,'سینما مهتاب  →',1.8],
-      [ARENA_GATE,2.8,39,'←  انارقاپی',1.8]
+    for(const [x,y,z,title,scale,action,front] of [
+      [CINEMA_X,4.64,CINEMA_Z-7.94,'سینما مهتاب',2.45,null,false],
+      [CINEMA_X,2.1,CINEMA_Z+5.51,'پردهٔ اکران',1.65,'cinema',false],
+      [CINEMA_X-9.7,2.76,CINEMA_Z-7.23,'بوفهٔ مهتاب  •  سفارش',1.92,'cinemaSnacks',false],
+      [CINEMA_X+9.7,2.76,CINEMA_Z-7.23,'گیشهٔ بلیت  •  دریافت',1.92,'cinemaTickets',false],
+      [CINEMA_GATE,3.54,14.4,'گذر سینما مهتاب',2.48,null,false],
+      [ARENA_GATE,3.54,14.4,'گذر انارقاپی',1.67,null,false],
+      [CINEMA_GATE,2.76,39.65,'سینما مهتاب  →',1.91,null,true],
+      [ARENA_GATE,2.76,39.65,'←  ورزشگاه انارقاپی',2.25,null,true],
+      [CINEMA_X+2.7,2.76,34.34,'↑  ورودی سینما مهتاب',2.2,null,true],
+      [ANAR_CENTER.x,2.76,34.34,'↑  ورودی ورزشگاه',2.05,null,true]
     ]){
       const marker=group(x,y,z,weather.festival)
       marker.rotation.y=Math.PI
-      const titleBoard=sign(0,0,0,title,marker)
-      titleBoard.scale.set(scale,scale*.91,1)
-      if(z>CINEMA_Z)titleBoard.userData.action='cinema'
+      const titleBoard=sign(0,0,.085,title,marker)
+      titleBoard.scale.set(scale,scale*1.16,1)
+      if(action)titleBoard.userData.action=action
+      build(marker,b=>{
+        const w=1.66*scale
+        for(const sy of [-1,1])b(0,sy*.28*scale,.025,w+.22,.08,.23,sy>0?'#dce7ff':gold)
+        for(const side of [-1,1]){
+          b(side*(w*.5+.04),0,.025,.10,.55*scale,.24,wood)
+          b(side*(w*.5-.17),0,.14,.10,.10,.07,'!#ffcf78',.785)
+          if(front)b(side*(w*.48),-y/2-.17,-.045,.16,y-.2,.22,wood)
+        }
+      })
+      // Turn signs are readable again when walking back toward the road.
+      if(front){
+        const back=sign(0,0,-.12,'↗  بازگشت به کوچه',marker)
+        back.rotation.y=Math.PI;back.scale.copy(titleBoard.scale)
+      }
     }
     const hallSign=worldGroup(COMMUNITY.x-offset,3.56,14.99);exteriorMarkers.push(hallSign)
     hallSign.rotation.y=Math.PI;sign(0,0,0,'خانهٔ انار',hallSign).scale.set(2.05,1.5,1)
@@ -850,7 +866,10 @@ export function travel(place){
   const targetHome=layout.addresses.get(String(place==='home'?layout.actor:place))
   setSouthRoom(false)
   if(venue){
-    camera.position.set((place==='arena'?ANAR_SIGN.x:CINEMA_X)-offset,1.59,place==='arena'?ANAR_SIGN.z-1.9:CINEMA_Z-14.75)
+    const x=(place==='arena'?ANAR_SIGN.x:CINEMA_X)-offset
+    const z=place==='arena'?ANAR_SIGN.z-.65:CINEMA_Z-13.2
+    if(!free(x,z)){camera.position.set((place==='arena'?ARENA_GATE:CINEMA_GATE)-offset,1.59,10.4)}
+    else camera.position.set(x,1.59,z)
     camera.rotation.set(place==='arena'?.05:.18,Math.PI,0,'YXZ')
     stream()
     return true
@@ -988,6 +1007,47 @@ export function toggle(which){
   if(doorOpen&&retreatFromClosedDoor(camera.position.x,camera.position.z))return null
   return doorOpen=!doorOpen
 }
+const cinemaSnackModel=group(0,0,0)
+const cinemaSnackMeshes={}
+for(const name of ['popcorn','tea','pomegranate']){
+  const model=group(0,0,0,cinemaSnackModel)
+  build(model,b=>{
+    if(name==='popcorn'){
+      b(0,0,0,.20,.25,.19,'#fff0c8')
+      for(const x of [-.072,0,.072])b(x,0,.096,.033,.25,.01,'#b52e48')
+      for(let i=0;i<16;i++)b(Math.sin(i*2.4)*.078,.123+(i%3)*.016,Math.cos(i*2.4)*.075,.045,.045,.045,'#ffde87')
+    }else if(name==='tea'){
+      b(0,-.02,0,.135,.21,.13,'#ecb762')
+      b(0,.082,0,.139,.014,.134,'#97461e')
+      b(.079,-.04,0,.055,.115,.045,'#e1a255')
+    }else{
+      b(0,0,0,.17,.15,.17,'#aa2138')
+      b(0,.083,0,.055,.035,.057,'#cf596a',0,.785)
+    }
+  })
+  model.visible=false
+  cinemaSnackMeshes[name]=model
+}
+let cinemaSnack='',cinemaSnackEnd=0
+export function setCinemaSnack(name,eat=false){
+  if(eat&&cinemaSnackMeshes[cinemaSnack])cinemaSnackEnd=performance.now()+850
+  else{
+    cinemaSnack=Object.hasOwn(cinemaSnackMeshes,name)?name:''
+    cinemaSnackEnd=0
+  }
+  for(const [id,mesh] of Object.entries(cinemaSnackMeshes))mesh.visible=id===cinemaSnack
+}
+function drawCinemaSnack(now){
+  if(cinemaSnackEnd&&now>=cinemaSnackEnd)setCinemaSnack('')
+  const reach=cinemaSnackEnd?Math.sin(Math.PI*T.MathUtils.clamp((cinemaSnackEnd-now)/850,0,1)):0
+  cinemaSnackModel.visible=!!cinemaSnack&&!paused()&&!photoSession&&!delivery.carrying&&!table.busy&&!tea.busy&&!camera.userData.inRace&&prefs.view===1
+  if(cinemaSnackModel.visible){
+    const lift=prefs.motion?reach:0
+    cinemaSnackModel.position.set(.35-lift*.27,-.28+lift*.22,-.57+lift*.31).applyQuaternion(camera.quaternion).add(camera.position)
+    cinemaSnackModel.quaternion.copy(camera.quaternion)
+    cinemaSnackModel.rotateZ(lift*.3)
+  }
+}
 const advance=controls(canvas,camera,delivery,hit,free,()=>communityGround(camera.position.x+offset,camera.position.z,communityLevel))
 export function communityLocation(){if(!layout||!communityInterior(camera.position.x+offset,camera.position.z))return null;return {floor:communityLevel,room:communityRoomAt(camera.position.x+offset,camera.position.z,communityLevel)?.id??'hall'}}
 export function communityLiftAvailable(){return !!layout&&!seated()&&!table.busy&&!tea.busy&&!delivery.placing&&communityInterior(camera.position.x+offset,camera.position.z)&&nearCommunityLift(camera.position.x+offset,camera.position.z)}
@@ -999,6 +1059,7 @@ function hit(x,y,expected){
     canvas.dispatchEvent(new CustomEvent('use',{detail:'anarRace'}))
     return
   }
+  if((expected==='cinemaSnacks'||expected==='cinemaTickets')&&near()===expected){canvas.dispatchEvent(new CustomEvent('use',{detail:expected}));return}
   if(expected==='door'&&ownDoorAccess()){canvas.dispatchEvent(new CustomEvent('use',{detail:'door'}));return}
   const action=delivery.aim(x,y)
   if(delivery.placing || (windowOpen && action)){
@@ -1050,6 +1111,7 @@ function hit(x,y,expected){
         if(action==='tea' && (h.distance>3.4||table.busy||!tea.drink(o)))return
         if((action==='shop'||action==='post') && camera.position.z<4)return
         if(action==='shelf' && h.point.x<0){canvas.dispatchEvent(new CustomEvent('use',{detail:'left'}));return}
+        if((action==='cinemaSnacks'||action==='cinemaTickets')&&near()!==action)return
         if(h.distance<5.7||action==='cinema'&&cinemaWalkable(camera.position.x+offset,camera.position.z))canvas.dispatchEvent(new CustomEvent('use',{detail:action}))
         return
       }
@@ -1062,7 +1124,7 @@ export function seated(){return !!(camera.userData.seat||camera.userData.taxiRid
 export function near(){
   const {x,z}=camera.position
   if(z>15 && z<19.39 && Math.abs(x-market)<7.6)return x<market-2.5?'shop':x>market+2.5?'theme':'post'
-  if(z>3.32)return 'street'
+  if(z>3.32)return cinemaCounterNear(x+offset,z)??'street'
   if(Math.abs(x)>1.45 && z<-.22)return x<0?'left':'shelf'
   if(z>1 && Math.cos(camera.rotation.y)<0)return 'door'
   return 'window'
@@ -1100,7 +1162,7 @@ function free(x,z,mayorMove=false){
     if(customBlocked(x,z))return false
     return !obstacles.some(([a,b,w,d],i)=>i<exteriorObstacleStart&&Math.abs(x-a)<w&&Math.abs(z-b)<d)
   }
-  if(communityLevel>0||z>12.24&&!(Math.abs(worldX-ARENA_GATE)<=.94&&z<30)&&(communityArea(worldX,z)||communityInterior(camera.position.x+offset,camera.position.z)))return communityWalkable(worldX,z,communityLevel,!!camera.userData.mayorPowers)
+  if(communityLevel>0||z>12.24&&!arenaGatePath(worldX,z)&&(communityArea(worldX,z)||communityInterior(camera.position.x+offset,camera.position.z)))return communityWalkable(worldX,z,communityLevel,!!camera.userData.mayorPowers)
   if(powers&&camera.position.z>=3.35){
     if((powers.fly&&!camera.userData.inRace||powers.noclip)&&z<3.35)return false
     if((powers.noclip||powers.fly&&!camera.userData.inRace&&camera.position.y>3)&&layout&&x>=woods[0].root.position.x+.5&&x<=woods[1].root.position.x-.5&&outdoorWalkable(x+offset,z))return true

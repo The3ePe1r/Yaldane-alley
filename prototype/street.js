@@ -20,10 +20,36 @@ export function arenaWalkable(x,z){
   return Math.abs(x-ANAR_CENTER.x)<=ARENA_RADIUS&&Math.abs(z-ANAR_CENTER.z)<=ARENA_RADIUS||
     Math.abs(x-ANAR_CENTER.x)<=3&&z>=37&&z<39
 }
+// These rectangles are shared by rendering, movement and scenery clearance.
+export const FESTIVAL_ROADS=Object.freeze([
+  {gate:CINEMA_GATE,to:CINEMA_X,half:2.08,name:'سینما مهتاب'},
+  {gate:ARENA_GATE,to:ANAR_CENTER.x,half:1.10,name:'انارقاپی'}
+].map(Object.freeze))
+export const FESTIVAL_TURN_Z=37,FESTIVAL_LANE_HALF=2.2
+export const FESTIVAL_LANES=Object.freeze(FESTIVAL_ROADS.flatMap(({gate,to,half})=>[
+  {left:gate-half,right:gate+half,front:11.5,back:FESTIVAL_TURN_Z+FESTIVAL_LANE_HALF},
+  {left:Math.min(gate,to)-half,right:Math.max(gate,to)+half,front:FESTIVAL_TURN_Z-FESTIVAL_LANE_HALF,back:FESTIVAL_TURN_Z+FESTIVAL_LANE_HALF}
+]).concat([
+  {left:CINEMA_X-14.2,right:CINEMA_X+14.2,front:35,back:43.1},
+  {left:ANAR_CENTER.x-2.85,right:ANAR_CENTER.x+2.85,front:37,back:ANAR_CENTER.z-ARENA_RADIUS+.25}
+]).map(Object.freeze))
+const intersectsLane=(x,z,rx,rz,r)=>x+rx>=r.left&&x-rx<=r.right&&z+rz>=r.front&&z-rz<=r.back
 export function festivalPath(x,z){
-  return z>=11.5&&z<=39&&(Math.abs(x-CINEMA_GATE)<=1.85||Math.abs(x-ARENA_GATE)<=.94)||
-    z>=35&&z<=39&&(x>=CINEMA_X&&x<=CINEMA_GATE||x>=ARENA_GATE&&x<=ANAR_CENTER.x)||
-    Math.abs(x-CINEMA_X)<=14&&z>=35&&z<=43.03
+  return FESTIVAL_LANES.some(r=>intersectsLane(x,z,0,0,r))
+}
+export function festivalClear(x,z,rx,rz){
+  return !FESTIVAL_LANES.some(r=>intersectsLane(x,z,rx,rz,r))
+}
+export const arenaGatePath=(x,z)=>Math.abs(x-ARENA_GATE)<=FESTIVAL_ROADS[1].half&&z>=11.5&&z<=FESTIVAL_TURN_Z
+export const CINEMA_COUNTERS=Object.freeze({
+  cinemaSnacks:Object.freeze({x:CINEMA_X-9.7,z:CINEMA_Z-6.55}),
+  cinemaTickets:Object.freeze({x:CINEMA_X+9.7,z:CINEMA_Z-6.55})
+})
+export function cinemaCounterNear(x,z){
+  return Object.keys(CINEMA_COUNTERS).find(id=>{
+    const p=CINEMA_COUNTERS[id]
+    return z<p.z+.12&&Math.abs(z-p.z)<2.9&&Math.abs(x-p.x)<2.45
+  })??null
 }
 export function outdoorWalkable(x,z){
   return Number.isFinite(x)&&Number.isFinite(z)&&Math.abs(x)<=1e7&&(

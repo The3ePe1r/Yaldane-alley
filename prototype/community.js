@@ -61,8 +61,7 @@ export const COMMUNITY_SEATS=Object.freeze(seats)
 // freestanding curtain that can be walked through. Keep the lectern aisle open.
 export const COMMUNITY_STAGE=Object.freeze({minX:68.45,maxX:71.7,minZ:23.05,maxZ:28.25,stepX:67.15,height:.6,curtainX:71.54})
 export const COMMUNITY_SIDE_SCREENS=Object.freeze([
-  Object.freeze({x:36.65,z:15.12,w:3.10,d:.48}),
-  Object.freeze({x:73.4,z:15.12,w:3.00,d:.48})
+  Object.freeze({x:36.65,z:15.12,w:3.10,d:.48}) // east side now opens onto the arena lane
 ])
 export const COMMUNITY_SHELL=Object.freeze({left:38.55,right:71.45,front:16.53,back:28.46,entryHalf:2.34})
 export function communityShellClear(x,z,floor){

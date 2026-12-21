@@ -3,7 +3,7 @@ import {nearAnarSign as nearSign,ANAR_SIGN,ANAR_SPOTS,ANAR_BASKETS,ANAR_CENTER,a
 import {TRACKS,createCampMusic} from './camp-music.js'
 import {campWalkable,EMOTES} from './street.js'
 import {youtubeId} from './mayor.js'
-import {townNow,changeCompanion,snowStage,setBuildState} from './room.js'
+import {townNow,setCinemaSnack,changeCompanion,snowStage,setBuildState} from './room.js'
 import {outfitPicker} from './people.js'
 import {appearance} from './appearance.js'
 import {voiceRoom} from "./voice.js"
@@ -599,6 +599,8 @@ async function use(kind){
   const [type,id]=kind.split(':')
   if(type==='anarRace'){document.dispatchEvent(new Event('anarAction'));return}
   if(type==='cinema')return openCinema()
+  if(type==='cinemaTickets'&&near()===type)return openTickets()
+  if(type==='cinemaSnacks'&&near()===type)return openSnacks()
   if(type==='entry'||type==='walkEntry'){
     const target=Number(id)
     if(target===state.actor&&Number(state.home??state.actor)===state.actor)return use('door')
@@ -783,6 +785,65 @@ function refreshOwnDoor(){
 }
 ownDoorButton.onclick=()=>{if(ownDoorAccess()&&state?.actor===Number(state.home??state.actor))use('door')}
 setInterval(refreshOwnDoor,200)
+const SNACKS=Object.freeze({popcorn:'ذرت بوداده',tea:'چای دارچینی',pomegranate:'انار دانه‌شده'})
+let snackOwner=null,cinemaSnack='',cinemaTicket=''
+function eatCinemaSnack(){
+  if(!state||!cinemaSnack||snackOwner!==state.actor||dialog.open)return
+  const name=SNACKS[cinemaSnack]
+  cinemaSnack=''
+  venueSnack.hidden=true
+  setCinemaSnack('',true)
+  note(name+' رو خوردی.')
+}
+function venueTicketKey(){
+  const show=state?.town?.cinema
+  return (state?.actor??'')+':'+(show?show.id+':'+show.started:'next')
+}
+function hasVenueTicket(){
+  const key=venueTicketKey()
+  if(cinemaTicket===key)return true
+  try{return sessionStorage.getItem('mahtab-ticket')===key}catch{return false}
+}
+function issueVenueTicket(){
+  cinemaTicket=venueTicketKey()
+  try{sessionStorage.setItem('mahtab-ticket',cinemaTicket)}catch{}
+}
+function openTickets(){
+  show('گیشهٔ سینما مهتاب','<section class="venue-pass"><strong>بلیت مهتاب</strong><p id="venueTicketText"></p><button id="venueGetTicket" type="button">دریافت بلیت رایگان</button></section>',null,null,'venue')
+  const paint=()=>{
+    $('#venueTicketText').textContent=hasVenueTicket()?'بلیت برای پلاک '+Number(state.actor).toLocaleString('fa')+' صادر شد. برای تماشا به پرده برو.':state.town?.cinema?'اکران در حال پخشه. بلیت همین اکران رو از گیشه بگیر.':'هنوز اکران شروع نشده. می‌تونی برای اکران بعدی بلیت بگیری.'
+    $('#venueGetTicket').disabled=hasVenueTicket()
+  }
+  $('#venueGetTicket').onclick=()=>{issueVenueTicket();paint()}
+  paint()
+}
+function openSnacks(){
+  show('بوفهٔ سینما مهتاب','<p>خوراکی‌ها رایگانن. هر بار یکی بگیر و با دکمهٔ خوردن استفاده‌اش کن.</p><div class="venue-snacks">'+Object.entries(SNACKS).map(([id,title])=>'<button type="button" data-venue-snack="'+id+'">'+title+'</button>').join('')+'</div>',null,null,'venue')
+  dialogContent.querySelectorAll('[data-venue-snack]').forEach(button=>button.onclick=()=>{
+    const snack=button.dataset.venueSnack
+    if(!Object.hasOwn(SNACKS,snack))return
+    if(cinemaSnack&&snackOwner===state.actor){note('اول خوراکی دستت رو بخور.');dialog.close();return}
+    snackOwner=state.actor;cinemaSnack=snack
+    setCinemaSnack(snack)
+    dialog.close()
+    note(SNACKS[snack]+' رو از بوفه گرفتی.')
+  })
+}
+const venueCounter=$('#venueCounter'),venueSnack=$('#venueSnack')
+venueCounter.onclick=()=>{
+  const id=near()
+  if(id==='cinemaTickets'||id==='cinemaSnacks')use(id)
+}
+venueSnack.onclick=()=>eatCinemaSnack()
+setInterval(()=>{
+  const visible=!!state&&$('#menu').hidden&&!document.querySelector('dialog[open]')&&!document.body.classList.contains('photo')
+  const id=visible?near():null
+  venueCounter.hidden=id!=='cinemaTickets'&&id!=='cinemaSnacks'
+  if(!venueCounter.hidden)venueCounter.textContent=id==='cinemaTickets'?'گیشهٔ بلیت':'سفارش از بوفه'
+  const snack=visible&&snackOwner===state.actor&&cinemaSnack
+  venueSnack.hidden=!snack
+  if(snack)venueSnack.textContent=SNACKS[snack]+' · خوردن'
+},230)
 const liftButton=$('#communityLiftButton'),hallHint=$('#communityHallHint'),libraryButton=$('#communityLibraryButton')
 libraryButton.onclick=()=>use('libraryCatalog')
 liftButton.onclick=()=>use('communityLift')
@@ -1575,6 +1636,16 @@ function refreshCinema(){
     p.textContent='منتظر شروع اکران شهردار هستیم…'
     box.append(p)
     return
+  }
+  if(!state.mayor&&!hasVenueTicket()){
+    const reserve=cinemaTicket===String(state.actor)+':next'||(()=>{try{return sessionStorage.getItem('mahtab-ticket')===String(state.actor)+':next'}catch{return false}})()
+    if(reserve)issueVenueTicket()
+    else{
+      const ticket=document.createElement('button')
+      ticket.type='button';ticket.textContent='بلیت رایگان بگیر و پخش کن'
+      ticket.onclick=()=>{issueVenueTicket();screening='';refreshCinema()}
+      box.append(ticket);return
+    }
   }
   const frame=document.createElement('iframe')
   frame.title='اکران مشترک سینما مهتاب'

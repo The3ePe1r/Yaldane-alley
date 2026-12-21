@@ -619,7 +619,7 @@ test('extended roads meet the original village without gaps on either side',asyn
 test('streamed village produces detailed deterministic geometry on both sides',async()=>{
   const {readFileSync}=await import('node:fs')
   const {runInNewContext}=await import('node:vm')
-  const {roadSamples,ROAD_STEP,CAMP_AREA,CINEMA_X,CINEMA_Z,CINEMA_GATE}=await import('./street.js')
+  const {roadSamples,ROAD_STEP,CAMP_AREA,CINEMA_X,CINEMA_Z,CINEMA_GATE,festivalClear}=await import('./street.js')
   const {COMMUNITY}=await import('./community.js')
   const source=readFileSync(new URL('./village.js',import.meta.url),'utf8')
   const draws=[]
@@ -627,7 +627,7 @@ test('streamed village produces detailed deterministic geometry on both sides',a
   const build=(root,draw)=>draw((...args)=>draws.push(args))
   const noop=()=>{}
   const colors=Object.fromEntries(['wood','dark','blue','gold','cream','red','snow'].map(k=>[k,k]))
-  const context={...colors,roadSamples,ROAD_STEP,CAMP_AREA,CINEMA_X,CINEMA_Z,CINEMA_GATE,COMMUNITY,group,build,jewel:noop,lamp:noop,arch:noop,vase:noop,present:noop,parcel:noop,envelope:noop}
+  const context={...colors,roadSamples,ROAD_STEP,CAMP_AREA,CINEMA_X,CINEMA_Z,CINEMA_GATE,festivalClear,COMMUNITY,group,build,jewel:noop,lamp:noop,arch:noop,vase:noop,present:noop,parcel:noop,envelope:noop}
   runInNewContext(source.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'\nthis.generate={extension,scenery,southWindowYard}',context)
   function generate(kind,slot,open){
     draws.length=0
@@ -1227,7 +1227,7 @@ test('two-sided house placements shorten the street without renumbering or using
 test('south-room crossing uses the physical door and leaves guest authorization intact',async()=>{
   const {readFileSync}=await import('node:fs')
   const {runInNewContext}=await import('node:vm')
-  const {street,southRoomPose,southHouseApron,doorwayPassage,houseDoorNearby,ownDoorNearby,CAMP_AREA,ARENA_GATE,festivalPath,arenaWalkable,cinemaWalkable,campWalkable,outdoorWalkable}=await import('./street.js')
+  const {street,southRoomPose,southHouseApron,doorwayPassage,houseDoorNearby,ownDoorNearby,CAMP_AREA,ARENA_GATE,festivalPath,arenaGatePath,arenaWalkable,cinemaWalkable,campWalkable,outdoorWalkable}=await import('./street.js')
   const source=readFileSync(new URL('./room.js',import.meta.url),'utf8')
   const functions=[
     source.slice(source.indexOf('export function ownDoorAccess'),source.indexOf('const door=group')).replace(/export function /g,'function '),
@@ -1237,7 +1237,7 @@ test('south-room crossing uses the physical door and leaves guest authorization 
   const camera={position:{x:0,y:1.59,z:12.46,set(x,y,z){Object.assign(this,{x,y,z})}},rotation:{y:Math.PI},userData:{}}
   const data={twoSided:true,live:true,actor:102,home:102,homes:{101:'A',102:'B'},themes:{},doors:{101:false,102:true}}
   const ctx={camera,layout:street(data),offset:0,southRoom:false,doorOpen:true,guestEntered:false,communityLevel:0,
-    southRoomPose,southHouseApron,doorwayPassage,houseDoorNearby,ownDoorNearby,CAMP_AREA,ARENA_GATE,festivalPath,arenaWalkable,cinemaWalkable,campWalkable,outdoorWalkable,
+    southRoomPose,southHouseApron,doorwayPassage,houseDoorNearby,ownDoorNearby,CAMP_AREA,ARENA_GATE,festivalPath,arenaGatePath,arenaWalkable,cinemaWalkable,campWalkable,outdoorWalkable,
     communityArea:()=>false,communityInterior:()=>false,customBlocked:()=>false,obstacles:[],exteriorObstacleStart:0,
     taxi:{abort(){}},delivery:{placing:false},table:{busy:false},tea:{busy:false},
     door:{rotation:{}},windowOpen:false,stream(){},seated:()=>false,
@@ -2432,9 +2432,13 @@ test('Anar shell and stage curtain cannot be crossed; a presenter can reach behi
   assert.equal(communityGround(70.25,25.65,0),.6)
   assert.equal(communityWalkable(71.33,25.65,0),false)
 })
-test('side screens close the two scenery gaps without blocking the forecourt entrance',async()=>{
+test('the west garden retains its screen and the east arena passage stays open',async()=>{
   const {COMMUNITY_SIDE_SCREENS,communityWalkable}=await import('./community.js')
-  assert.equal(COMMUNITY_SIDE_SCREENS.length,2)
+  const {ARENA_GATE,arenaGatePath}=await import('./street.js')
+  const {communityScreenBlocked}=await import('./community.js')
+  assert.equal(COMMUNITY_SIDE_SCREENS.length,1)
+  assert.equal(communityScreenBlocked(ARENA_GATE,15.12),false)
+  assert.ok(arenaGatePath(ARENA_GATE,15.12))
   for(const screen of COMMUNITY_SIDE_SCREENS)for(let x=screen.x-screen.w/2;x<=screen.x+screen.w/2;x+=.1)assert.equal(communityWalkable(x,screen.z,0,true),false)
   for(let z=12;z<=17;z+=.1)assert.ok(communityWalkable(55,z,0))
 })
@@ -2833,6 +2837,21 @@ test('festival lanes stay outside home lots and connect every basket to the road
   for(let z=8;z<=37;z+=.1)assert.ok(outdoorWalkable(ARENA_GATE,z))
   for(let x=ARENA_GATE;x<=ANAR_CENTER.x;x+=.1)assert.ok(outdoorWalkable(x,37))
   for(const p of [ANAR_SIGN,...ANAR_SPOTS,...ANAR_BASKETS])assert.ok(arenaWalkable(p.x,p.z))
+})
+test('cinema and arena road surfaces overlap all the way to the doors and counters',async()=>{
+  const {CINEMA_GATE,ARENA_GATE,CINEMA_X,CINEMA_Z,ANAR_CENTER,FESTIVAL_ROADS,festivalPath,cinemaCounterNear,CINEMA_COUNTERS,outdoorWalkable}=await import('./street.js')
+  for(const {gate,to,half} of FESTIVAL_ROADS){
+    for(let z=11.5;z<=37;z+=.2)for(const d of [-.68,0,.68])assert.ok(festivalPath(gate+d,z))
+    for(let x=Math.min(gate,to);x<=Math.max(gate,to);x+=.2)for(const d of [-1.4,0,1.4])assert.ok(festivalPath(x,37+d))
+  }
+  for(const [x,zEnd] of [[CINEMA_X,CINEMA_Z+5.25],[ANAR_CENTER.x,ANAR_CENTER.z]])
+    for(let z=37;z<zEnd;z+=.1)assert.ok(outdoorWalkable(x,z))
+  for(const [id,p] of Object.entries(CINEMA_COUNTERS)){
+    assert.equal(cinemaCounterNear(p.x,p.z-1),id)
+    assert.equal(cinemaCounterNear(p.x,p.z+1),null)
+    assert.ok(outdoorWalkable(p.x,p.z-1))
+  }
+  assert.equal(cinemaCounterNear(CINEMA_X,CINEMA_Z-7),null)
 })
 test('the menu and roaming HUD keep four clock parts at zero and yield to the race HUD',async()=>{
   const {readFileSync}=await import('node:fs')

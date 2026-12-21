@@ -1207,3 +1207,12 @@ body:has(dialog[open],#menu:not([hidden])) #festivalTime,body.photo #festivalTim
  #menu article{max-height:calc(100dvh - var(--ui-top) - var(--ui-bottom));overflow-y:auto}
  #gameDialog,#taxiPhone,#chatPanel{max-width:calc(100vw - 24px);max-height:calc(100dvh - var(--ui-top) - var(--ui-bottom));box-sizing:border-box}
 }
+
+/* Mahtab interactions do not overlap the mobile jump or joystick controls. */
+#venueActions{position:fixed;z-index:5;inset:auto 0 calc(var(--ui-bottom,12px) + 52px);display:flex;justify-content:center;gap:8px;pointer-events:none}
+#venueActions button{pointer-events:auto;min-height:44px;width:auto;padding:8px 14px;background:#31273d;border-color:#deb574;color:#ffe4aa;touch-action:manipulation;font-size:13px}
+#venueActions button[hidden],body.photo #venueActions,body.placing #venueActions,body:has(#menu:not([hidden])) #venueActions,body:has(dialog[open]) #venueActions{display:none}
+.venue-pass{padding:1rem;border:1px dashed #deb574;border-radius:12px;background:#1f293d;text-align:center}
+.venue-pass strong{font-size:1.28rem;color:#ffe1a0}
+.venue-snacks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.6rem),1fr));gap:.6rem}
+.venue-snacks button,.venue-pass button{min-height:44px}
