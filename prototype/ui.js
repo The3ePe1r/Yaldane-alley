@@ -51,7 +51,7 @@ function selectView(mode,announce=true){
   $('#cycleView').setAttribute('aria-label','تغییر دید · '+views[prefs.view])
   if(!announce)return
   try{localStorage.setItem('winter-prefs',JSON.stringify(prefs))}catch{}
-  note('دید '+views[prefs.view])
+  note(prefs.view===2?'دید دوم‌شخص · '+(touch?'برای بالا و پایین نگاه کردن روی تصویر بکش':'برای بالا و پایین نگاه کردن از موس یا ↑↓ استفاده کن'):'دید '+views[prefs.view])
 }
 selectView(prefs.view,false)
 $('#cycleView').onclick=()=>selectView(prefs.view%3+1)
@@ -1599,7 +1599,7 @@ if(hosted){
   document.addEventListener('campSeatChanged',publishTaxi)
   // One request at a time; faster movement snapshots without piling up requests.
   setInterval(()=>{
-    const pos=state&&presencePosition(state.home),moving=pos&&lastPosition&&(pos.home!==lastPosition.home||pos.communityFloor!==lastPosition.communityFloor||Math.hypot(pos.x-lastPosition.x,pos.z-lastPosition.z)>.15||Math.abs(pos.yaw-lastPosition.yaw)>.12||pos.taxi?.phase!==lastPosition.taxi?.phase)
+    const pos=state&&presencePosition(state.home),moving=pos&&lastPosition&&(pos.home!==lastPosition.home||pos.communityFloor!==lastPosition.communityFloor||Math.hypot(pos.x-lastPosition.x,pos.z-lastPosition.z)>.15||Math.abs(pos.yaw-lastPosition.yaw)>.12||Math.abs(pos.pitch-lastPosition.pitch)>.08||pos.taxi?.phase!==lastPosition.taxi?.phase)
     const interval=chat||pendingEmote||pendingSnow||pendingPair||pendingRace||jump?450:(moving||nearbyPeers.length)?(transport?.ready()?700:900):1500
     if(performance.now()-lastSent>=interval)presence()
   },250)

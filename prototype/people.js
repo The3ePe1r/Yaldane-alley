@@ -1,5 +1,5 @@
 import {taxiPassengerPose} from './city.js'
-import {remotePosition,remoteSnapshot,remoteYaw} from './remote-motion.js'
+import {remotePosition,remoteSnapshot,remoteYaw,remoteHeadTilt} from './remote-motion.js'
 import {extraEmotePose} from './street.js'
 import {appearance,coats,tones,validLook,scarves,decodeIdentity,defaultIdentity} from './appearance.js'
 import {encodeIdentity,bodyTypes,hairStyles,hairColors,tops,bottoms,outerwear,shoes,hats,glasses as glassesOptions,scarves as scarfOptions,accessories,expressions,palettes} from './identity-catalog.js'
@@ -442,6 +442,7 @@ export function crowd(scene,camera,discard,taxiPose=()=>null,currentOffset=()=>0
       if(!fresh&&info.jump&&info.jump!==p.jump)p.air=.66
       p.jump=info.jump
       p.angle=info.yaw+Math.PI
+      p.lookPitch=info.pitch
       if(fresh)p.body.rotation.y=p.angle
       p.seated=info.seated
       p.actor=info.actor;p.taxi=info.taxi??null
@@ -488,9 +489,10 @@ export function crowd(scene,camera,discard,taxiPose=()=>null,currentOffset=()=>0
       body.position.y=passenger?-.32*passenger.inside:sit?-.15:0
       body.rotation.x=0
       body.rotation.z=0
-      head.rotation.set(0,0,0)
+      p.headTilt=remoteHeadTilt(p.headTilt,p.lookPitch,dt,still)
+      head.rotation.set(p.headTilt,0,0)
       const extra=extraEmotePose(emote,still?1:t,sit)
-      if(extra){body.rotation.x=extra.bodyX;body.rotation.z=extra.bodyZ;body.position.y+=extra.lift;head.rotation.x=extra.headX;head.rotation.z=extra.headZ}
+      if(extra){body.rotation.x=extra.bodyX;body.rotation.z=extra.bodyZ;body.position.y+=extra.lift;head.rotation.x+=extra.headX;head.rotation.z=extra.headZ}
       const walk=still||sit?0:passenger?.inside>0?.45:Math.min(1,gap/Math.max(.016,dt)*.24)
       if(!passenger&&!sit&&!p.air&&!p.elevation&&root.visible&&gap<1&&gap>.002&&dist<14){
         p.stepDistance=(p.stepDistance||0)+gap

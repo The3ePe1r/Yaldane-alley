@@ -1,5 +1,12 @@
 // Network snapshots remain in world coordinates, independently of scene rebasing.
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
+// Shared by the controller, snapshots, and character rigs.
+export const lookPitch=value=>Number.isFinite(value)?clamp(value,-1.34,1.35):0
+export const headTilt=value=>-.48*lookPitch(value)||0
+export function remoteHeadTilt(current,value,dt,still=false){
+  const next=headTilt(value)
+  return still||!Number.isFinite(current)?next:current+(next-current)*(-Math.expm1(-10*clamp(dt,0,.12)))
+}
 export function remotePosition(track,now){
   const t=track.duration?clamp((now-track.start)/track.duration,0,1):1
   return {x:track.fromX+(track.x-track.fromX)*t,z:track.fromZ+(track.z-track.fromZ)*t}

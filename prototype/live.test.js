@@ -2668,6 +2668,43 @@ test('play cameras respect obstacles, visibility and floors without moving playe
 })
 
 
+test('second-person camera follows vertical look with or without a neighbor',async()=>{
+  const {observerView,playView}=await import('./photo-orbit.js')
+  const anchor=Object.freeze({x:0,y:1.24,z:8}),clear=()=>true
+  const other={actor:102,root:{visible:true,position:{x:2,y:0,z:8}}}
+  const up=playView(anchor,0,.7,2,clear),neutral=playView(anchor,0,0,2,clear),down=playView(anchor,0,-.7,2,clear)
+  assert.ok(up.y>neutral.y&&neutral.y>down.y)
+  assert.ok([up,neutral,down].every(v=>v.distance===2.75&&v.z<anchor.z))
+  const fromNeighbor=pitch=>observerView(anchor,[other],0,102,clear,pitch)
+  assert.ok(fromNeighbor(.7).y>fromNeighbor(0).y&&fromNeighbor(0).y>fromNeighbor(-.7).y)
+  assert.equal(fromNeighbor(.7).observer,other)
+  assert.equal(observerView(anchor,[other],0,102,p=>p.y<1.6,.7).y,1.55)
+})
+
+test('looking up or down alone reaches nearby players and eases their head pose',async()=>{
+  const {updatePresence}=await import('./presence.js')
+  const {headTilt,remoteHeadTilt}=await import('./remote-motion.js')
+  const a={actor:101,name:'الف'},b={actor:102,name:'ب'}
+  const pos={x:0,z:8,yaw:0}
+  const neutral=updatePresence([],a,pos,1000)
+  assert.equal(neutral.rows[0].pitch,0)
+  const up=updatePresence(neutral.rows,a,{...pos,pitch:.6},1600)
+  assert.equal(up.save,true)
+  const seen=updatePresence(up.rows,b,{...pos,x:3},1700).players.find(p=>p.actor===101)
+  assert.equal(seen.pitch,.6)
+  assert.equal(seen.x,0)
+  const target=headTilt(seen.pitch)
+  const eased=remoteHeadTilt(0,seen.pitch,.04)
+  assert.ok(eased<0&&eased>target)
+  assert.equal(remoteHeadTilt(0,seen.pitch,.04,true),target)
+  const down=updatePresence(up.rows,a,{...pos,pitch:-99},2200)
+  assert.equal(down.rows[0].pitch,-1.34)
+  assert.ok(headTilt(down.rows[0].pitch)>0)
+  assert.equal(headTilt(undefined),0)
+  assert.equal(updatePresence(down.rows,a,{...pos,pitch:'1'},2800).rows[0].pitch,0)
+  assert.equal(updatePresence(up.rows,b,{x:0,z:0,yaw:0,home:102},2900).players.length,0)
+})
+
 test('camera and crowd build complete avatars for classic saved looks',async()=>{
   const {readFileSync}=await import('node:fs')
   const {runInNewContext}=await import('node:vm')

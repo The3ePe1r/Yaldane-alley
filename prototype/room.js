@@ -1,3 +1,4 @@
+import {headTilt} from './remote-motion.js'
 import {raceFruit,displayFruit,carryFruit,mahtabFood} from './models.js'
 import {anarField} from './village.js'
 import {ANAR_CENTER,ANAR_SIGN} from './city.js'
@@ -558,7 +559,7 @@ export function presencePosition(home){
   const seat=indoors?homeSofaSeat(candidate,Number(home)):campSeat(candidate)
   if(pendingCampSeat&&(!seat||Math.hypot(x+(indoors?0:offset)-seat.x,z-seat.z)>2.2))pendingCampSeat=null
   const requested=active?.campSeat&&!active.leaving?active.campSeat:pendingCampSeat
-  const position={x,z,yaw:camera.rotation.y,seated:seated()&&!(active?.campSeat&&active.leaving)}
+  const position={x,z,yaw:camera.rotation.y,pitch:camera.rotation.x,seated:seated()&&!(active?.campSeat&&active.leaving)}
   return indoors?{...position,home:Number(home),...(requested&&homeSofaSeat(requested,Number(home))?{campSeat:requested}:{})}:{...position,x:x+offset,...(communityInterior(x+offset,z)?{communityFloor:communityLevel}:{}),...(requested?{campSeat:requested}:{}),taxi:taxi.snapshot()}
 }
 let snowPeers=[]
@@ -1465,7 +1466,7 @@ function renderPlayerView(dt,still){
   const anchor=photoAnchor(),yaw=camera.rotation.y
   const insideHall=communityInterior(anchor.x+offset,anchor.z)
   const allowed=p=>photoAllowed(anchor,p)&&communityInterior(p.x+offset,p.z)===insideHall
-  const other=mode===2&&observerView(anchor,people.visiblePeers(),communityLevel,observerId,allowed)
+  const other=mode===2&&observerView(anchor,people.visiblePeers(),communityLevel,observerId,allowed,camera.rotation.x)
   const pose=other||playView(anchor,yaw,camera.rotation.x,mode,allowed)
   const observer=pose.observer
   if(pose.distance<1.12){viewDistance=lastMode=0;observerId=null;return false}
@@ -1485,7 +1486,7 @@ function renderPlayerView(dt,still){
   model.root.position.set(anchor.x,anchor.ground,anchor.z)
   model.body.rotation.y=yaw+Math.PI
   model.body.position.y=sit?-.15:0
-  model.head.rotation.x=-camera.rotation.x*.48
+  model.head.rotation.x=headTilt(camera.rotation.x)
   for(const {limb,arm,s} of model.limbs)limb.rotation.x=sit?(arm?-.31:-1.35):s*(arm?1:-1)*.52*stride*Math.sin(model.phase)
   carryFruit(model,camera.userData.anarValue)
   if(playCamera.aspect!==camera.aspect){playCamera.aspect=camera.aspect;playCamera.updateProjectionMatrix()}

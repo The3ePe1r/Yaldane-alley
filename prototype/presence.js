@@ -3,6 +3,7 @@ import {communityInterior,communityFloorAllowed} from './community.js'
 import {claimCampSeat,claimHomeSofaSeat,validateTaxi} from './city.js'
 import {updatePair,pairNearby} from './pair-actions.js'
 import {updateRound} from './anar-round.js'
+import {lookPitch} from './remote-motion.js'
 // A short-lived snapshot, completely separate from letters and house records.
 export function updatePresence(rows,player,input,now){
   const game=rows[0]?.anarRound
@@ -33,7 +34,7 @@ function movement(rows,player,input,now){
   const hidden=!indoors&&powers?.invisible===true
   const visibleOthers=others.filter(p=>!p.invisible)
   const round=v=>Math.round(v*20)/20
-  const self={actor,name,x:round(x),z:round(z),yaw:round(yaw%(2*Math.PI)),seated:!!seated,at:now}
+  const self={actor,name,x:round(x),z:round(z),yaw:round(yaw%(2*Math.PI)),pitch:lookPitch(round(lookPitch(input.pitch))),seated:!!seated,at:now}
   if(indoors)self.home=home
   if(inHall)self.communityFloor=floor
   if(hidden)self.invisible=true
@@ -92,7 +93,7 @@ function movement(rows,player,input,now){
     JSON.stringify(old.emote)!==JSON.stringify(self.emote)||
     JSON.stringify(old.snowballs||[])!==JSON.stringify(self.snowballs)||
     JSON.stringify(old.messages)!==JSON.stringify(self.messages)||JSON.stringify(old.signals)!==JSON.stringify(self.signals))
-  const save=pair.changed||changed||!old||now-old.at>=6000||['x','z','yaw','seated'].some(k=>self[k]!==old[k])
+  const save=pair.changed||changed||!old||now-old.at>=6000||['x','z','yaw','pitch','seated'].some(k=>self[k]!==old[k])
   const players=visibleOthers.filter(p=>indoors?p.home===home:p.home==null&&p.communityFloor===self.communityFloor&&distance(p)<48)
     .sort((a,b)=>distance(a)-distance(b)).slice(0,20).map(({signals,voice,voiceMic,pairInvite,pair:gesture,...p})=>{
       const audible=canTalk({voice,voiceMic})&&distance(p)<18&&voice

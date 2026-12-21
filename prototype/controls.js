@@ -1,5 +1,6 @@
 import * as T from './three.module.js'
 import {mayorMotion} from './mayor.js'
+import {lookPitch} from './remote-motion.js'
 export const touch=matchMedia('(pointer:coarse)').matches
 export const prefs={jumpSize:64,view:1,speed:1,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,quality:touch?.74:1,sound:true,remoteSteps:true}
 try{Object.assign(prefs,JSON.parse(localStorage.getItem('winter-prefs')))}catch{}
@@ -251,7 +252,7 @@ export function controls(canvas,camera,delivery,hit,free,ground=()=>0){
   window.onkeyup=e=>keys.delete(e.code)
   function look(x,y){
     camera.rotation.y-=x
-    camera.rotation.x=T.MathUtils.clamp(camera.rotation.x-y,-1.34,1.35)
+    camera.rotation.x=lookPitch(camera.rotation.x-y)
   }
   document.onmousemove=e=>{
     if(document.pointerLockElement===canvas&&!photoActive()&&!paused()&&!modal()&&!delivery.placing)

@@ -1,3 +1,4 @@
+import {lookPitch} from './remote-motion.js'
 // Camera-only orbit. Never feed these coordinates to movement or presence.
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
 export function photoOrbit(orbit={},change={}){
@@ -26,7 +27,7 @@ export function initialPhotoOrbit(anchor,yaw,allowed){
 
 // A second-person view uses only already-visible avatars in this scene.
 // Keep the current observer until another is clearly closer to avoid flicker.
-export function observerView(anchor,peers,floor,current,allowed){
+export function observerView(anchor,peers,floor,current,allowed,pitch=0){
   let best=null,score=Infinity
   for(const p of peers){
     if(!p.root.visible||p.taxi||(p.communityFloor??0)!==floor)continue
@@ -35,18 +36,23 @@ export function observerView(anchor,peers,floor,current,allowed){
     const distance=Math.hypot(dx,dy,dz)
     const rank=distance-(p.actor===current ? .75 : 0)
     if(distance<1.45||distance>6||rank>=score||Math.abs(dy)>1.6)continue
-    let clear=true
-    const steps=Math.ceil(distance/.14)
-    for(let i=1;i<=steps;i++){
-      const t=i/steps
-      if(!allowed({x:anchor.x+t*dx,y:anchor.y+t*dy,z:anchor.z+t*dz})){clear=false;break}
+    // Keep the same observer when looking up/down; move within their
+    // viewpoint only while the whole sightline stays collision-free.
+    const lift=lookPitch(pitch)*.40
+    for(const y of lift?[eye+lift,eye]:[eye]){
+      const deltaY=y-anchor.y,d=Math.hypot(dx,deltaY,dz),steps=Math.ceil(d/.14)
+      let clear=true
+      for(let i=1;i<=steps;i++){
+        const t=i/steps
+        if(!allowed({x:anchor.x+t*dx,y:anchor.y+t*deltaY,z:anchor.z+t*dz})){clear=false;break}
+      }
+      if(clear){best={x,y,z,distance:d,observer:p};score=rank;break}
     }
-    if(clear){best={x,y:eye,z,distance,observer:p};score=rank}
   }
   return best
 }
 export function playView(anchor,yaw,pitch,mode,allowed){
   const front=mode===2
-  const orbit={yaw:yaw+(front?Math.PI:0),pitch:front ? .13 : clamp(.19-pitch,-.15,.84),distance:front?2.75:3.25}
+  const orbit={yaw:yaw+(front?Math.PI:0),pitch:front ? clamp(.13+lookPitch(pitch)*.48,-.18,.79) : clamp(.19-lookPitch(pitch),-.15,.84),distance:front?2.75:3.25}
   return photoCameraPose(anchor,orbit,allowed)
 }
