@@ -429,7 +429,7 @@ test('PWA installs with standard icons and uses network-only game assets',async(
   const manifest=JSON.parse(read('./app.webmanifest'))
   assert.equal(manifest.display,'standalone')
   assert.ok(manifest.display_override.includes('fullscreen'))
-  assert.equal(manifest.orientation,'any')
+  assert.equal(manifest.orientation,'landscape')
   const icons=JSON.parse(read('./pwa-icons.json'))
   for(const size of [192,512]){
     assert.ok(manifest.icons.some(i=>i.sizes===size+'x'+size&&i.src==='/icon-'+size+'.png'))
@@ -2890,6 +2890,14 @@ test('Mahtab woodland keeps nearby window yards and the lane open',async()=>{
   const ctx={CINEMA_X,FESTIVAL_ROADS,FESTIVAL_TURN_Z,FESTIVAL_LANE_HALF,festivalClear}
   const extract=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a))).replace(/export function/g,'function')
   runInNewContext(extract('export function random','const plaster')+extract('export function mahtabForestPlan','export function mahtabWoodland')+'this.plan=mahtabForestPlan()',ctx)
+  const {CINEMA_GATE,ARENA_GATE}=await import('./street.js')
+  Object.assign(ctx,{CINEMA_GATE,ARENA_GATE})
+  runInNewContext('this.screens=rearAlleyScreenPlan()',ctx)
+  assert.equal(ctx.screens.length,12)
+  for(const p of ctx.screens){
+    assert.ok(p.screen&&p.z-(p.h*.27+.20)>19.45&&p.z+(p.h*.27+.20)<24.65)
+    assert.ok(festivalClear(p.x,p.z,p.h*.27+.20,p.h*.27+.20))
+  }
   assert.ok(ctx.plan.length>=24&&ctx.plan.length<=45)
   assert.ok(ctx.plan.filter(p=>p.x<-70&&p.z>=40).length>=8)
   const approach=ctx.plan.filter(p=>p.z<33&&Math.abs(p.x+70)<4)

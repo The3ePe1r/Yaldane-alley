@@ -11,7 +11,7 @@ import {observerView,playView,photoOrbit,photoCameraPose,initialPhotoOrbit} from
 import {clock,finish,renderDimensions} from './lighting.js'
 import {feast} from './feast.js'
 import {details,paint,teaTime} from './winter.js'
-import {controls,paused,prefs,touch} from './controls.js'
+import {controls,paused,portraitBlocked,prefs,touch} from './controls.js'
 import {mail,heavens} from './magic.js'
 import * as T from './three.module.js'
 import {plaza,ownHomeX,ownHomeDoor,build,wood,dark,gold,red,blue,cream,parcel,present,envelope,jewel} from './models.js'
@@ -1509,6 +1509,11 @@ function renderPlayerView(dt,still){
 renderer.setAnimationLoop(now=>{
   const dt=Math.max(0,Math.min(.12,(now-last)/1000)),still=!prefs.motion
   last=now
+  if(portraitBlocked()){
+    painted=false
+    if(cinemaViewListener)cinemaViewListener(inCinemaHall(),null,0,0)
+    return
+  }
   if(photoSession&&(paused()||document.hidden||!layout||layout.home!==photoSession.homeAt||(camera.position.z>=3.35)!==photoSession.outside)){
     endGroupPhoto();document.dispatchEvent(new Event('groupPhotoEnded'))
   }

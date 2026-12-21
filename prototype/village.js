@@ -1609,14 +1609,35 @@ export function mahtabForestPlan(){
   }
   return trees
 }
+// These small staggered screens interrupt the long view down the bare
+// strip between the player facades and the gardens, not the gardens themselves.
+export function rearAlleyScreenPlan(){
+  const trees=[]
+  for(const [gate,side] of [[CINEMA_GATE,-1],[CINEMA_GATE,1],[ARENA_GATE,1]]){
+    const rng=random(gate*137+side*32)
+    for(let i=0;i<4;i++){
+      const x=gate+side*(5.55+(i%2)*1.12+rng()*.42)
+      const z=20.58+i*.96+rng()*.11
+      const h=2.55+rng()*.63
+      const crown=h*.27+.20
+      if(festivalClear(x,z,crown,crown)&&z+crown<24.65)trees.push({x,z,h,screen:true})
+    }
+  }
+  return trees
+}
 export function mahtabWoodland(root){
   const grove=group(root)
   build(grove,b=>{
-    for(const {x,z,h} of mahtabForestPlan()){
+    for(const {x,z,h,screen} of [...mahtabForestPlan(),...rearAlleyScreenPlan()]){
       pine(b,x,z,h)
       // Keep ground cover sparse near the houses and away from the lane.
       b(x,.08,z,1.46,.21,1.42,'#849ab5',0,.785)
       b(x,.205,z,1.33,.16,1.27,snow,0,.785)
+      if(screen){
+        // Low snowy branches interrupt the empty ground-level sightline.
+        b(x,.42,z,.83,.76,1.36,'#285159',0,(x+z)%2*.26)
+        b(x,.83,z,.78,.14,1.30,'#bdcfee',0,(x+z)%2*.26)
+      }
       for(let j=0;j<(z>FESTIVAL_TURN_Z?2:0);j++){
         const a=j*2.4+x,z2=z+.77*Math.sin(a),x2=x+.77*Math.cos(a)
         if(festivalClear(x2,z2,.48,.48)){

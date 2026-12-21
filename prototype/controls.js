@@ -5,7 +5,8 @@ export const prefs={jumpSize:64,view:1,speed:1,motion:!matchMedia('(prefers-redu
 try{Object.assign(prefs,JSON.parse(localStorage.getItem('winter-prefs')))}catch{}
 const panel=document.querySelector('#menu')
 const portrait=matchMedia('(pointer:coarse) and (orientation:portrait)')
-export function paused(){return !panel.hidden}
+export const portraitBlocked=()=>portrait.matches
+export function paused(){return !panel.hidden||portraitBlocked()}
 // A fast dialog close can precede the browser's pointerlockchange event.
 let releasing=false
 const photoActive=()=>!!document.querySelector('#photoMode:not([hidden])')
@@ -34,14 +35,22 @@ export function controls(canvas,camera,delivery,hit,free,ground=()=>0){
     stick.style.transform=''
     keys.clear();velocity.setScalar(0)
   }
+  const rotationNotice=document.querySelector('#rotate')
+  rotationNotice.addEventListener('cancel',e=>e.preventDefault())
   function orient(){
     clear()
+    if(portraitBlocked()){
+      if(!rotationNotice.open){
+        document.dispatchEvent(new Event('quiet'))
+        rotationNotice.showModal()
+      }
+    }else if(rotationNotice.open)rotationNotice.close()
   }
   portrait.addEventListener('change',orient)
   orient()
   function pause(){
     document.dispatchEvent(new Event('quiet'))
-    if(modal()||paused())return
+    if(modal()||!panel.hidden)return
     clear();document.body.classList.remove('photo')
     panel.hidden=false
     document.exitPointerLock?.()
@@ -79,6 +88,7 @@ export function controls(canvas,camera,delivery,hit,free,ground=()=>0){
   }
   screenStatus()
   document.querySelector('#start').onclick=()=>{
+    if(portraitBlocked())return
     enterScreen()
     panel.hidden=true
     document.querySelector('#start').textContent='ادامهٔ بازی'

@@ -411,7 +411,7 @@ function handleTownBlock(detail){
   state=null;activeHome=null;held=false
   setMayorState(null);showNeighbors([])
   document.dispatchEvent(new Event('quiet'))
-  for(const d of document.querySelectorAll('dialog[open]'))d.close()
+  for(const d of document.querySelectorAll('dialog[open]:not(#rotate)'))d.close()
   document.exitPointerLock?.()
   $('#menu').hidden=false
   $('#start').disabled=true;$('#account').hidden=true
