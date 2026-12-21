@@ -2,8 +2,23 @@ import {snowballPath,outdoorWalkable,EMOTES} from './street.js'
 import {communityInterior,communityFloorAllowed} from './community.js'
 import {claimCampSeat,claimHomeSofaSeat,validateTaxi} from './city.js'
 import {updatePair,pairNearby} from './pair-actions.js'
+import {updateRound} from './anar-round.js'
 // A short-lived snapshot, completely separate from letters and house records.
 export function updatePresence(rows,player,input,now){
+  const game=rows[0]?.anarRound
+  if(game){
+    rows=[...rows]
+    rows[0]={...rows[0]}
+    delete rows[0].anarRound
+  }
+  const result=movement(rows,player,input,now)
+  if(result&&(game||input.anar)){
+    const connected=rows.some(p=>p.actor===player.actor&&now-p.at<12000)
+    updateRound(game&&structuredClone(game),result,player.actor,input.anar,now,connected)
+  }
+  return result
+}
+function movement(rows,player,input,now){
   const {actor,name}=player
   const {x,z,yaw,seated,leave,home}=input
   const indoors=home!=null

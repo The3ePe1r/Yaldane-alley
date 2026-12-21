@@ -7,13 +7,27 @@ export function campWalkable(x,z){
     Math.abs(x-c.entryX)<=3.4&&z>=11.5&&z<=c.minZ+.5||
     x>=c.minX&&x<=c.maxX&&z>=c.minZ&&z<=c.maxZ)
 }
-export const CINEMA_X=-70
+// Keep the original reserved opening at -70 forever. Moving the reservation
+// would renumber all later south-side homes. The venues sit behind the yards.
+export const CINEMA_GATE=-70,CINEMA_X=-110,CINEMA_Z=50
+export const ARENA_GATE=73.4,ARENA_RADIUS=16
+export const ANAR_CENTER=Object.freeze({x:140,z:55})
 export function cinemaWalkable(x,z){
-  return Number.isFinite(x)&&Number.isFinite(z)&&z>=12&&z<=24.28&&Math.abs(x-CINEMA_X)<=(z<14?1.64:4.29)
+  const local=z-CINEMA_Z+19
+  return Number.isFinite(x)&&Number.isFinite(z)&&local>=12&&local<=24.28&&Math.abs(x-CINEMA_X)<=(local<14?1.64:4.29)
+}
+export function arenaWalkable(x,z){
+  return Math.abs(x-ANAR_CENTER.x)<=ARENA_RADIUS&&Math.abs(z-ANAR_CENTER.z)<=ARENA_RADIUS||
+    Math.abs(x-ANAR_CENTER.x)<=3&&z>=37&&z<39
+}
+export function festivalPath(x,z){
+  return z>=11.5&&z<=39&&(Math.abs(x-CINEMA_GATE)<=1.85||Math.abs(x-ARENA_GATE)<=.94)||
+    z>=35&&z<=39&&(x>=CINEMA_X&&x<=CINEMA_GATE||x>=ARENA_GATE&&x<=ANAR_CENTER.x)||
+    Math.abs(x-CINEMA_X)<=14&&z>=35&&z<=43.03
 }
 export function outdoorWalkable(x,z){
   return Number.isFinite(x)&&Number.isFinite(z)&&Math.abs(x)<=1e7&&(
-    z>=3.35&&z<=(Math.abs(x-20)<9.36?19.39:12.24)||cinemaWalkable(x,z)||campWalkable(x,z)||communityArea(x,z)||southHouseApron(x,z))
+    z>=3.35&&z<=(Math.abs(x-20)<9.36?19.39:12.24)||festivalPath(x,z)||arenaWalkable(x,z)||cinemaWalkable(x,z)||campWalkable(x,z)||communityArea(x,z)||southHouseApron(x,z))
 }
 // Alternate left and right from the first lot, without moving existing homes.
 export function lot(index){
@@ -21,7 +35,7 @@ export function lot(index){
 }
 // A home address is derived from its plate. Never key saved content by position.
 export const SOUTH_DOOR_Z=13
-const southReserved=new Set([CINEMA_X/10,CAMP_AREA.entryX/10,1,2,3])
+const southReserved=new Set([CINEMA_GATE/10,CAMP_AREA.entryX/10,1,2,3])
 for(let at=COMMUNITY.firstLot;at<=COMMUNITY.lastLot;at++)if(communityPlot(at))southReserved.add(at)
 const lotRank=at=>at===0?0:Math.abs(at)*2-(at<0?1:0)
 const reservedRanks=[...southReserved].map(lotRank).sort((a,b)=>a-b)

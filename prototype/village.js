@@ -1,7 +1,9 @@
 import {mist,hearthShape,fire as hearthFire} from './effects.js'
 import {communityBuilding} from './community-building.js'
 import {COMMUNITY,communityPlot} from './community.js'
-import {roadSamples,ROAD_STEP,CAMP_AREA,CINEMA_X} from './street.js'
+import {raceFruit,displayFruit} from './models.js'
+import {ANAR_POSTS,ANAR_BASKETS,ANAR_SPOTS,ANAR_CENTER,anarRanks,yaldaClock,yaldaSeconds} from './city.js'
+import {roadSamples,ROAD_STEP,CAMP_AREA,CINEMA_X,CINEMA_Z,CINEMA_GATE,ARENA_GATE,ARENA_RADIUS} from './street.js'
 import {SQUARE_FIRES,COMPLEX} from './city.js'
 import {courtyard,boutique} from './winter.js'
 import * as T from './three.module.js'
@@ -602,10 +604,10 @@ export function snowflakePose(i,t,px,pz,offset,out,wind=0,southHouses=null){
 }
 
 // Match the cinema roof mesh in world space (including the covered entry).
-const CINEMA_ROOF_Z=19,CINEMA_ROOF_WIDTH=9.78,CINEMA_ROOF_DEPTH=12.79
+const CINEMA_ROOF_WIDTH=9.78,CINEMA_ROOF_DEPTH=12.79
 function underCinemaRoof(x,z,padding=0){
   return Math.abs(x-CINEMA_X)<=CINEMA_ROOF_WIDTH/2+padding&&
-    Math.abs(z-CINEMA_ROOF_Z)<=CINEMA_ROOF_DEPTH/2+padding
+    Math.abs(z-CINEMA_Z)<=CINEMA_ROOF_DEPTH/2+padding
 }
 function cinemaSnowCount(x,y,z,outsideCount){
   return y<5.5&&underCinemaRoof(x,z)?0:outsideCount
@@ -672,7 +674,9 @@ export function landscape(scene,offset,solid,vents,world=scene){
     }
     // The street continues into streamed lots beyond the original boundaries.
   })
-  cinema(land,offset,solid)
+  const festival=group(land)
+  cinema(festival,offset,solid)
+  festivalPaths(festival)
   communityBuilding(land)
   for(const s of [-1,1])stall(group(land,17.5+s*2.52,0,21,Math.PI),s)
   courtyard(group(land,20,0,14))
@@ -786,6 +790,7 @@ export function landscape(scene,offset,solid,vents,world=scene){
   }
   animate.rebase=delta=>{land.position.x+=delta}
   animate.southHouses=houses=>{southHouses=houses}
+  animate.festival=festival
   animate.campActivity=complex.act
   animate.snowBuild=complex.snowBuild
   return animate
@@ -830,7 +835,7 @@ export function oppositeFacadeSlots(center,left,right){
   const result=[]
   for(let at=center-9;at<=center+9;at++){
     if(Math.abs(at)<=7){
-      if(at*10===CINEMA_X||at>=1&&at<=3||at*10===CAMP_AREA.entryX||communityPlot(at))continue
+      if(at*10===CINEMA_GATE||at>=1&&at<=3||at*10===CAMP_AREA.entryX||communityPlot(at))continue
     }else if(at<left||at>right)continue
     result.push(at)
   }
@@ -852,7 +857,7 @@ export function southWindowYard(parent,at){
     const overlaps=(left,right,front,back)=>wx+rx>left&&wx-rx<right&&wz+rz>front&&wz-rz<back
     return !overlaps(CAMP_AREA.minX,CAMP_AREA.maxX,19,40.5)&&
       !overlaps(COMMUNITY.minX,COMMUNITY.maxX,15,COMMUNITY.maxZ)&&
-      !overlaps(CINEMA_X-5.3,CINEMA_X+5.3,12,25.6)&&
+      !overlaps(CINEMA_GATE-5.3,CINEMA_GATE+5.3,12,25.6)&&!overlaps(CINEMA_GATE-2,CINEMA_GATE+2,12,36)&&!overlaps(72.4,74.4,15,36)&&
       !overlaps(12,28,12,24.5)
   }
   build(view,b=>{
@@ -882,7 +887,7 @@ export function southWindowYard(parent,at){
 
 // The horizon is streamed independently of occupied lots, with a continuous
 // snowy ground slab and layered distant ridges on both sides of the road.
-export function scenery(tile,slot,openSouthSky=false){
+export function scenery(tile,slot,openSouthSky=false,festivalSide=false){
   const core=Math.abs(slot)<=7
   // The original village already owns the core ground and north backdrop.
   if(!core)build(tile,b=>b(0,-.43,3,10,.80,185,'#a8b9dc'))
@@ -891,10 +896,10 @@ export function scenery(tile,slot,openSouthSky=false){
     for(const side of core?[1]:[-1,1]){
       const seed=Math.imul(slot,1597334677)^451
       const rnd=random(side<0?seed:seed^0x5e44791)
-      const lowSouth=side===1&&(core||openSouthSky||slot===8)
+      const lowSouth=side===1&&(festivalSide||core||openSouthSky||slot===8)
       const xWorld=slot*10
       const behindCamp=side===1&&xWorld>=CAMP_AREA.minX-5&&xWorld<=CAMP_AREA.maxX+5
-      const midground=behindCamp?46:lowSouth?42:22
+      const midground=side===1&&festivalSide?(slot<=-9?63:slot>=12?76:46):behindCamp?46:lowSouth?42:22
       for(let k=0;k<2;k++){
         // Keep tall ridges beyond south-facing letter stars (world Z=67).
         const x=-3+k*6+(rnd()-.5)*3,z=side*(lowSouth?83+rnd()*5:39+rnd()*22)
@@ -1405,23 +1410,17 @@ function complexCamp(land,offset,solid){
 
 // Moonlight cinema. The numbered home lots on the opposite sidewalk stay intact.
 function cinema(land,offset,solid){
-  const hall=group(land,CINEMA_X,0,0),velvet='#8c203b',ink='#242139',trim='!#ffcb78'
+  const hall=group(land,CINEMA_X,0,CINEMA_Z-19),velvet='#8c203b',ink='#242139',trim='!#ffcb78'
   build(hall,b=>{
     b(0,0,19,9.6,.16,12.5,ink)
     b(0,.09,18.75,2.38,.03,12.6,velvet)
     b(0,5.63,19,9.64,.26,12.6,ink)
-    b(0,5.82,CINEMA_ROOF_Z,CINEMA_ROOF_WIDTH,.17,CINEMA_ROOF_DEPTH,snow)
+    b(0,5.82,19,CINEMA_ROOF_WIDTH,.17,CINEMA_ROOF_DEPTH,snow)
     b(0,3.54,13,9.4,1.42,.34,velvet)
     b(0,4.81,13,9.4,1.14,.36,ink)
-    b(0,4.25,12.47,9.7,.26,1.57,gold)
-    b(0,4.43,12.47,9.78,.13,1.64,snow)
-    for(let i=-13;i<=13;i++)b(i*.34,4.24,11.65,.14,.14,.09,trim)
     for(const s of [-1,1]){
       b(s*4.68,2.77,19,.3,5.54,12.39,ink)
       b(s*3.35,1.48,13,2.72,2.96,.4,wood)
-      b(s*3.35,1.57,12.76,1.86,2.1,.09,gold)
-      b(s*3.35,1.57,12.69,1.68,1.92,.08,'#12505d')
-      for(let j=0;j<7;j++)b(s*3.35,1.58,12.6,.94,.13,.09,trim,j*Math.PI/7)
       b(s*1.1,.12,18.75,.06,.02,12.6,gold)
       for(let i=0;i<6;i++){
         const z=14+i*1.95
@@ -1432,6 +1431,97 @@ function cinema(land,offset,solid){
       }
     }
   })
+  const facade=group(hall,0,0,19)
+  const goldTrim=trim,wall=ink
+  build(facade,b=>{
+    // Stepped marquee with a pixel crescent and two backlit illustrated posters.
+    for(let i=0;i<4;i++){
+      const w=10.7-i*1.94
+      b(0,5.63+i*.37,-6.35,w,.41,.43,velvet)
+      b(0,5.83+i*.37,-6.6,w,.08,.12,goldTrim)
+    }
+    for(let i=-6;i<=6;i++)for(let j=-6;j<=6;j++){
+      if(i*i+j*j<=37&&(i-2)**2+(j-2)**2>26)b(i*.128,6.53+j*.128,-6.76,.13,.13,.09,'!#fff3bf')
+    }
+    b(0,4.63,-7.68,4.34,1.16,.19,velvet)
+    b(0,5.25,-7.68,4.48,.11,.28,snow)
+    b(0,3.84,-6.98,9.4,.35,1.84,velvet)
+    b(0,4.04,-6.98,9.52,.08,1.93,snow)
+    for(let i=-17;i<=17;i++)b(i*.26,3.83,-7.93,.126,.126,.1,i%2?goldTrim:'!#fff4c5')
+    // Inlaid forecourt, carpet, brass rope barriers and two snow gardens.
+    b(0,.015,-10.24,28.5,.105,7.76,'#59617d')
+    for(let i=-9;i<=9;i++){
+      b(i*1.5,.076,-10.24,1.46,.026,7.72,i%2?'#717796':'#696f8b')
+      for(const z of [-13,-7.56])b(i*1.5,.102,z,.32,.028,.32,cream,0,.785)
+    }
+    b(0,.12,-10.26,2.88,.06,7.72,velvet)
+    for(const s of [-1,1]){
+      b(s*1.3,.156,-10.26,.054,.025,7.68,gold)
+      for(let j=0;j<4;j++){
+        const z=-7.12-j*1.26
+        b(s*1.68,.56,z,.088,.92,.088,gold)
+        b(s*1.68,1.05,z,.16,.16,.16,goldTrim)
+        b(s*1.68,.18,z,.32,.12,.32,dark)
+        if(j<3)for(let k=0;k<7;k++)b(s*1.68,.91-.206*Math.sin(k*Math.PI/6),z-k*.21,.084,.09,.24,red)
+      }
+      for(const x of [5.9,13]){
+        b(s*x,.36,-9.58,1.68,.62,1.66,wood)
+        b(s*x,.72,-9.58,1.75,.16,1.73,snow)
+        pine(b,s*x,-9.58,x===13?5.3:3.54)
+        for(let i=0;i<14;i++){
+          const a=i*Math.PI/7
+          b(s*x+.84*Math.sin(a),.55,-9.58+.84*Math.cos(a),.11,.12,.11,i%2?goldTrim:'!#ed4551')
+        }
+      }
+      for(const x of [3.5,11.67]){
+        b(s*x,1.53,-14.48,.13,2.95,.13,dark)
+        b(s*x,2.97,-14.48,.68,.125,.68,gold)
+        b(s*x,3.08,-14.48,.76,.12,.76,snow)
+        b(s*x,2.59,-14.48,.38,.62,.38,'!#ffdc91')
+        b(s*x,2.25,-14.48,.52,.1,.52,dark)
+        b(s*x,.31,-14.48,.4,.5,.4,dark)
+      }
+      // A film strip wraps each pilaster.
+      for(let n=0;n<12;n++)b(s*4.94,.32+n*.424,-6.77,.13,.19,.05,n%3?cream:goldTrim)
+    }
+    for(const s of [-1,1]){
+      for(const x of [1.52,4.94]){
+        b(s*x,2.74,-6.51,.44,5.48,.43,'#245360')
+        for(const dx of [-.14,.14])b(s*x+dx,2.81,-6.76,.047,5.35,.048,goldTrim)
+      }
+      const u=s*3.25
+      b(u,1.99,-6.45,2.21,2.83,.16,goldTrim)
+      b(u,1.99,-6.55,2.06,2.68,.08,s<0?'#21546a':'#612148')
+      for(let j=-3;j<=3;j++)b(u+j*.114,2.59,-6.62,.117,.12*(7-Math.abs(j)),.05,s<0?'!#fbd582':'!#f44862')
+      for(let j=-8;j<=8;j++){
+        const h=.5+.72*Math.abs(Math.sin(j*.36+s))
+        b(u+j*.114,.69+h/2,-6.62,.116,h,.06,'#13263b')
+        b(u+j*.114,.69+h,-6.65,.116,.083,.04,snow)
+      }
+      // Festival stalls and illuminated trees frame the street.
+      pine(b,s*6.5,-3.1,6)
+      pine(b,s*13,-3,4.6)
+      b(s*9.7,1.39,-4.3,4.35,2.8,3.5,'#78374a')
+      b(s*9.7,1.68,-6.08,3.78,1.41,.09,'!#ffba73')
+      for(let k=-4;k<=4;k++){
+        b(s*9.7+k*.48,2.8,-5,.49,.32,4.19,k%2?cream:velvet)
+        if(k%2===0)b(s*9.7+k*.43,1.69,-6.17,.084,1.51,.1,wood)
+      }
+      b(s*9.7,3.02,-5,4.5,.14,4.25,snow)
+      b(s*9.7,.92,-6.28,4,.14,.61,wood)
+      for(let j=0;j<18;j++){
+        const a=j/17
+        b(s*(5+8*a),4.94-1.51*Math.sin(Math.PI*a),-6.8,.17,.18,.12,j%2?'!#ff5875':goldTrim)
+      }
+    }
+  })
+  for(const s of [-1,1]){
+    for(const x of [5.9,13])solid(CINEMA_X+s*x-offset,CINEMA_Z-9.58,1.72,1.72)
+    for(const x of [3.5,11.67])solid(CINEMA_X+s*x-offset,CINEMA_Z-14.48,.42,.42)
+    solid(CINEMA_X+s*1.68-offset,CINEMA_Z-9,.14,3.96)
+    solid(CINEMA_X+s*9.7-offset,CINEMA_Z-6.28,4,.61)
+    solid(CINEMA_X+s*3.35-offset,CINEMA_Z-6,2.72,.4)
+  }
   const screen=group(hall)
   screen.userData.action='cinema'
   build(screen,b=>{
@@ -1443,7 +1533,7 @@ function cinema(land,offset,solid){
     for(let i=-6;i<=6;i++)b(i*.67,5.18,24.47,.69,.49+.009*i*i,.32,velvet)
   })
   for(const s of [-1,1])for(const z of [15.7,18.35,21]){
-    solid(CINEMA_X-offset+s*2.6,z,2.78,1)
+    solid(CINEMA_X-offset+s*2.6,CINEMA_Z-19+z,2.78,1)
     build(screen,b=>{
       for(let j=-1;j<=1;j++){
         const x=s*2.6+j*.92
@@ -1453,6 +1543,273 @@ function cinema(land,offset,solid){
         b(x,1.34,z-.39,.74,.07,.19,gold)
         for(const a of [-1,1])b(x+a*.42,.65,z,.087,.22,.79,wood)
       }
+    })
+  }
+}
+
+function festivalPaths(root){
+  build(root,b=>{
+    for(const [gate,to,half] of [[CINEMA_GATE,CINEMA_X,1.85],[ARENA_GATE,ANAR_CENTER.x,.94]]){
+      const direction=Math.sign(to-gate)
+      for(const s of [-1,1]){
+        b(gate+s*(half+.08),1.81,13,.12,3.62,.12,wood)
+        b(gate+s*(half+.08),3.75,13,.24,.31,.24,'!#ffc862')
+        b(gate+s*.94,1.43,39,.1,2.86,.1,wood)
+      }
+      b(gate,3.67,13,Math.max(3,half*2+.38),.1,.38,snow)
+      b(gate,.022,25,half*2,.09,26,'#62778b')
+      b((to+gate)/2,.023,37,Math.abs(to-gate),.092,4,'#62778b')
+      for(let j=0;j<24;j++)for(const s of [-1,1])
+        b(gate+s*(half-.13),.082,12.8+j,.105,.034,.8,j%4?cream:'!#ffd078')
+      for(let i=0;i<Math.abs(to-gate)-2;i+=4){
+        const x=gate+direction*i
+        for(const z of [35.16,38.84])b(x,.083,z,3.75,.034,.12,cream)
+        if(i%12===0){
+          b(x,1.3,34.72,.12,2.6,.12,wood)
+          lamp(b,x,2.34,34.72,.2)
+        }
+        for(const s of [-1,1])b(x,.083,37+s*.21,.76,.04,.11,gold,0,s*direction*.68)
+      }
+    }
+  })
+}
+
+
+function scoreBoard(root,sign){
+  const board=sign(0,4.35,12.45,'',root)
+  board.rotation.y=Math.PI
+  board.scale.set(6.2,12,1)
+  const tex=board.material[4].map
+  tex.image.width=960
+  tex.image.height=492
+  const c=tex.image.getContext('2d')
+  c.direction='rtl';c.textAlign='center';c.textBaseline='middle'
+  let previousGame,previousStage,previousActor,previousBest,last
+  return (game,actor,now,best)=>{
+    const stage=!game?'انارقاپی':now<game.start?'ثبت‌نام':now<game.end?'جدول زنده':'نتیجهٔ نهایی'
+    if(game===previousGame&&stage===previousStage&&actor===previousActor&&best===previousBest)return
+    previousGame=game;previousStage=stage;previousActor=actor;previousBest=best
+    const key=stage+actor+best+JSON.stringify(game?.players.map(p=>[p.name,p.score,p.actor]))
+    if(key===last)return
+    last=key
+    c.fillStyle='#101f32';c.fillRect(0,0,960,492)
+    c.fillStyle='#8d2447';c.fillRect(0,0,960,99)
+    const label=(text,x,y,size,color,w)=>{
+      c.fillStyle=color;c.font=size+'px title';c.fillText(text,x,y,w)
+    }
+    label(stage+'  •  جام انار',636,49,56,'#ffe0a0',565)
+    label('رکورد من  '+best.toLocaleString('fa'),164,48,42,'#acfbe3',298)
+    if(!game){
+      label('از کنار تابلو وارد شو',480,198,66,'#fff2d7',880)
+      label('انار قرمز  ۱     •     انار طلایی  ۳',480,311,51,'#ffcd78',850)
+      label('۹۰ ثانیه تا قهرمانی',480,405,43,'#88f1cf',840)
+    }else anarRanks(game.players).forEach((p,i)=>{
+      const wide=game.players.length<=4
+      const w=wide?936:465,h=wide&&game.players.length<=2?138:76
+      const x=wide?12:i<4?480:8,y=318-(Math.min(4,game.players.length)*(h+8))/2+(i%4)*(h+8)
+      const middle=y+h/2,margin=wide?89:46,size=Math.round(h*.58)
+      if(i===0||i===4){
+        label('رتبه',x+w-margin,127,33,'#ffcf70',margin*1.95)
+        label('بازیکن',x+w/2,127,33,'#bef1ed',w-4*margin)
+        label('امتیاز',x+margin,127,33,'#ffcf70',margin*1.95)
+      }
+      c.fillStyle=p.actor===actor?'#176054':i%2?'#192d43':'#24364e'
+      c.fillRect(x,y,w,h)
+      c.fillStyle=p.rank===1?'#ffce63':'#7195ac'
+      c.fillRect(x+w-8,y,8,h)
+      label(p.rank.toLocaleString('fa'),x+w-margin,middle,size,p.rank===1?'#ffce63':'#b5d8e4',margin*1.6)
+      label(p.name,x+w/2,middle,size,'#fff6e4',w-4*margin)
+      label(p.score.toLocaleString('fa'),x+margin,middle,size,'#ffd478',margin*1.8)
+    })
+    tex.needsUpdate=true
+  }
+}
+
+function stadium(root,sign){
+  const arena=group(root,ANAR_CENTER.x,0,ANAR_CENTER.z)
+  const court=group(arena)
+  const scale=ARENA_RADIUS/12
+  court.scale.set(scale,1,scale)
+  const paint=scoreBoard(court,sign)
+  build(court,b=>{
+    const mint='!#89f3cf',amber='!#ffd788',wine='#922749'
+    b(0,.015,0,24.5,.12,24.5,'#215162')
+    for(let i=-5;i<=5;i++)b(i*2,.08,0,1.98,.025,23.8,i%2?'#2d646d':'#306c71')
+    for(const r of [3.85,9,11.4]){
+      const n=r<5?48:104
+      for(let i=0;i<n;i++){
+        const a=i*2*Math.PI/n
+        b(r*Math.sin(a),.102,r*Math.cos(a),r*6.1/n,.02,.114,i%4?cream:amber,0,a)
+      }
+    }
+    for(const p of ANAR_SPOTS)b((p.x-ANAR_CENTER.x)/scale,.11,(p.z-ANAR_CENTER.z)/scale,1.25,.048,1.25,wine,0,.785)
+    for(const s of [-1,1]){
+      b(s*5.38,3.56,12.57,.34,7.12,.35,wood)
+      b(0,4.35+s*2.76,12.48,11.12,.18,.32,amber)
+      for(let j=0;j<4;j++){
+        b(s*(13+j),.5+j*.69,0,1,1,24,'#51364c')
+        for(let k=-5;k<=5;k++)b(s*(13+j),1+j*.69,k*2,.93,.21,1.83,(j+k)%2?wine:'#cf674e')
+      }
+      for(let i=-3;i<=3;i++){
+        if(s===1)pine(b,i*4,17+Math.abs(i%2),6+Math.abs(i))
+        if(i===0)continue
+        b(s*12.4,2,4*i,.19,4,.19,wood)
+        b(s*12.4,4,4*i,.36,.56,.36,amber)
+        b(s*12.4,3.01,4*i,.09,1.19,.84,i%2?wine:'#258573')
+      }
+      b(s*7.8,.51,-12.34,9.1,.98,.36,wine)
+      b(s*7.8,1,-12.34,9.12,.13,.42,amber)
+      b(s*3.15,2,-12.35,.43,4,.45,wood)
+      b(s*3.15,4.23,-12.35,.49,.59,.48,mint)
+      for(const z of [-10,10]){
+        b(s*16.8,4.4,z,.29,8.8,.29,wood)
+        for(let k=-2;k<=2;k++)for(let h=0;h<2;h++)b(s*16.8,8.54+h*.52,z+k*.52,.4,.44,.44,'!#fff5ce')
+      }
+    }
+    b(0,3.92,-12.35,6.58,.32,.52,wine)
+  })
+  build(arena,b=>{
+    for(const post of ANAR_POSTS){
+      const x=post.x-ANAR_CENTER.x,z=post.z-ANAR_CENTER.z
+      const badge=sign(x,1.7,z,'انارقاپی',arena)
+      badge.rotation.y=Math.PI
+      badge.userData.action='anarRace'
+      b(x,.76,z,.14,1.5,.14,wood)
+    }
+  })
+  const archSign=sign(0,3.96,-12.68,'ورزشگاه انارقاپی',court)
+  archSign.userData.action='anarRace'
+  archSign.rotation.y=Math.PI
+  archSign.scale.set(2.42,2.2,1)
+  return paint
+}
+
+function drawClock(ctx,seconds){
+  ctx.direction='rtl';ctx.textAlign='center';ctx.textBaseline='middle'
+  const ink=ctx.createLinearGradient(0,0,0,288)
+  ink.addColorStop(0,'#34182f');ink.addColorStop(1,'#111d33')
+  ctx.fillStyle=ink;ctx.fillRect(0,0,900,288)
+  ctx.fillStyle='#ffe39e';ctx.font='65px title'
+  ctx.fillText(seconds?'تا شب یلدا':'یلدا مبارک',450,44)
+  for(const x of [166,734]){
+    ctx.fillStyle='#da9c52';ctx.fillRect(x-107,40,214,4)
+    for(const dx of [-126,126]){
+      ctx.save();ctx.translate(x+dx,42);ctx.rotate(Math.PI/4)
+      ctx.fillStyle='#83debd';ctx.fillRect(-9,-9,18,18);ctx.restore()
+    }
+  }
+  if(!seconds){
+    ctx.fillStyle='#b4f3d8';ctx.font='86px title'
+    ctx.fillText('بلندترین شب سال کنار هم',450,183,795)
+    return
+  }
+  yaldaClock(seconds).forEach((value,i)=>{
+    const x=777-i*218
+    ctx.beginPath()
+    ctx.moveTo(x-101,266);ctx.lineTo(x-101,142)
+    ctx.quadraticCurveTo(x-101,86,x,78)
+    ctx.quadraticCurveTo(x+101,86,x+101,142)
+    ctx.lineTo(x+101,266);ctx.closePath()
+    ctx.fillStyle=i%2?'#8e2140':'#124c53';ctx.fill()
+    ctx.lineWidth=4;ctx.strokeStyle='#d5a862';ctx.stroke()
+    ctx.fillStyle='#fff1cb';ctx.font='107px title'
+    ctx.fillText(value.toLocaleString('fa',{minimumIntegerDigits:2}),x,151,176)
+    ctx.font='55px title';ctx.fillStyle='#c6ffed'
+    ctx.fillText(['روز','ساعت','دقیقه','ثانیه'][i],x,228)
+  })
+}
+
+export function anarField(root,sign){
+  const games=group(root)
+  const paint=stadium(games,sign)
+  const board=sign(20,8.35,19.92,'',root)
+  board.rotation.y=Math.PI
+  board.scale.set(5.52,6.33,1)
+  const map=board.material[4].map,ctx=map.image.getContext('2d')
+  map.image.width=900;map.image.height=288
+  const lights=group(root)
+  build(root,b=>{
+    for(const side of [-1,1]){
+      b(20+side*2.61,5.96,20.05,.17,3.2,.17,wood)
+      for(const y of [4.6,6,7.23])b(20+side*2.61,y,20.05,.26,.12,.26,gold)
+      b(20+side*4.66,8.35,19.92,.17,3.04,.18,wood)
+      b(20,8.35+side*1.46,19.92,9.48,.13,.23,gold)
+      b(20+side*4.98,9.76,19.95,.78,.18,.23,wood)
+      lamp(b,20+side*5.18,8.52,19.95,1.02)
+      for(let j=0;j<5;j++){
+        b(20+side*(.44+j*.9),9.99-j*.044,19.93,.92,.16,.26,snow)
+        b(20+side*(.44+j*.9),9.86-j*.044,19.93,.92,.13,.25,red)
+      }
+    }
+  })
+  build(lights,b=>{
+    for(let j=0;j<23;j++){
+      const a=j*Math.PI/22
+      b(20+4.87*Math.cos(a),8.36+1.91*Math.sin(a),19.92,.11,.16,.11,j%2?'!#ff3658':'!#ffed82')
+    }
+  })
+  const fruit=ANAR_SPOTS.map(pos=>{
+    const item=raceFruit(games)
+    item.position.set(pos.x,.6,pos.z)
+    return item
+  })
+  const baskets=ANAR_BASKETS.map(pos=>{
+    const basket=group(games,pos.x,.13,pos.z)
+    build(basket,b=>{
+      b(0,.1,0,.42,.2,.42,wood)
+      for(const s of [-1,1])for(let i=0;i<3;i++){
+        const w=.43+i*.045,y=.18+i*.06,color=i===1?red:gold
+        b(s*w/2,y,0,.055,.06,w,color);b(0,y,s*w/2,w,.06,.055,color)
+      }
+    })
+    const ring=group(basket)
+    build(ring,b=>{for(let i=0;i<12;i++)b(.38*Math.sin(i*Math.PI/6),.04,.38*Math.cos(i*Math.PI/6),.1,.04,.1,'!#66ffcd')})
+    const tag=sign(0,.89,0,'',basket)
+    tag.scale.setScalar(.94)
+    const drop=raceFruit(basket)
+    drop.scale.setScalar(.82)
+    return {basket,tag,ring,drop}
+  })
+  let lastSecond
+  return (now,game,actor,camera,still,best,inside)=>{
+    games.visible=!inside
+    const seconds=yaldaSeconds(now)
+    if(lastSecond!==seconds){
+      lastSecond=seconds
+      drawClock(ctx,seconds)
+      map.needsUpdate=true
+    }
+    paint(game,actor,now,best)
+    lights.visible=seconds===0
+    const active=game&&now>=game.start&&now<game.end
+    fruit.forEach((item,i)=>{
+      const f=game?.fruit[i]
+      displayFruit(item,active&&f&&!f.owner&&now>=f.ready?f.value:0)
+      if(item.visible){
+        item.position.y=.87+(still?0:.075*Math.sin(now*.004+i))
+        item.rotation.y=still?0:now*.0018
+        item.scale.setScalar(f.value===3?1.32:1)
+      }
+    })
+    baskets.forEach(({basket,tag,ring,drop},i)=>{
+      const p=game?.players[i]
+      basket.visible=!!p
+      if(!p)return
+      const mine=p.actor===actor
+      ring.visible=mine
+      const title=mine?'سبد من · '+p.name:p.name
+      if(tag.name!==title){
+        tag.name=title
+        const tex=tag.material[4].map,c=tex.image.getContext('2d')
+        c.setTransform(1,0,0,1,0,0)
+        c.fillStyle=mine?'#106253':'#431d33';c.fillRect(0,0,480,128)
+        c.font='65px title';c.fillStyle='#fff0cd';c.fillText(title,240,64,455)
+        tex.needsUpdate=true
+      }
+      tag.rotation.y=Math.atan2(camera.position.x-root.position.x-basket.position.x,camera.position.z-basket.position.z)
+      const t=p.drop?Math.min(1,Math.max(0,(now-p.drop.at)/900)):1
+      displayFruit(drop,p.drop?.value)
+      drop.position.y=.32+(still?0:1-t*t)
     })
   }
 }

@@ -561,3 +561,43 @@ export function servingHand(scene,camera){
     mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true
   }
 }
+
+// Both the field and the avatars use the same two instanced fruit models.
+export function raceFruit(parent){
+  const root=group(parent)
+  for(const rare of [false,true])build(group(root),b=>{
+    const skin=rare?'!#ffb515':'#df163c',light=rare?'!#fff597':'!#ff7281'
+    b(0,0,0,.27,.25,.27,skin)
+    b(0,0,0,.31,.16,.19,skin);b(0,0,0,.18,.16,.31,skin)
+    b(0,-.12,0,.18,.06,.18,rare?'!#ff9323':'#931834')
+    for(const s of [-1,1]){
+      b(s*.045,.154,0,.044,.08,.066,skin,s*-.38)
+      b(.06,.056,s*.143,.043,.065,.028,light)
+    }
+    b(0,.15,.035,.038,.068,.035,skin)
+    b(-.092,.147,0,.102,.034,.077,'#459657',-.38)
+    if(rare)for(const s of [-1,1]){
+      b(.222*s,.09*s,0,.11,.025,.025,light)
+      b(.222*s,.09*s,0,.025,.13,.025,light)
+    }
+  })
+  root.traverse(o=>{if(o.isMesh)o.raycast=()=>{}})
+  root.visible=false
+  return root
+}
+export function displayFruit(root,value){
+  root.visible=!!value
+  root.children[0].visible=value===1
+  root.children[1].visible=value===3
+}
+export function carryFruit(model,value){
+  if(!value&&!model.anarProp)return
+  const arm=model.limbs.find(l=>l.arm&&l.s===1).limb
+  if(!model.anarProp){
+    model.anarProp=raceFruit(arm)
+    model.anarProp.position.set(0,-.57,.14)
+    model.anarProp.scale.setScalar(.78)
+  }
+  displayFruit(model.anarProp,value)
+  if(value)arm.rotation.x=-1.24
+}

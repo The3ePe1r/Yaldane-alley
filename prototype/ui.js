@@ -1,3 +1,5 @@
+import {setAnarRound} from './room.js'
+import {nearAnarSign as nearSign,ANAR_SIGN,ANAR_SPOTS,ANAR_BASKETS,ANAR_CENTER,anarDistance,anarRanks,yaldaClock,yaldaSeconds} from './city.js'
 import {TRACKS,createCampMusic} from './camp-music.js'
 import {campWalkable,EMOTES} from './street.js'
 import {youtubeId} from './mayor.js'
@@ -595,6 +597,7 @@ function openLibrary(id){
 async function use(kind){
   if(!state||dialog.open)return
   const [type,id]=kind.split(':')
+  if(type==='anarRace'){document.dispatchEvent(new Event('anarAction'));return}
   if(type==='cinema')return openCinema()
   if(type==='entry'||type==='walkEntry'){
     const target=Number(id)
@@ -839,11 +842,11 @@ async function visit(destination){
     if(state.home!==state.actor)return
   }
   const target=Number(destination)
-  if(destination!=='home'&&destination!=='square'&&destination!=='community'&&(!Number.isSafeInteger(target)||!state.homes[target])){
+  if(destination!=='home'&&destination!=='cinema'&&destination!=='arena'&&destination!=='square'&&destination!=='community'&&(!Number.isSafeInteger(target)||!state.homes[target])){
     $('#routeNote').textContent='پلاک پیدا نشد.'
     return
   }
-  if(!travel(destination==='community'?'community':destination==='square'?'square':destination==='home'||target===state.actor?'home':String(target))){
+  if(!travel(destination==='cinema'||destination==='arena'?destination:destination==='community'?'community':destination==='square'?'square':destination==='home'||target===state.actor?'home':String(target))){
     $('#routeNote').textContent='مقصد پیدا نشد یا هنوز مشغول کاری هستی.'
     return
   }
@@ -852,6 +855,8 @@ async function visit(destination){
   $('#start').click()
 }
 $('#squareRoute').onclick=()=>visit('square')
+$('#arenaRoute').onclick=()=>visit('arena')
+$('#cinemaRoute').onclick=()=>visit('cinema')
 $('#communityRoute').onclick=()=>visit('community')
 $('#homeRoute').onclick=()=>visit('home')
 $('#insideHomeRoute').onclick=async()=>{
@@ -890,6 +895,7 @@ function taxiChoices(){
   return [{id:'home',name:'خانهٔ من',detail:'پلاک '+state.actor,icon:'house',quick:true},
     {id:'square',name:'میدان انار',detail:'مرکز کوچه',icon:'map-pin',quick:true},
     {id:'community',name:'خانهٔ انار',detail:'خانهٔ همگانی · سه تراز',icon:'users-round',quick:true},
+    {id:'arena',name:'انارقاپی',detail:'گذر ورزشگاه · کنار خانهٔ انار',icon:'map-pin',quick:true},
     {id:'cinema',name:'سینما مهتاب',detail:'انتهای غربی کوچه · بعد از کمپ',icon:'film',quick:true},
     ...CAMPS.map(c=>({id:'camp:'+c.id,name:c.name,detail:'دورهمی یلدایی',icon:'tent-tree',quick:true})),
     ...Object.entries(state.homes).filter(([id])=>Number(id)!==Number(state.actor)).map(([id,name])=>({id,name,detail:'پلاک '+id,icon:'map-pin-house'}))]
@@ -931,7 +937,12 @@ function renderTaxiDestinations(){
     button.type='button';button.dataset.destination=c.id;button.className='taxi-destination'
     icon.className='taxi-dest-icon';icon.innerHTML=lucideIcons[c.icon]||lucideIcons.house;icon.setAttribute('aria-hidden','true')
     text.className='taxi-dest-copy';name.textContent=c.name;meta.textContent=c.detail;text.append(name,meta)
-    button.append(icon,text);button.onclick=()=>{taxiSelection=c;refreshTaxiSelection()}
+    button.append(icon,text)
+    button.onclick=()=>{
+      taxiSelection=c
+      refreshTaxiSelection()
+      if(matchMedia('(max-width:540px)').matches)phone.querySelector('.taxi-route-panel').scrollIntoView({block:'nearest'})
+    }
     return button
   }
   for(const c of choices.filter(c=>c.quick))quick.append(card(c))
@@ -947,6 +958,7 @@ $('#taxiPhoneButton').onclick=()=>{
   taxiSelection=null;phoneSearch.value=''
   renderTaxiDestinations()
   unlockForUI();phone.showModal()
+  phone.querySelector('.taxi-body').scrollTop=0
 }
 phoneSearch.oninput=renderTaxiDestinations
 $('#taxiConfirm').onclick=()=>{
@@ -1032,6 +1044,108 @@ setInterval(()=>{
 
 if(hosted){
   let active=false,busy=false,last=0,chat=null,jump=false,lastChat=-Infinity,scope=null,lastSent=-Infinity,lastPosition=null
+  // Commands ride the serialized presence loop. IDs identify a particular spawn,
+  // so a delayed retry cannot collect its replacement or score the next fruit.
+  let race=null,confirmedAt=0,pendingRace=null,lastResult=null,record=0,recordActor=null
+  const raceHud=$('#anarHud'),raceAct=$('#anarAct'),fa=n=>n.toLocaleString('fa')
+  function direction(pos,target){
+    const angle=Math.atan2(target.x-pos.x,target.z-pos.z)-pos.yaw-Math.PI
+    return ['↑','↖','←','↙','↓','↘','→','↗'][(Math.round(angle*4/Math.PI)%8+8)%8]
+  }
+  function raceCommand(pos,now){
+    if(!pos||pos.seated||pendingRace||state?.mayorPowers?.invisible)return null
+    const me=race?.players.find(p=>p.actor===state.actor)
+    if(!race||now<race.start)return !me&&nearSign(pos)&&(!race||race.players.length<ANAR_BASKETS.length)?{type:'join'}:null
+    if(!me||now>=race.end)return null
+    if(me.held)return anarDistance(pos,ANAR_BASKETS[me.seat])<=.72?
+      {type:'deliver',round:race.id,id:me.held.id,seat:me.seat}:null
+    const index=ANAR_SPOTS.map((point,i)=>({i,d:anarDistance(pos,point)}))
+      .filter(({i,d})=>d<=.72&&!race.fruit[i].owner&&race.fruit[i].ready<=now)
+      .sort((a,b)=>a.d-b.d)[0]?.i
+    return index==null?null:{type:'pick',round:race.id,id:race.fruit[index].id}
+  }
+  function queueRace(){
+    if(!state||pendingRace||delivery.placing||document.querySelector('dialog[open]'))return
+    const cmd=raceCommand(outsidePosition(),townNow())
+    if(!cmd)return
+    if(packed)packSnow(false)
+    pendingRace={cmd,at:Date.now()}
+    presence()
+  }
+  document.addEventListener('anarAction',queueRace)
+  raceAct.onclick=queueRace
+  raceAct.onpointerdown=e=>{if(e.pointerType==='touch'){e.preventDefault();queueRace()}}
+  const rankPanel=$('#rankPanel'),rankRows=$('#rankRows')
+  let lastRanks=''
+  function renderRanks(scores){
+    rankPanel.hidden=!scores.length
+    if(!scores.length)rankPanel.open=false
+    if(!rankPanel.open)return
+    const signature=JSON.stringify(scores.map(p=>[p.actor,p.name,p.score]))
+    if(lastRanks===signature)return
+    lastRanks=signature
+    rankRows.replaceChildren(...scores.map(p=>{
+      const row=document.createElement('li')
+      row.classList.toggle('mine',p.actor===state.actor)
+      for(const value of [fa(p.rank),p.name,fa(p.score)]){
+        const cell=document.createElement('bdi')
+        cell.textContent=value
+        row.append(cell)
+      }
+      return row
+    }))
+  }
+  function refreshRace(){
+    const pos=outsidePosition(),now=townNow()
+    const near=state&&pos&&!pos.seated&&!delivery.placing&&anarDistance(pos,ANAR_CENTER)<23
+    raceHud.hidden=!near
+    raceAct.hidden=true
+    if(!near){rankPanel.open=false;return}
+    if(recordActor!==state.actor){
+      recordActor=state.actor;record=0
+      try{record=Number(localStorage.getItem('anar-best-'+recordActor))||0}catch{}
+    }
+    // Keep the scoreboard in view when looking towards the back of the pitch.
+    raceHud.classList.toggle('racing',!!race)
+    const scores=race?anarRanks(race.players):[]
+    const me=scores.find(p=>p.actor===state.actor)
+    const cmd=raceCommand(pos,now)
+    renderRanks(scores)
+    raceHud.classList.toggle('anar-guide',!race&&!nearSign(pos))
+    let title='انارقاپی',hint=direction(pos,ANAR_SIGN)+' به سمت تابلو'
+    if(race&&now>=race.end){
+      const winners=scores.filter(p=>p.rank===1)
+      title=scores.length===1?'پایان دور · '+fa(scores[0].score)+' امتیاز':(winners.length>1?'رتبهٔ اول مشترک · ':'برنده · ')+winners.map(p=>p.name).join(' و ')
+      if(me&&confirmedAt>=race.end&&lastResult!==race.id){
+        record=Math.max(record,me.score)
+        try{localStorage.setItem('anar-best-'+state.actor,String(record))}catch{}
+        lastResult=race.id
+      }
+      hint=me?'رتبهٔ تو '+fa(me.rank)+' · '+fa(me.score)+' امتیاز · رکورد '+fa(record):'نتیجهٔ کامل در جدول رتبه‌ها'
+    }else if(race&&now>=race.start){
+      const seconds=Math.ceil((race.end-now)/1000)
+      title=fa(Math.floor(seconds/60))+'∶'+(seconds%60).toLocaleString('fa',{minimumIntegerDigits:2})+' · '+(me?fa(me.score)+' امتیاز':'تماشاچی')
+      if(!me)hint='برای دور بعد بمان · '+scores[0].name+' با '+fa(scores[0].score)+' امتیاز'
+      else if(me.held)hint=(me.held.value===3?'طلایی · ۳ امتیاز':'انار · ۱ امتیاز')+' · سبد من '+direction(pos,ANAR_BASKETS[me.seat])+' '+fa(Math.ceil(anarDistance(pos,ANAR_BASKETS[me.seat])))+' متر'
+      else {
+        const target=ANAR_SPOTS.filter((_,i)=>!race.fruit[i].owner&&race.fruit[i].ready<=now)
+          .sort((a,b)=>anarDistance(pos,a)-anarDistance(pos,b))[0]
+        hint=target?'انار '+direction(pos,target)+' · '+fa(Math.ceil(anarDistance(pos,target)))+' متر · طلایی ۳ امتیاز':'منتظر انار بعدی باش'
+      }
+    }else if(race){
+      title='شروع در '+fa(Math.ceil((race.start-now)/1000))+' ثانیه · '+fa(scores.length)+' نفر'
+      hint=me?'سبد سبز مال توست · طلایی ۳ امتیاز':scores.length===ANAR_BASKETS.length?'این دور پر شده':'برای شرکت کنار تابلو بیا'
+    }else if(nearSign(pos))hint='۹۰ ثانیه · عادی ۱، طلایی ۳ امتیاز'
+    if(state.mayorPowers?.invisible)hint='برای بازی از حالت نامرئی خارج شو'
+    setAnarRound(race,record)
+    $('#anarTitle').textContent=title
+    $('#anarHint').textContent=pendingRace?'در انتظار تأیید…':hint
+    if(cmd){
+      raceAct.hidden=false
+      raceAct.textContent=({join:'ورود به انارقاپی',pick:'برداشتن انار',deliver:'تحویل به سبد'})[cmd.type]+(touch?'':' · E')
+    }
+  }
+  setInterval(refreshRace,120)
   const seen=new Set()
   const chatPanel=$('#chatPanel'),chatList=$('#chatList'),chatInput=$('#chatInput'),chatSend=$('#chatSend'),chatStatus=$('#chatStatus'),chatBadge=$('#chatUnread')
   let history=[],historyAll=false,unread=0,historyKey=null,historySaved=true
@@ -1313,7 +1427,7 @@ if(hosted){
       clearStreet()
       if(!active)return
     }
-    if(performance.now()-lastSent<450)return
+    if(!pendingRace&&performance.now()-lastSent<450)return
     busy=true;lastSent=performance.now();lastPosition=location
     active=!!location
     if(chat&&Date.now()-chat.started>12000)abandonChat('ارسال تأیید نشد؛ دوباره امتحان کن.')
@@ -1323,13 +1437,22 @@ if(hosted){
     const sentSnow=outdoors?pendingSnow:null
     if(pendingPair&&(pendingPair.loc!==current||Date.now()-pendingPair.started>10000))pendingPair=null
     const sentPair=pendingPair
+    if(pendingRace&&(!outdoors||Date.now()-pendingRace.at>4000))pendingRace=null
+    const sentRace=pendingRace
     const invisible=outdoors&&state?.mayorPowers?.invisible===true
     if(invisible)voice.stop()
     else if(location)voice.listen()
     const packet=location?{...location,...voice.data(),chat:sent?.text||'',...(sent?{chatId:sent.id}:{}),jump:outdoors&&jump,...(sentEmote?{emote:sentEmote.kind}:{}),...(sentSnow?{snowball:sentSnow}:{}),...(sentPair?{[sentPair.type]:sentPair.data}:{})}:{leave:true}
     jump=false
     try{
+      if(sentRace)packet.anar=sentRace.cmd
       const data=await api('presence',packet)
+      if(sentRace===pendingRace)pendingRace=null
+      race=data.anar??null
+      confirmedAt=data.anarTime||0
+      if(data.anarTime)syncTime(data.anarTime)
+      setAnarRound(race,record)
+      refreshRace()
       last=Date.now()
       if(sentEmote===pendingEmote)pendingEmote=null
       if(sentSnow===pendingSnow)pendingSnow=null
@@ -1351,6 +1474,8 @@ if(hosted){
       }
       if(sentPair&&pendingPair===sentPair&&data.pairAck?.id===sentPair.data.id){pendingPair=null;note(data.pairAck.ok?(sentPair.type==='pairInvite'?'درخواست ارسال شد.':data.pairAck.accepted?'درخواست پذیرفته شد.':'درخواست رد شد.'):'درخواست معتبر نیست یا دوستت از محدوده خارج شده.')}
       updatePairUI(data)
+      if(race&&townNow()<race.end)for(const peer of data.players)
+        peer.anarValue=race.players.find(p=>p.actor===peer.actor)?.held?.value
       showNeighbors(data.players,data.taxis||[])
       voice.update(state.actor,data.players)
       if(outdoors)for(const player of data.players)for(const shot of player.snowballs||[]){
@@ -1406,7 +1531,7 @@ if(hosted){
   // One request at a time; faster movement snapshots without piling up requests.
   setInterval(()=>{
     const pos=state&&presencePosition(state.home),moving=pos&&lastPosition&&(pos.home!==lastPosition.home||pos.communityFloor!==lastPosition.communityFloor||Math.hypot(pos.x-lastPosition.x,pos.z-lastPosition.z)>.15||Math.abs(pos.yaw-lastPosition.yaw)>.12||pos.taxi?.phase!==lastPosition.taxi?.phase)
-    const interval=chat||pendingEmote||pendingSnow||pendingPair||jump?450:(moving||nearbyPeers.length)?(transport?.ready()?700:900):1500
+    const interval=chat||pendingEmote||pendingSnow||pendingPair||pendingRace||jump?450:(moving||nearbyPeers.length)?(transport?.ready()?700:900):1500
     if(performance.now()-lastSent>=interval)presence()
   },250)
   window.addEventListener('online',()=>{transport?.reconnecting();if(!creating)sync();presence()})
@@ -1479,3 +1604,24 @@ window.addEventListener('message',e=>{
 })
 let playerSeekAt=0
 dialog.addEventListener('close',()=>{if(!dialog.open){$('#screening')?.replaceChildren();screening=''}})
+
+// A compact second readout remains legible even when the tower is out of frame.
+const festivalTime=$('#festivalTime')
+let displayedSeconds
+setInterval(()=>{
+  const p=state&&outsidePosition()
+  festivalTime.hidden=!p||Math.hypot(p.x-20,p.z-12)>11||p.seated||delivery.placing
+  if(festivalTime.hidden)return
+  const seconds=yaldaSeconds(townNow())
+  if(seconds===displayedSeconds)return
+  displayedSeconds=seconds
+  festivalTime.classList.toggle('celebrate',seconds===0)
+  if(!seconds){festivalTime.textContent='یلدا مبارک';return}
+  const units=['روز','ساعت','دقیقه','ثانیه']
+  festivalTime.replaceChildren(...yaldaClock(seconds).map((value,i)=>{
+    const part=document.createElement('div'),digits=document.createElement('bdi')
+    digits.textContent=value.toLocaleString('fa',{minimumIntegerDigits:2})
+    part.append(digits,units[i])
+    return part
+  }))
+},250)

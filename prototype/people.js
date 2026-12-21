@@ -368,6 +368,7 @@ export function crowd(scene,camera,discard,taxiPose=()=>null,currentOffset=()=>0
       p.home=info.home??null
       const track=remoteSnapshot(p.track,info,now)
       if(!track)continue
+      p.anarValue=info.anarValue
       p.track=track
       if(fresh||!track.duration){const pos=remotePosition(track,now);p.root.position.set(pos.x-(p.home==null?offset:0),0,pos.z)}
       if(!fresh&&info.jump&&info.jump!==p.jump)p.air=.66
@@ -480,6 +481,7 @@ export function crowd(scene,camera,discard,taxiPose=()=>null,currentOffset=()=>0
           limb.rotation.x=-.3
         }
       }
+      carryFruit(p,p.anarValue)
       if(p.friend){
         p.friend.pet.visible=!passenger&&dist<19
         p.friend.pet.rotation.y=body.rotation.y
@@ -575,3 +577,5 @@ export function outfitPicker(person,show,save){
     box.remove()
   },{once:true})
 }
+
+import {carryFruit} from './models.js'

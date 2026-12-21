@@ -1,18 +1,17 @@
 import * as T from './three.module.js'
 import {mayorMotion} from './mayor.js'
 export const touch=matchMedia('(pointer:coarse)').matches
-export const prefs={view:1,speed:1,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,quality:touch?.74:1,sound:true,remoteSteps:true}
+export const prefs={jumpSize:64,view:1,speed:1,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,quality:touch?.74:1,sound:true,remoteSteps:true}
 try{Object.assign(prefs,JSON.parse(localStorage.getItem('winter-prefs')))}catch{}
 const panel=document.querySelector('#menu')
 const portrait=matchMedia('(pointer:coarse) and (orientation:portrait)')
-// The text-chat modal is usable in portrait; movement remains blocked by modal().
-export function paused(){return (portrait.matches&&!document.querySelector('#chatPanel[open]'))||!panel.hidden}
+export function paused(){return !panel.hidden}
 // A fast dialog close can precede the browser's pointerlockchange event.
 let releasing=false
 const photoActive=()=>!!document.querySelector('#photoMode:not([hidden])')
 // Each action has its own physical keyboard code (works with Persian layouts).
 export const shortcutButtons=Object.freeze({KeyZ:'#homeEdit',F2:'#cycleView',
-  Space:'#jump',KeyT:'#chat',KeyV:'#voice',KeyB:'#emote',KeyF:'#snowball',
+  Space:'#jump',Backquote:'#rankPanel summary',KeyT:'#chat',KeyV:'#voice',KeyB:'#emote',KeyF:'#snowball',
   KeyI:'#bag',KeyM:'#taxiPhoneButton',KeyK:'#taxiBoard',KeyJ:'#taxiExit',KeyX:'#taxiCancel'
 })
 export const shortcutTargets=Object.freeze({KeyG:'shop',KeyL:'post',KeyR:'box',KeyQ:'shelf',KeyO:'door',KeyU:'window'})
@@ -36,8 +35,7 @@ export function controls(canvas,camera,delivery,hit,free,ground=()=>0){
     keys.clear();velocity.setScalar(0)
   }
   function orient(){
-    panel.inert=portrait.matches
-    if(portrait.matches){clear();document.dispatchEvent(new Event('quiet'))}
+    clear()
   }
   portrait.addEventListener('change',orient)
   orient()
@@ -96,7 +94,67 @@ export function controls(canvas,camera,delivery,hit,free,ground=()=>0){
       panel.scrollTop=panel.querySelector('article').scrollTop=0
     })
   }
+  // Drag the controls within the thumb area, away from chat and the action button.
+  // Store relative positions so a different viewport can use the same layout.
+  const jumpDialog=document.querySelector('#jumpEditor')
+  const zone=document.querySelector('#jumpZone'),handle=document.querySelector('#jumpHandle')
+  handle.append(document.querySelector('#jump svg').cloneNode(true))
+  for(const id of ['emote','snowball']){
+    const icon=document.querySelector('#'+id+' svg').cloneNode(true)
+    icon.setAttribute('class',id)
+    zone.append(icon)
+  }
+  const clampUnit=v=>Math.max(0,Math.min(1,v))
+  let drag=null,draft
+  function positionJump({jumpX,jumpY,jumpInset}){
+    root.style.setProperty('--jump-u',Number.isFinite(jumpX)?clampUnit(jumpX):jumpInset ? .85 : .18)
+    root.style.setProperty('--jump-v',Number.isFinite(jumpY)?clampUnit(jumpY):.14)
+  }
+  document.querySelector('#editJump').onclick=()=>{
+    draft={...prefs}
+    jumpDialog.showModal()
+  }
+  handle.onpointerdown=e=>{
+    if(drag||e.button!==0)return
+    e.preventDefault()
+    const r=handle.getBoundingClientRect()
+    drag={id:e.pointerId,x:r.right-e.clientX,y:r.bottom-e.clientY}
+    handle.setPointerCapture(e.pointerId)
+  }
+  handle.onpointermove=e=>{
+    if(drag?.id!==e.pointerId)return
+    const r=zone.getBoundingClientRect()
+    draft.jumpX=clampUnit((r.right-e.clientX-drag.x)/Math.max(1,r.width-handle.offsetWidth))
+    draft.jumpY=clampUnit((r.bottom-e.clientY-drag.y)/Math.max(1,r.height-handle.offsetHeight))
+    positionJump(draft)
+  }
+  handle.onlostpointercapture=()=>{drag=null}
+  handle.onkeydown=e=>{
+    const delta={ArrowLeft:[.1,0],ArrowRight:[-.1,0],ArrowUp:[0,.1],ArrowDown:[0,-.1]}[e.key]
+    if(!delta)return
+    e.preventDefault()
+    draft.jumpX=clampUnit(Number(root.style.getPropertyValue('--jump-u'))+delta[0])
+    draft.jumpY=clampUnit(Number(root.style.getPropertyValue('--jump-v'))+delta[1])
+    positionJump(draft)
+  }
+  document.querySelector('#jumpDefault').onclick=()=>{
+    draft={jumpX:.18,jumpY:.14}
+    positionJump(draft)
+  }
+  document.querySelector('#jumpSave').onclick=()=>{
+    prefs.jumpX=draft.jumpX
+    prefs.jumpY=draft.jumpY
+    try{localStorage.setItem('winter-prefs',JSON.stringify(prefs))}catch{}
+    jumpDialog.close()
+  }
+  document.querySelector('#jumpCancel').onclick=()=>jumpDialog.close()
+  jumpDialog.onclose=()=>{drag=null;positionJump(prefs)}
+  positionJump(prefs)
   function describeQuality(){
+    const size=Math.min(80,Math.max(52,Number(prefs.jumpSize)||64))
+    root.style.setProperty('--jump-size',size+'px')
+    document.querySelector('#jumpSize').textContent=size.toLocaleString('fa')
+
     document.querySelector('#sensitivity').textContent=Math.round(prefs.speed*100).toLocaleString('fa')+'٪'
     document.querySelector('#qualityName').textContent=prefs.quality<.7?'سبک':prefs.quality<.85?'متعادل':'بالا'
   }
@@ -138,10 +196,12 @@ export function controls(canvas,camera,delivery,hit,free,ground=()=>0){
   jumpButton.onpointerdown=e=>{
     if(e.button!==0)return
     e.preventDefault()
+    jumpButton.setPointerCapture(e.pointerId)
     jump()
   }
   // Preserve keyboard, assistive technology and programmatic .click().
   // Physical pointers already jumped on pointerdown.
+  jumpButton.oncontextmenu=e=>e.preventDefault()
   jumpButton.onclick=e=>{if(e.detail===0)jump()}
   window.onkeydown=e=>{
     if(photoActive()||modal()||paused())return
@@ -154,6 +214,7 @@ export function controls(canvas,camera,delivery,hit,free,ground=()=>0){
       return
     }
     if(['Escape','KeyP'].includes(e.code))return pause()
+    if(e.code==='Backquote'&&!document.querySelector('#anarHud:not([hidden]) #rankPanel:not([hidden])'))return
     if(Object.hasOwn(shortcutButtons,e.code)){
       e.preventDefault()
       if(!e.repeat){
@@ -187,7 +248,8 @@ export function controls(canvas,camera,delivery,hit,free,ground=()=>0){
     const x=e.clientX-r.left-r.width/2,z=e.clientY-r.top-r.height/2
     const l=Math.max(42,Math.hypot(x,z))
     dx=x/l;dz=z/l
-    stick.style.transform='translate('+dx*38+'px,'+dz*38+'px)'
+    const reach=Math.max(0,(r.width-stick.offsetWidth)/2)
+    stick.style.transform='translate('+dx*reach+'px,'+dz*reach+'px)'
   }
   pad.onpointerdown=e=>{
     if(walking!=null||e.button!==0||photoActive()||paused()||modal()||delivery.placing)return
@@ -236,6 +298,8 @@ export function controls(canvas,camera,delivery,hit,free,ground=()=>0){
   }
   const pressed=k=>Number(keys.has(k))
   return dt=>{
+    const unavailable=!!(camera.userData.taxiRide||camera.userData.seat)
+    if(jumpButton.disabled!==unavailable)jumpButton.disabled=unavailable
     if(photoActive()||paused()||modal()||delivery.placing){clear();return}
     const p=camera.position
     look((pressed('ArrowRight')-pressed('ArrowLeft'))*dt*2,(pressed('ArrowDown')-pressed('ArrowUp'))*dt)
@@ -258,7 +322,9 @@ export function controls(canvas,camera,delivery,hit,free,ground=()=>0){
       return
     }
     const powers=ground()>0||p.z>12.24&&camera.userData.communityInside?null:mayorMotion(p,camera.userData.mayorPowers)
-    v.clampLength(0,1).multiplyScalar((p.z>4.5?5:2.6)*(powers?.speed||1)).applyAxisAngle(new T.Vector3(0,1,0),camera.rotation.y)
+    const flying=powers?.fly&&!camera.userData.inRace
+    const pace=camera.userData.inRace?(camera.userData.anarValue?.8:1):powers?.speed||1
+    v.clampLength(0,1).multiplyScalar((p.z>4.5?5:2.6)*pace).applyAxisAngle(new T.Vector3(0,1,0),camera.rotation.y)
     velocity.lerp(v,1-Math.exp(-dt*(v.lengthSq()?10:16)))
     const stride=velocity.length()*dt
     const startX=p.x,startZ=p.z,previous=phase
@@ -275,8 +341,8 @@ export function controls(canvas,camera,delivery,hit,free,ground=()=>0){
       document.dispatchEvent(new CustomEvent('gameSound',{detail:surface}))
     }
     air=Math.max(0,air-dt)
-    p.y=powers?.fly?powers.altitude:ground()+1.59+6*air*(.66-air)*(powers?.jump||1)+(prefs.motion?.009*Math.min(3,velocity.length())*Math.sin(phase*2):0)
-    if(powers?.fly)air=0
+    p.y=flying?powers.altitude:ground()+1.59+6*air*(.66-air)*(powers?.jump||1)+(prefs.motion?.009*Math.min(3,velocity.length())*Math.sin(phase*2):0)
+    if(flying)air=0
     if(document.pointerLockElement)delivery.aim(innerWidth/2,innerHeight/2)
   }
 }

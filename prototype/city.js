@@ -233,3 +233,26 @@ export function taxiPreview(from,to,min,max){
   const route=taxiRoute(from,to)
   return {from,to,distance:route.length,seconds:Math.ceil(route.length/10),points:route.points}
 }
+
+// Anarqapi uses world coordinates, independent of the current house origin.
+export const YALDA_AT=Date.parse('2026-12-21T18:00:00+03:30')
+export const yaldaSeconds=now=>Math.max(0,Math.ceil((YALDA_AT-now)/1000))
+import {ANAR_CENTER,ARENA_RADIUS} from './street.js'
+export {ANAR_CENTER}
+export const ANAR_SIGN={x:ANAR_CENTER.x,z:ANAR_CENTER.z-ARENA_RADIUS+1}
+export function yaldaClock(seconds){
+  return [Math.floor(seconds/86400),Math.floor(seconds/3600)%24,Math.floor(seconds/60)%60,seconds%60]
+}
+export const anarDistance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
+// The two physical placards share an approach lane and the same server check.
+export const ANAR_POSTS=[-1.74,1.74].map(dx=>({x:ANAR_SIGN.x+dx,z:ANAR_SIGN.z}))
+export const nearAnarSign=pos=>anarDistance(pos,ANAR_SIGN)<=2.1||ANAR_POSTS.some(p=>anarDistance(pos,p)<=1.55)
+export const ANAR_SPOTS=[[-3,-3],[3,-3],[-3,3],[3,3]].map(([x,z])=>({x:ANAR_CENTER.x+x,z:ANAR_CENTER.z+z}))
+export const ANAR_BASKETS=Array.from({length:8},(_,n)=>{
+  const angle=(n+.5)*Math.PI/4
+  return {x:ANAR_CENTER.x+12*Math.sin(angle),z:ANAR_CENTER.z+12*Math.cos(angle)}
+})
+export function anarRanks(players){
+  const sorted=[...players].sort((a,b)=>b.score-a.score)
+  return sorted.map(p=>({...p,rank:1+sorted.findIndex(q=>q.score===p.score)}))
+}

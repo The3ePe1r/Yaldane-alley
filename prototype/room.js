@@ -1,3 +1,7 @@
+import {raceFruit,displayFruit,carryFruit} from './models.js'
+import {anarField} from './village.js'
+import {ANAR_CENTER,ANAR_SIGN} from './city.js'
+import {CINEMA_GATE,CINEMA_Z,ARENA_GATE,festivalPath,arenaWalkable} from './street.js'
 import {servingHand} from './models.js'
 import {mist} from './effects.js'
 import {ticker,tehranSun} from './tehran.js'
@@ -220,6 +224,16 @@ function moveWoods(dt,still){
   }
 }
 const tiles=new Map(),horizon=new Map(),oppositeHomes=new Map(),windowYards=new Map()
+let paintRace,round=null,personalBest=0
+export function setAnarRound(value,best){round=value;personalBest=best}
+function raceMotion(){
+  const self=camera.userData,now=townNow()
+  const playing=round&&now>=round.start&&now<round.end&&!seated()&&!southRoom&&
+    arenaWalkable(camera.position.x+offset,camera.position.z)&&
+    round.players.find(p=>p.actor===localStyle?.actor)
+  self.inRace=!!playing
+  self.anarValue=playing?.held?.value
+}
 let weather,offset=0,market=20,exteriorObstacleStart=0
 const exteriorMarkers=[]
 const built=new Map(),vents=[]
@@ -270,8 +284,8 @@ function neighborhood(data){
   publicLayouts=data.homeLayouts||{}
   layout=street({...data,twoSided:true})
   // The camp stays reachable even when few accounts have registered.
-  layout.left=Math.min(layout.left,CINEMA_X/10)
-  layout.right=Math.max(layout.right,8)
+  layout.left=Math.min(layout.left,CINEMA_X/10-2)
+  layout.right=Math.max(layout.right,ANAR_CENTER.x/10+2)
   if(previousHome!==layout.home)guestEntered=false
   setSouthRoom(previousHome==null?activeOnSouth()&&camera.position.z<3.35:southRoom&&activeOnSouth())
   showShelfDecor(guestDecor,layout.home!==data.actor?publicDecor[layout.home]:[])
@@ -292,13 +306,24 @@ function neighborhood(data){
       tea.addCampCup(x+.27-offset,y+.016,z+.9,1)
     }
     for(const cup of COMMUNITY_TEA)tea.addCampCup(cup.x-offset,cup.y,cup.z,cup.side)
-    for(const [y,z,title] of [[3.48,12.76,'سینما مهتاب'],[2.62,24.51,'برای تماشا بزن']]){
-      const marker=worldGroup(CINEMA_X-offset,y,z)
-      exteriorMarkers.push(marker)
+    const field=worldGroup(-offset,0,0)
+    exteriorMarkers.push(field)
+    paintRace=anarField(field,sign)
+    for(const [x,y,z,title,scale] of [
+      [CINEMA_X,4.64,CINEMA_Z-7.84,'سینما مهتاب',2.45],
+      [CINEMA_X,2.62,CINEMA_Z+5.51,'برای تماشا بزن',1.65],
+      [CINEMA_X-9.7,2.84,CINEMA_Z-7.22,'بوفهٔ مهتاب',1.62],
+      [CINEMA_X+9.7,2.84,CINEMA_Z-7.22,'گیشهٔ سینما',1.62],
+      [CINEMA_GATE,3.3,13,'گذر سینما مهتاب',1.9],
+      [ARENA_GATE,3.3,13,'گذر انارقاپی',1.56],
+      [CINEMA_GATE,2.8,39,'سینما مهتاب  →',1.8],
+      [ARENA_GATE,2.8,39,'←  انارقاپی',1.8]
+    ]){
+      const marker=group(x,y,z,weather.festival)
       marker.rotation.y=Math.PI
       const titleBoard=sign(0,0,0,title,marker)
-      titleBoard.scale.set(1.65,1.35,1)
-      if(z>20)titleBoard.userData.action='cinema'
+      titleBoard.scale.set(scale,scale*.91,1)
+      if(z>CINEMA_Z)titleBoard.userData.action='cinema'
     }
     const hallSign=worldGroup(COMMUNITY.x-offset,3.56,14.99);exteriorMarkers.push(hallSign)
     hallSign.rotation.y=Math.PI;sign(0,0,0,'خانهٔ انار',hallSign).scale.set(2.05,1.5,1)
@@ -497,6 +522,8 @@ fragments.count=powder.count=0
 scene.add(fragments)
 const snowHand=group(0,0,0),heldSnow=new T.Mesh(snowGeometry,snowMaterial)
 const palmLayer=group(0,0,0)
+const heldFruit=raceFruit(palmLayer)
+heldFruit.scale.setScalar(.78)
 const palm=servingHand(palmLayer,camera)
 heldSnow.position.y=.083
 snowHand.add(heldSnow)
@@ -609,6 +636,18 @@ function directions(tile,at){
     for(const dir of [-1,1])b(.922*side,2.77+dir*.077,4.63,.25,.07,.05,cream,dir*side*-.78)
   })
   sign(-.244*side,2.77,4.63,'میدان انار',board).scale.x=.92
+  const gate=at<2?CINEMA_GATE:ARENA_GATE
+  const dx=gate-(at*10+2.2)
+  if(Math.abs(dx)<63){
+    const place=at<2?'سینما مهتاب':'انارقاپی'
+    const panel=sign(0,2.16,4.63,place,board)
+    panel.scale.x=1.36
+    build(board,b=>{
+      const dir=Math.sign(dx)
+      b(.89*dir,2.16,4.7,.32,.055,.04,gold)
+      for(const s of [-1,1])b(.99*dir,2.16+s*.055,4.7,.18,.05,.04,gold,-s*dir*.78)
+    })
+  }
 }
 function stream(force=false){
   if(!layout)return
@@ -626,7 +665,7 @@ function stream(force=false){
   }
   for(const at of distant)if(!horizon.has(at)){
     const tile=worldGroup(at*10-offset,0,0),open=openSky(at)
-    const skyline=scenery(tile,at,open)
+    const skyline=scenery(tile,at,open,at>=-14&&at<=-6||at>=7&&at<=17)
     revealScenery(skyline,'skyline',at,2.4,.74)
     horizon.set(at,{tile,open})
   }
@@ -768,7 +807,8 @@ export function snowStage(){return buildState.until>Date.now()+serverOffset?buil
 export function campActivity(action){return weather?.campActivity?.(action,camera.position)??false}
 function destinationX(place){
   if(!layout)return null
-  if(place==='cinema')return CINEMA_X
+  if(place==='cinema')return CINEMA_GATE
+  if(place==='arena')return ARENA_GATE
   if(place==='square')return 20
   if(place==='community')return COMMUNITY.x
   if(place==='home')return layout.origin*10
@@ -783,7 +823,7 @@ export function taxiQuote(place){
   let reason=''
   if(taxi.active())reason='یک تاکسی هنوز در حال انجام سفر است.'
   else if(camera.position.z<3.35)reason='برای درخواست، اول از خانه بیرون بیا.'
-  else if(camera.position.z>12.24&&(campWalkable(from,camera.position.z)||cinemaWalkable(from,camera.position.z)||communityArea(from,camera.position.z)))reason='به خیابان اصلی برگرد.'
+  else if(camera.position.z>12.24&&(festivalPath(from,camera.position.z)||arenaWalkable(from,camera.position.z)||campWalkable(from,camera.position.z)||cinemaWalkable(from,camera.position.z)||communityArea(from,camera.position.z)))reason='به خیابان اصلی برگرد.'
   else if(camera.userData.mayorPowers?.fly||camera.userData.mayorPowers?.invisible)reason='برای تاکسی اول پرواز یا حالت نامرئی رو خاموش کن.'
   else if(seated()||table.busy||tea.busy||delivery.placing)reason='اول کار فعلی را تمام کن و بلند شو.'
   else if(place!=null&&!preview)reason='مقصد در دسترس نیست.'
@@ -800,7 +840,8 @@ export function taxiInfo(){return taxi.info()}
 export function travel(place){
   if(!layout||table.busy||tea.busy||delivery.placing)return false
   const slot=layout.plates.get(place)
-  if(place!=='square'&&place!=='community'&&place!=='home'&&slot==null)return false
+  const venue=place==='arena'||place==='cinema'
+  if(!venue&&place!=='square'&&place!=='community'&&place!=='home'&&slot==null)return false
   communityLevel=0
   delete camera.userData.seat
   pendingCampSeat=null
@@ -808,6 +849,12 @@ export function travel(place){
   const square=place==='square'
   const targetHome=layout.addresses.get(String(place==='home'?layout.actor:place))
   setSouthRoom(false)
+  if(venue){
+    camera.position.set((place==='arena'?ANAR_SIGN.x:CINEMA_X)-offset,1.59,place==='arena'?ANAR_SIGN.z-1.9:CINEMA_Z-14.75)
+    camera.rotation.set(place==='arena'?.05:.18,Math.PI,0,'YXZ')
+    stream()
+    return true
+  }
   camera.position.set(square?market:place==='community'?COMMUNITY.x-offset:place==='home'?layout.origin*10-offset:slot*10-offset,1.59,square?8:place==='community'?12:7)
   camera.rotation.set(.05,square||place==='community'||targetHome?.side==='south'?Math.PI:0,0,'YXZ')
   stream()
@@ -948,6 +995,10 @@ export function communityGoFloor(floor){if(!communityLiftAvailable()||!Number.is
 const ray=new T.Raycaster()
 function hit(x,y,expected){
   if(camera.userData.taxiRide)return
+  if(!expected&&!delivery.placing&&document.querySelector('#anarAct')?.hidden===false){
+    canvas.dispatchEvent(new CustomEvent('use',{detail:'anarRace'}))
+    return
+  }
   if(expected==='door'&&ownDoorAccess()){canvas.dispatchEvent(new CustomEvent('use',{detail:'door'}));return}
   const action=delivery.aim(x,y)
   if(delivery.placing || (windowOpen && action)){
@@ -1049,10 +1100,10 @@ function free(x,z,mayorMove=false){
     if(customBlocked(x,z))return false
     return !obstacles.some(([a,b,w,d],i)=>i<exteriorObstacleStart&&Math.abs(x-a)<w&&Math.abs(z-b)<d)
   }
-  if(communityLevel>0||z>12.24&&(communityArea(worldX,z)||communityInterior(camera.position.x+offset,camera.position.z)))return communityWalkable(worldX,z,communityLevel,!!camera.userData.mayorPowers)
+  if(communityLevel>0||z>12.24&&!(Math.abs(worldX-ARENA_GATE)<=.94&&z<30)&&(communityArea(worldX,z)||communityInterior(camera.position.x+offset,camera.position.z)))return communityWalkable(worldX,z,communityLevel,!!camera.userData.mayorPowers)
   if(powers&&camera.position.z>=3.35){
-    if((powers.fly||powers.noclip)&&z<3.35)return false
-    if((powers.noclip||powers.fly&&camera.position.y>3)&&layout&&x>=woods[0].root.position.x+.5&&x<=woods[1].root.position.x-.5&&outdoorWalkable(x+offset,z))return true
+    if((powers.fly&&!camera.userData.inRace||powers.noclip)&&z<3.35)return false
+    if((powers.noclip||powers.fly&&!camera.userData.inRace&&camera.position.y>3)&&layout&&x>=woods[0].root.position.x+.5&&x<=woods[1].root.position.x-.5&&outdoorWalkable(x+offset,z))return true
   }
   if(layout&&camera.position.z>=3.35&&z<3.35){
     const at=Math.round((x+offset)/10),home=layout.homes.get(at)
@@ -1077,7 +1128,7 @@ function free(x,z,mayorMove=false){
   const post=Math.round(worldX/10)
   if(post!==2&&(post-2)%3===0&&Math.abs(worldX-post*10-2.2)<.26&&Math.abs(z-4.52)<.26)return false
   if(layout&&(x<woods[0].root.position.x+.5||x>woods[1].root.position.x-.5))return false
-  if(z>12.24&&(cinemaWalkable(worldX,z)||campWalkable(worldX,z)))return !obstacles.some(([a,b,w,d])=>Math.abs(x-a)<w&&Math.abs(z-b)<d)
+  if(z>12.24&&(arenaWalkable(worldX,z)||festivalPath(worldX,z)||cinemaWalkable(worldX,z)||campWalkable(worldX,z)))return !obstacles.some(([a,b,w,d])=>Math.abs(x-a)<w&&Math.abs(z-b)<d)
   if(Math.abs(worldX)>75&&Math.abs(Math.abs(worldX)%10-5)<.65&&(Math.abs(z-4.24)<.45||z>11.1))return false
   if(z>(Math.abs(x-market)<9.36?19.39:12.24))return false
   const passage=doorOpen||guestExitDoor()
@@ -1253,6 +1304,7 @@ function renderPlayerView(dt,still){
   model.body.position.y=sit?-.15:0
   model.head.rotation.x=-camera.rotation.x*.48
   for(const {limb,arm,s} of model.limbs)limb.rotation.x=sit?(arm?-.31:-1.35):s*(arm?1:-1)*.52*stride*Math.sin(model.phase)
+  carryFruit(model,camera.userData.anarValue)
   if(playCamera.aspect!==camera.aspect){playCamera.aspect=camera.aspect;playCamera.updateProjectionMatrix()}
   // Pull in instantly at a wall, then ease back when the path clears.
   viewDistance=reset||still||observer?pose.distance:Math.min(pose.distance,T.MathUtils.damp(viewDistance,pose.distance,9,dt))
@@ -1284,6 +1336,7 @@ renderer.setAnimationLoop(now=>{
   const ms=elapsed
   moveWoods(dt,still)
   camera.userData.communityInside=communityArea(camera.position.x+offset,camera.position.z)&&camera.position.z>12.24
+  raceMotion()
   advance(dt)
   if(!paused()&&!document.hidden)taxi.tick(dt,still)
   if(layout&&!roomIsOwn()){
@@ -1305,6 +1358,9 @@ renderer.setAnimationLoop(now=>{
   for(const [at,house] of built)if(house.remoteDoor)house.remoteDoor.rotation.y=ease(house.remoteDoor.rotation.y,layout.homes.get(at)?.open?-Math.PI/2:0)
   panes.forEach((p,i)=>p.rotation.y=ease(p.rotation.y,windowOpen?(i?1:-1)*1.48:0))
   const realNow=townNow(),sun=updateDaylight(realNow)
+  const inside=southRoom||camera.position.z<3.35
+  if(weather)weather.festival.visible=!inside
+  paintRace?.(realNow,round,localStyle?.actor,camera,still,personalBest,inside)
   sky(camera.position,still?0:ms*.001,sun)
   delivery.animate(now,still,windowOpen)
   const time=readClock(realNow)
@@ -1315,8 +1371,16 @@ renderer.setAnimationLoop(now=>{
   weather?.(weatherPos,still?0:ms*.001,time,table.fire.on,townView,realNow,sun.night,southRoom)
   clock.value=still?0:ms*.001
   activeView=camera
+  heldFruit.visible=false
   if(photoSession)renderGroupPhoto()
   else if(!renderPlayerView(dt,still)){
+    if(camera.userData.anarValue&&!table.busy&&!tea.busy){
+      snowHand.visible=false
+      displayFruit(heldFruit,camera.userData.anarValue)
+      heldFruit.position.set(.235,-.19,-.63).applyQuaternion(camera.quaternion).add(camera.position)
+      heldFruit.quaternion.copy(camera.quaternion)
+      palm(heldFruit,1,.6,.072,1.35)
+    }
     drawWorld(prefs.quality)
     if(!tea.busy&&!table.busy)delivery.overlay(renderer)
   }

@@ -7,7 +7,7 @@ import {createHash,randomUUID} from 'node:crypto'
 import {isMayor,normalizePowers,publicTown,playerBlock,mayorPrivate,mayorCommand,mayorPublicMap} from '../mayor.js'
 
 const key='village-v1.json'
-const release=Date.parse('2026-12-21T18:00:00+03:30')
+import {YALDA_AT as release} from '../city.js'
 
 // Username moderation is server-side and independent of chat.
 const nameRules=/^[\p{L}\p{M}\p{N} ‌_-]{1,20}$/u
@@ -305,7 +305,7 @@ export function createHandler({read=get,write=put,wait=delay}={}){
       const world=file?await new Response(file.stream).json():[]
       const now=Date.now()
       const nearby=player&&updatePresence(world,player,input,now)
-      const result=player?(nearby&&{save:nearby.save,data:{players:nearby.players,taxis:nearby.taxis,...(nearby.chatAck?{chatAck:nearby.chatAck}:{}),...(nearby.pairAck?{pairAck:nearby.pairAck}:{}),...(nearby.selfPair?{selfPair:nearby.selfPair}:{}),...(input.campSeat!=null?{campSeat:nearby.campSeat}: {})}}):
+      const result=player?(nearby&&{save:nearby.save,data:{players:nearby.players,taxis:nearby.taxis,...(input.anar||nearby.anar?{anar:nearby.anar??null,anarTime:now}:{}),...(nearby.chatAck?{chatAck:nearby.chatAck}:{}),...(nearby.pairAck?{pairAck:nearby.pairAck}:{}),...(nearby.selfPair?{selfPair:nearby.selfPair}:{}),...(input.campSeat!=null?{campSeat:nearby.campSeat}: {})}}):
         change(world,hash,input.action,input,now>=release,now,{insideOwn:indoorActor!==null&&indoorActor===input.home})
       if(!result)return res.status(input.action==='mayorStatus'||input.action==='mayorCommand'?403:409).json({})
       if(result.data.code==='TOWN_BLOCKED')return res.status(403).json(result.data)

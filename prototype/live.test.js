@@ -429,7 +429,7 @@ test('PWA installs with standard icons and uses network-only game assets',async(
   const manifest=JSON.parse(read('./app.webmanifest'))
   assert.equal(manifest.display,'standalone')
   assert.ok(manifest.display_override.includes('fullscreen'))
-  assert.equal(manifest.orientation,'landscape')
+  assert.equal(manifest.orientation,'any')
   const icons=JSON.parse(read('./pwa-icons.json'))
   for(const size of [192,512]){
     assert.ok(manifest.icons.some(i=>i.sizes===size+'x'+size&&i.src==='/icon-'+size+'.png'))
@@ -619,7 +619,7 @@ test('extended roads meet the original village without gaps on either side',asyn
 test('streamed village produces detailed deterministic geometry on both sides',async()=>{
   const {readFileSync}=await import('node:fs')
   const {runInNewContext}=await import('node:vm')
-  const {roadSamples,ROAD_STEP,CAMP_AREA,CINEMA_X}=await import('./street.js')
+  const {roadSamples,ROAD_STEP,CAMP_AREA,CINEMA_X,CINEMA_Z,CINEMA_GATE}=await import('./street.js')
   const {COMMUNITY}=await import('./community.js')
   const source=readFileSync(new URL('./village.js',import.meta.url),'utf8')
   const draws=[]
@@ -627,7 +627,7 @@ test('streamed village produces detailed deterministic geometry on both sides',a
   const build=(root,draw)=>draw((...args)=>draws.push(args))
   const noop=()=>{}
   const colors=Object.fromEntries(['wood','dark','blue','gold','cream','red','snow'].map(k=>[k,k]))
-  const context={...colors,roadSamples,ROAD_STEP,CAMP_AREA,CINEMA_X,COMMUNITY,group,build,jewel:noop,lamp:noop,arch:noop,vase:noop,present:noop,parcel:noop,envelope:noop}
+  const context={...colors,roadSamples,ROAD_STEP,CAMP_AREA,CINEMA_X,CINEMA_Z,CINEMA_GATE,COMMUNITY,group,build,jewel:noop,lamp:noop,arch:noop,vase:noop,present:noop,parcel:noop,envelope:noop}
   runInNewContext(source.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'\nthis.generate={extension,scenery,southWindowYard}',context)
   function generate(kind,slot,open){
     draws.length=0
@@ -1173,16 +1173,16 @@ test('only scenery at the far streaming edge rises and the ground stays fixed',a
 test('opposite decorative façades use the same distant reveal with no duplicate fixed houses',async()=>{
   const {readFileSync}=await import('node:fs')
   const {runInNewContext}=await import('node:vm')
-  const {CINEMA_X,CAMP_AREA}=await import('./street.js')
+  const {CINEMA_X,CINEMA_GATE,CAMP_AREA}=await import('./street.js')
   const {communityPlot}=await import('./community.js')
   const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
   const v=read('./village.js'),r=read('./room.js')
-  const ctx={CINEMA_X,CAMP_AREA,communityPlot}
+  const ctx={CINEMA_X,CINEMA_GATE,CAMP_AREA,communityPlot}
   const a=v.indexOf('export function oppositeFacadeSlots'),b=v.indexOf('export function oppositeFacade(',a)
   runInNewContext(v.slice(a,b).replace('export ','')+'\nthis.slots=oppositeFacadeSlots',ctx)
   const town=Array.from(ctx.slots(0,-12,12))
   assert.ok(town.includes(-9)&&town.includes(9)&&town.includes(0))
-  assert.ok(!town.includes(CINEMA_X/10)&&!town.includes(CAMP_AREA.entryX/10)&&!town.includes(2))
+  assert.ok(!town.includes(CINEMA_GATE/10)&&!town.includes(CAMP_AREA.entryX/10)&&!town.includes(2))
   assert.ok(!Array.from(ctx.slots(0,-7,7)).includes(9))
   assert.ok(Array.from(ctx.slots(-15,-35,7)).includes(-24))
   assert.match(r,/revealScenery\(facade,'opposite-house',at,1.55,.68\)/)
@@ -1227,7 +1227,7 @@ test('two-sided house placements shorten the street without renumbering or using
 test('south-room crossing uses the physical door and leaves guest authorization intact',async()=>{
   const {readFileSync}=await import('node:fs')
   const {runInNewContext}=await import('node:vm')
-  const {street,southRoomPose,southHouseApron,doorwayPassage,houseDoorNearby,ownDoorNearby,CAMP_AREA,cinemaWalkable,campWalkable,outdoorWalkable}=await import('./street.js')
+  const {street,southRoomPose,southHouseApron,doorwayPassage,houseDoorNearby,ownDoorNearby,CAMP_AREA,ARENA_GATE,festivalPath,arenaWalkable,cinemaWalkable,campWalkable,outdoorWalkable}=await import('./street.js')
   const source=readFileSync(new URL('./room.js',import.meta.url),'utf8')
   const functions=[
     source.slice(source.indexOf('export function ownDoorAccess'),source.indexOf('const door=group')).replace(/export function /g,'function '),
@@ -1237,7 +1237,7 @@ test('south-room crossing uses the physical door and leaves guest authorization 
   const camera={position:{x:0,y:1.59,z:12.46,set(x,y,z){Object.assign(this,{x,y,z})}},rotation:{y:Math.PI},userData:{}}
   const data={twoSided:true,live:true,actor:102,home:102,homes:{101:'A',102:'B'},themes:{},doors:{101:false,102:true}}
   const ctx={camera,layout:street(data),offset:0,southRoom:false,doorOpen:true,guestEntered:false,communityLevel:0,
-    southRoomPose,southHouseApron,doorwayPassage,houseDoorNearby,ownDoorNearby,CAMP_AREA,cinemaWalkable,campWalkable,outdoorWalkable,
+    southRoomPose,southHouseApron,doorwayPassage,houseDoorNearby,ownDoorNearby,CAMP_AREA,ARENA_GATE,festivalPath,arenaWalkable,cinemaWalkable,campWalkable,outdoorWalkable,
     communityArea:()=>false,communityInterior:()=>false,customBlocked:()=>false,obstacles:[],exteriorObstacleStart:0,
     taxi:{abort(){}},delivery:{placing:false},table:{busy:false},tea:{busy:false},
     door:{rotation:{}},windowOpen:false,stream(){},seated:()=>false,
@@ -1378,7 +1378,9 @@ test('taxi phone has a separate selection and confirmation step, live route and 
   const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
   const h=read('./index.html'),u=read('./ui.js'),c=read('./style.css')
   for(const id of ['taxiQuick','taxiSearch','taxiRouteMap','taxiSelected','taxiConfirm','taxiDestinations'])assert.equal((h.match(new RegExp('id="'+id+'"','g'))||[]).length,1)
-  assert.match(u,/button\.onclick=\(\)=>\{taxiSelection=c;refreshTaxiSelection\(\)\}/)
+  const pick=u.match(/button\.onclick=\(\)=>\{\s*taxiSelection=c([\s\S]*?)\n    \}/)?.[1]||''
+  assert.match(pick,/refreshTaxiSelection\(\)/)
+  assert.doesNotMatch(pick,/taxiRequest\(/)
   assert.match(u,/if\(!taxiRequest\(taxiSelection\.id,taxiSelection\.name\)\)/)
   assert.match(u,/name\.textContent=c\.name/)
   assert.match(u,/drawTaxiPreview\(preview\)/)
@@ -1501,8 +1503,8 @@ test('winter snowfall remains bounded, varied and stable across world rebases',a
   const {runInNewContext}=await import('node:vm')
   const s=readFileSync(new URL('./village.js',import.meta.url),'utf8')
   const {COMMUNITY}=await import('./community.js')
-  const {CINEMA_X}=await import('./street.js')
-  const ctx={COMMUNITY,CINEMA_X}
+  const {CINEMA_X,CINEMA_Z,CINEMA_GATE}=await import('./street.js')
+  const ctx={COMMUNITY,CINEMA_X,CINEMA_Z,CINEMA_GATE}
   runInNewContext(s.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+'\nthis.pose=snowflakePose',ctx)
   const sizes=new Set()
   for(const px of [-10000000,-1000,0,1000,10000000])for(const time of [0,1.3,1e7]){
@@ -1525,19 +1527,19 @@ test('Mahtab cinema blocks animated snowfall inside only',async()=>{
   const {readFileSync}=await import('node:fs')
   const {runInNewContext}=await import('node:vm')
   const {COMMUNITY}=await import('./community.js')
-  const {CINEMA_X}=await import('./street.js')
+  const {CINEMA_X,CINEMA_Z,CINEMA_GATE}=await import('./street.js')
   const source=readFileSync(new URL('./village.js',import.meta.url),'utf8')
-  const ctx={COMMUNITY,CINEMA_X}
+  const ctx={COMMUNITY,CINEMA_X,CINEMA_Z,CINEMA_GATE}
   runInNewContext(source.replace(/^import .*$/gm,'').replace(/export function /g,'function ')+
     '\nthis.pose=snowflakePose;this.count=cinemaSnowCount',ctx)
-  assert.equal(ctx.count(CINEMA_X,1.6,13,1480),0)
-  assert.equal(ctx.count(CINEMA_X+4.6,1.6,19,1480),0)
-  assert.equal(ctx.count(CINEMA_X,1.6,11.8,1480),1480)
-  assert.equal(ctx.count(CINEMA_X,6,19,1480),1480)
+  assert.equal(ctx.count(CINEMA_X,1.6,CINEMA_Z-6,1480),0)
+  assert.equal(ctx.count(CINEMA_X+4.6,1.6,CINEMA_Z,1480),0)
+  assert.equal(ctx.count(CINEMA_X,1.6,CINEMA_Z-7.2,1480),1480)
+  assert.equal(ctx.count(CINEMA_X,6,CINEMA_Z,1480),1480)
   let sheltered=0,outside=0
   for(let i=0;i<1480;i++){
-    const p=ctx.pose(i,2,CINEMA_X,19,120,{},.6)
-    if(Math.abs(p.x+120-CINEMA_X)<4.8&&p.z>=13&&p.z<=25&&p.y<5.5){
+    const p=ctx.pose(i,2,CINEMA_X,CINEMA_Z,120,{},.6)
+    if(Math.abs(p.x+120-CINEMA_X)<4.8&&p.z>=CINEMA_Z-6&&p.z<=CINEMA_Z+6&&p.y<5.5){
       assert.equal(p.y,-2);sheltered++
     }
     if(Math.abs(p.x+120-CINEMA_X)>6&&p.y>=0)outside++
@@ -2576,8 +2578,8 @@ test('community facade closes both entry jamb gaps and snowfall stays above roof
  assert.match(read('./community-building.js'),/b\(sx\*9\.67,y\+1\.7,16,14\.66,3\.4,\.30,brick\)/)
  assert.ok(9.67-14.66/2<=2.34+1e-8)
  const src=read('./village.js'),a=src.indexOf('export function snowflakePose'),z=src.indexOf('export function landscape',a)
- const {CINEMA_X}=await import('./street.js')
- const ctx={COMMUNITY,CINEMA_X};runInNewContext(src.slice(a,z).replace('export function','function'),ctx)
+ const {CINEMA_X,CINEMA_Z,CINEMA_GATE}=await import('./street.js')
+ const ctx={COMMUNITY,CINEMA_X,CINEMA_Z,CINEMA_GATE};runInNewContext(src.slice(a,z).replace('export function','function'),ctx)
  let roof=0,hidden=0
  for(let i=0;i<4000;i++){const p=ctx.snowflakePose(i,12,55,22,0,{},.5);if(Math.abs(p.x-55)<17.55&&p.z>15.65&&p.z<29.35){assert.ok(p.y<0||p.y>=6.95);if(p.y>=6.95)roof++;else hidden++}}
  assert.ok(roof>0&&hidden>0)
@@ -2608,12 +2610,14 @@ test('shared snowman stages are idempotent and can restart after thaw',()=>{
 })
 test('cinema validates URLs, shares one timeline and allows only the mayor to change it',async()=>{
   const {youtubeId}=await import('./mayor.js')
-  const {outdoorWalkable,CINEMA_X}=await import('./street.js')
+  const {outdoorWalkable,CINEMA_X,CINEMA_Z,CINEMA_GATE}=await import('./street.js')
   const {taxiPreview}=await import('./city.js')
-  assert.equal(taxiPreview(55,CINEMA_X,CINEMA_X-4,84).to,CINEMA_X)
+  assert.equal(taxiPreview(55,CINEMA_GATE,CINEMA_X-4,84).to,CINEMA_GATE)
   assert.ok(CINEMA_X<=-70)
   assert.equal(outdoorWalkable(-20,17),false)
-  for(let z=9;z<24;z+=.1)assert.ok(outdoorWalkable(CINEMA_X,z))
+  for(let z=9;z<=37;z+=.1)assert.ok(outdoorWalkable(CINEMA_GATE,z))
+  for(let x=CINEMA_GATE;x>=CINEMA_X;x-=.1)assert.ok(outdoorWalkable(x,37))
+  for(let z=37;z<CINEMA_Z+5;z+=.1)assert.ok(outdoorWalkable(CINEMA_X,z))
   assert.equal(outdoorWalkable(-14,21),false)
   const world=[],now=123000,run=(h,a,d={},ms=0)=>change(world,h,a,d,false,now+ms)?.data
   run('a','join',{name:'سپهر'});run('b','join',{name:'بهار'})
@@ -2671,4 +2675,162 @@ test('identity avatars use replacement slots and never inherit legacy headwear o
   assert.equal(style.scarf,0)
   assert.equal(style.scarfColor,'#00000000')
   for(const token of ['function identityNeighbor(','return style.legacy?legacyNeighbor(scene,person,preview):identityNeighbor','if(style.hat>0)','if(style.outerwear>0)','if(style.scarf>0)','const topGroup=group(body)','const bottomGroup=group(body)','const hair=group(head)','const topColor=palettes.top','const bottomColor=palettes.bottom','if(hasScarf)'])assert.ok(people.includes(token),token)
+})
+
+import {ANAR_SIGN,ANAR_SPOTS,ANAR_BASKETS,yaldaClock,yaldaSeconds,anarRanks,YALDA_AT} from './city.js'
+import {updatePresence as racePresence} from './presence.js'
+function eventWorld(){
+  let rows=[],now=50000
+  function send(actor,pos,anar,extra={}){
+    const next=racePresence(rows,{actor,name:'بازیکن '+actor,mayor:true,powers:{fly:true,altitude:4}},
+      {...pos,yaw:0,anar,...extra},now)
+    if(next.save)rows=JSON.parse(JSON.stringify(next.rows))
+    return next
+  }
+  const join=actor=>send(actor,ANAR_SIGN,{type:'join'}).anar
+  const get=()=>rows[0].anarRound
+  const pick=(actor,index)=>send(actor,ANAR_SPOTS[index],{type:'pick',round:get().id,id:get().fruit[index].id})
+  const deliver=(actor,id,seat)=>send(actor,ANAR_BASKETS[seat],{type:'deliver',round:get().id,id,seat})
+  return {send,join,get,pick,deliver,time:t=>now=t}
+}
+test('Anarqapi solo starts without a quorum, validates delivery and expires old commands',()=>{
+  const {join,time,pick,deliver,get,send}=eventWorld()
+  assert.equal(send(1,{x:20,z:8},{type:'join'}).anar,undefined)
+  const game=join(1)
+  assert.equal(game.end-game.start,90000)
+  pick(1,0)
+  assert.equal(get().players[0].held,undefined)
+  time(game.start)
+  const taken=pick(1,0)
+  assert.equal(taken.rows.find(p=>p.actor===1).elevation,undefined)
+  assert.equal(taken.anar.players[0].held.id,1)
+  pick(1,1)
+  assert.equal(get().fruit[1].owner,undefined)
+  deliver(1,1,1)
+  send(1,ANAR_SPOTS[0],{type:'deliver',round:game.id,id:1,seat:0})
+  assert.equal(get().players[0].score,0)
+  deliver(1,1,0);deliver(1,1,0)
+  assert.equal(get().players[0].score,1)
+  assert.equal(get().fruit[0].value,3)
+  pick(1,0);assert.equal(get().players[0].held,undefined)
+  time(game.start+900)
+  pick(1,0);deliver(1,1,0);deliver(1,5,0)
+  assert.equal(get().players[0].score,4)
+  pick(1,2)
+  time(game.end)
+  deliver(1,3,0)
+  assert.equal(get().players[0].score,4)
+  assert.equal(get().players[0].held,undefined)
+  time(game.end+10000)
+  const next=join(2)
+  assert.notEqual(next.id,game.id)
+  time(next.start)
+  send(2,ANAR_SPOTS[0],{type:'pick',round:game.id,id:1})
+  assert.equal(get().players[0].held,undefined)
+})
+test('Anarqapi spectators, tied ranks, leave and timeout preserve the other player',()=>{
+  const {join,time,pick,deliver,get,send}=eventWorld()
+  const game=join(1)
+  join(2);join(2)
+  time(game.start)
+  assert.equal(join(3).players.length,2)
+  pick(3,0)
+  assert.equal(get().fruit[0].owner,undefined)
+  pick(1,0);pick(2,1)
+  deliver(1,1,0);deliver(2,2,1)
+  assert.deepEqual(anarRanks(get().players).map(p=>p.rank),[1,1])
+  pick(1,2)
+  const left=send(1,{},null,{leave:true})
+  assert.equal(left.rows[0].anarRound.fruit[2].owner,undefined)
+  assert.equal(get().players[1].score,1)
+  pick(2,2)
+  time(game.start+12001)
+  send(3,ANAR_SIGN)
+  assert.equal(get().players[1].held,undefined)
+  assert.equal(get().fruit[2].owner,undefined)
+  assert.equal(get().end,game.end)
+})
+test('Anarqapi expires a disconnected carrier even when their own reconnect is the next heartbeat',()=>{
+  const {join,time,pick,get,send}=eventWorld()
+  const game=join(1)
+  time(game.start);pick(1,0)
+  time(game.start+12000)
+  send(1,ANAR_SIGN)
+  assert.equal(get().fruit[0].owner,undefined)
+})
+test('Anarqapi simultaneous pickups contend on one conditional presence write',async()=>{
+  const {createHash}=await import('node:crypto')
+  const keys=[crypto.randomUUID(),crypto.randomUUID()].map(k=>'Bearer '+k)
+  const accounts=keys.map((key,i)=>({actor:1+i,name:['آوا','سارا'][i],personal:true,hash:createHash('sha256').update(key).digest('hex')}))
+  const {join,get}=eventWorld()
+  join(1);join(2)
+  const now=Date.now(),game=get()
+  game.start=now-500;game.end=game.start+90000
+  game.fruit.forEach(f=>f.ready=game.start)
+  let rows=accounts.map(({actor,name})=>({actor,name,...ANAR_SIGN,yaw:0,at:now}))
+  rows[0].anarRound=game
+  let version=1,conflicts=0,reads=0,release
+  const barrier=new Promise(r=>release=r)
+  const handler=createHandler({wait:async()=>{},read:async key=>{
+    if(key==='village-v1.json')return {stream:JSON.stringify(accounts)}
+    const snapshot={stream:JSON.stringify(rows),blob:{etag:'v'+version}}
+    if(++reads===2)release()
+    await barrier
+    return snapshot
+  },write:async(key,body,options)=>{
+    assert.equal(key,'street-presence-v1.json')
+    if(options.ifMatch!=='v'+version){conflicts++;throw Object.assign(Error(),{name:'BlobPreconditionFailedError'})}
+    version++;rows=JSON.parse(body)
+  }})
+  await Promise.all(keys.map(async authorization=>{
+    const res={setHeader(){},json(data){assert.ok(data.anar);assert.ok(data.players.every(p=>!p.anarRound))}}
+    await handler({method:'POST',headers:{authorization},body:{action:'presence',...ANAR_SPOTS[0],yaw:0,anar:{type:'pick',round:game.id,id:1}}},res)
+  }))
+  assert.equal(conflicts,1)
+  const final=rows[0].anarRound
+  assert.deepEqual(final.players.filter(p=>p.held).map(p=>p.actor),[final.fruit[0].owner])
+})
+
+test('returning to the main road releases carried fruit without scoring',()=>{
+  const {join,time,pick,send,get}=eventWorld()
+  const game=join(1)
+  time(game.start)
+  pick(1,0)
+  assert.equal(get().players[0].held.id,1)
+  send(1,{x:ANAR_SIGN.x,z:8})
+  assert.equal(get().players[0].held,undefined)
+  assert.equal(get().fruit[0].owner,undefined)
+  assert.equal(get().players[0].score,0)
+})
+
+test('either entrance sign admits a player, but the road and distant seats do not',async()=>{
+  const {nearAnarSign,ANAR_POSTS,ANAR_CENTER}=await import('./city.js')
+  for(const post of ANAR_POSTS){
+    const pos={x:post.x+Math.sign(post.x-ANAR_CENTER.x)*.8,z:post.z-1}
+    assert.equal(nearAnarSign(pos),true)
+    assert.equal(eventWorld().send(1,pos,{type:'join'}).anar.players.length,1)
+  }
+  for(const pos of [{x:ANAR_CENTER.x,z:8},ANAR_CENTER,...ANAR_BASKETS]){
+    assert.equal(nearAnarSign(pos),false)
+    assert.equal(eventWorld().send(1,pos,{type:'join'}).anar,undefined)
+  }
+})
+
+test('Yalda clock rolls down in Tehran without moving letter release',()=>{
+  assert.equal(new Date(YALDA_AT).toISOString(),'2026-12-21T14:30:00.000Z')
+  for(const [ms,parts] of [[86400000,[1,0,0,0]],[86399000,[0,23,59,59]],[3600000,[0,1,0,0]],[3599000,[0,0,59,59]],[60000,[0,0,1,0]],[1,[0,0,0,1]],[0,[0,0,0,0]],[-1,[0,0,0,0]]]){
+    assert.deepEqual(yaldaClock(yaldaSeconds(YALDA_AT-ms)),parts)
+  }
+})
+test('festival lanes stay outside home lots and connect every basket to the road',async()=>{
+  const {CINEMA_GATE,CINEMA_X,ARENA_GATE,ANAR_CENTER,housePlacement,outdoorWalkable,arenaWalkable}=await import('./street.js')
+  assert.equal(CINEMA_GATE,-70)
+  assert.ok(CINEMA_X<CINEMA_GATE&&ANAR_CENTER.x>120)
+  const south=[]
+  for(let i=0;i<320;i++)if(housePlacement(i).side==='south')south.push(housePlacement(i).at)
+  assert.deepEqual(south.slice(0,12),[0,-1,-2,-3,-5,-6,-8,8,-9,9,-10,10])
+  assert.ok(south.includes(CINEMA_X/10)&&south.includes(ANAR_CENTER.x/10))
+  for(let z=8;z<=37;z+=.1)assert.ok(outdoorWalkable(ARENA_GATE,z))
+  for(let x=ARENA_GATE;x<=ANAR_CENTER.x;x+=.1)assert.ok(outdoorWalkable(x,37))
+  for(const p of [ANAR_SIGN,...ANAR_SPOTS,...ANAR_BASKETS])assert.ok(arenaWalkable(p.x,p.z))
 })

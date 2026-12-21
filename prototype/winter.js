@@ -80,7 +80,7 @@ export function courtyard(p){
       for(let i=-20;i<=20;i++){
         const y=3.55+i*i*.0023
         b(i*.35,y,s*4,.37,.036,.034,dark,i*.013)
-        if(s<0 && Math.abs(i+12)<=3)continue
+        if(s<0 && (Math.abs(i+12)<=3||Math.abs(i)<=2))continue
         if(i%4===0)lamp(b,i*.35,y-.39,s*4,.17)
         else b(i*.35,y-.14,s*4,.19,.26,.055,i%2?red:blue)
       }
