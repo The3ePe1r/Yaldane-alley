@@ -321,7 +321,7 @@ function neighborhood(data){
       [CINEMA_X+2.7,2.76,34.34,'↑  ورودی سینما مهتاب',2.2,null,true],
       [ANAR_CENTER.x,2.76,34.34,'↑  ورودی ورزشگاه',2.05,null,true]
     ]){
-      const marker=group(x,y,z,weather.festival)
+      const marker=group(x,y,z-(z===14.4?.31:0),weather.festival)
       marker.rotation.y=Math.PI
       const titleBoard=sign(0,0,.085,title,marker)
       titleBoard.scale.set(scale,scale*1.16,1)
