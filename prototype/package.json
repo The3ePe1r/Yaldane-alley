@@ -8,6 +8,7 @@
   "private": "true",
   "scripts": {
     "dev": "node server.js",
-    "test": "node --test delivery.test.js sounds.test.js live.test.js storage-egress.test.js"
+    "test": "node --test delivery.test.js sounds.test.js live.test.js",
+    "test:egress": "node --test storage-egress.test.js"
   }
 }
