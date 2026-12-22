@@ -1600,7 +1600,7 @@ if(hosted){
   // One request at a time; faster movement snapshots without piling up requests.
   setInterval(()=>{
     const pos=state&&presencePosition(state.home),moving=pos&&lastPosition&&(pos.home!==lastPosition.home||pos.communityFloor!==lastPosition.communityFloor||Math.hypot(pos.x-lastPosition.x,pos.z-lastPosition.z)>.15||Math.abs(pos.yaw-lastPosition.yaw)>.12||Math.abs(pos.pitch-lastPosition.pitch)>.08||pos.taxi?.phase!==lastPosition.taxi?.phase)
-    const interval=chat||pendingEmote||pendingSnow||pendingPair||pendingRace||jump?450:(moving||nearbyPeers.length)?(transport?.ready()?700:900):1500
+    const interval=chat||pendingEmote||pendingSnow||pendingPair||pendingRace||jump?450:(moving||nearbyPeers.length)?(transport?.ready()?700:900):(race&&townNow()<race.end?1500:3000)
     if(performance.now()-lastSent>=interval)presence()
   },250)
   window.addEventListener('online',()=>{transport?.reconnecting();if(!creating)sync();presence()})

@@ -113,7 +113,7 @@ Deno.serve(async req=>{
  try{
   if(req.method!=="POST")return reply({error:"method"},405);
   const auth=req.headers.get("authorization")||"";
-  if(!/^Bearer [0-9a-f]{64}$/.test(auth))return reply({error:"unauthorized"},401);
+  if(!/^Bearer [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(auth))return reply({error:"unauthorized"},401);
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(auth.slice(7))))).map(x=>x.toString(16).padStart(2,"0")).join("");
   const cr=await rest("alley_storage_credentials?select=scope&token_hash=eq."+hash);
   if(!cr.ok)throw Error("credential query");
@@ -128,6 +128,16 @@ Deno.serve(async req=>{
   if(!["village-v1.json","street-presence-v1.json"].includes(name))return reply({error:"invalid name"},400);
   const filter="scope=eq."+scope+"&name=eq."+encodeURIComponent(name);
   if(op==="get"){
+   // Validate the cached UUID against authoritative storage on EVERY request.
+   // A version match reveals no body; a mismatch or a cold client gets the latest row.
+   if(typeof input.ifVersion==="string"&&/^[0-9a-f-]{36}$/i.test(input.ifVersion)){
+    const check=await rest("alley_state?select=version&"+filter);
+    if(!check.ok)throw Error("version check");
+    const current=(await check.json())[0];
+    if(current?.version===input.ifVersion)return reply({unchanged:true,version:current.version});
+    if(!current&&scope==="production")return reply({error:"migration required"},503);
+    if(!current)return reply({row:null});
+   }
    const r=await rest("alley_state?select=body,version&"+filter);
    if(!r.ok)throw Error("read");
    const row=(await r.json())[0];
@@ -139,12 +149,12 @@ Deno.serve(async req=>{
   const values={body,version:next,updated_at:new Date().toISOString()};
   if(version===null){
    if(scope==="production")return reply({error:"migration required"},503);
-   const r=await rest("alley_state",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({scope,name,...values})});
+   const r=await rest("alley_state?select=version",{method:"POST",headers:{Prefer:"return=representation"},body:JSON.stringify({scope,name,...values})});
    if(r.status===409)return reply({error:"conflict"},409);
    if(!r.ok)throw Error("insert");
   }else{
    if(typeof version!=="string"||!(/^[0-9a-f-]{36}$/i.test(version)))return reply({error:"invalid version"},400);
-   const r=await rest("alley_state?"+filter+"&version=eq."+version,{method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify(values)});
+   const r=await rest("alley_state?select=version&"+filter+"&version=eq."+version,{method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify(values)});
    if(!r.ok)throw Error("update");
    if(!(await r.json()).length)return reply({error:"conflict"},409);
   }
